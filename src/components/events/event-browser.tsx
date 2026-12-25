@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { dayOf, listOf, pageOf, removals, written, type Clock } from "@/lib/events/list";
-import { dateProblem, notStated, pageSizes, type Query } from "@/lib/events/query";
+import { clearedQuery, dateProblem, notStated, pageSizes, type Query } from "@/lib/events/query";
 import { EventTable } from "./event-table";
 import { eventsCount } from "./filter-groups";
 import { Filters } from "./filters";
@@ -136,7 +137,7 @@ export function EventBrowser() {
       <EventTable events={waiting ? [] : page.items} filtering={filtering} priced={priced} />
 
       {!waiting && page.total === 0 && (
-        <div className="flex flex-col items-start gap-3 border border-line p-6">
+        <div data-testid="no-result" className="flex flex-col items-start gap-3 border border-line p-6">
           <p className="[overflow-wrap:anywhere]">
             {query.text ? `Nothing matches “${query.text}” with these filters.` : "Nothing matches these filters."}
           </p>
@@ -157,6 +158,16 @@ export function EventBrowser() {
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className="min-h-10 cursor-pointer text-link underline"
+            onClick={() => {
+              flushSync(() => change(clearedQuery(query)));
+              focusCount();
+            }}
+          >
+            Clear all filters
+          </button>
         </div>
       )}
 

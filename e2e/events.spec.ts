@@ -630,3 +630,13 @@ test("sorting from a menu does not move its button", async ({ page }) => {
   await expect(page.getByRole("columnheader", { name: "Source" })).toHaveAttribute("aria-sort", "descending");
   expect((await funnel.boundingBox())!.x).toBe(at);
 });
+
+test("an empty result can clear all filters where it says so", async ({ page }) => {
+  await open(page, "?text=nothing-like-this&topic=ai");
+  // Among the ways out, under the line that says nothing matches, as well as beside the chips.
+  const box = page.getByTestId("no-result");
+  await box.getByRole("button", { name: "Clear all filters" }).click();
+  await expect(count(page)).toBeFocused();
+  await expect(box).toHaveCount(0);
+  await expect(page.getByRole("searchbox", { name: "Search events" })).toHaveValue("");
+});
