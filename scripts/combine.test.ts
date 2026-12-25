@@ -223,6 +223,15 @@ test("an emptied list keeps no old entry", () => {
   expect(ids(result.upcoming)).toEqual(["other"]);
 });
 
+test("a list that cannot be read keeps the old entries", () => {
+  const result = kept(
+    { local: [ours("a", "2027-01-11")] },
+    { local: new Error("bad file"), "confs-tech": reading(other) },
+  );
+  expect(ids(result.kept.local)).toEqual(["a"]);
+  expect(result.notes).toEqual([`local: kept the old events: "bad file"`]);
+});
+
 test("our list alone is not a refresh", () => {
   const failed = Object.fromEntries(
     sourceIds.filter((id) => id !== "local").map((id) => [id, new Error("HTTP 500")]),

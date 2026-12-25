@@ -40,9 +40,9 @@ read, or suddenly lists less than half of what it did, keeps its earlier events.
 stays for twelve months, also when it is no longer listed, unless it lasts longer than a month.
 
 `data/local-events.json` is our own list of events in Serbia. Each entry has `title`, `kind`
-(`conference` or `meetup`), `startsAt` and `url`, the organizer's own page. It may have `endsAt`,
-`city`, `country`, `venue`, `format` (`in-person`, `online` or `hybrid`), `organizer` and `topics`.
-Days are written as `2027-03-12`, the country as `RS`. An entry shows at once, also without topics;
+(`conference` or `meetup`), `startsAt`, `country` (always `RS`) and `url`, the organizer's own page.
+It may have `endsAt`, `city`, `venue`, `format` (`in-person`, `online` or `hybrid`), `organizer` and `topics`.
+Days are written as `2027-03-12`. An entry shows at once, also without topics;
 the AI may later hide one that is about none of them. The file is the truth: an entry that is removed
 from it is gone, so keep those of the past year. Facts only, checked on the organizer's page, and
 nothing from a source that [docs/sources.md](docs/sources.md) does not allow.
