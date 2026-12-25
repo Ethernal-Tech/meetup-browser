@@ -24,6 +24,8 @@ for (const note of [...(problem ? [problem] : []), ...notes]) console.log(`${war
 for (const [id, reading] of Object.entries(readings)) {
   if (reading instanceof Error) continue;
   console.log(`${id}: ${reading.events.length} read, ${reading.problems.length} problems`);
+  // Such as which page could not be read. What a source wrote in them is quoted.
+  for (const problem of reading.problems.slice(0, 5)) console.log(`  ${problem}`);
 }
 
 const remembered = await readTopics(topicsFile);
