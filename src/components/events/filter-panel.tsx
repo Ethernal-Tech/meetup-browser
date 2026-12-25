@@ -33,7 +33,7 @@ export function FilterPanel({
             const shown = open.includes(column);
             const chosen = chosenText(filtering.query, parts);
             return (
-              <section key={column} className="flex min-w-0 flex-col border-b border-line">
+              <section key={column} className="flex min-w-0 flex-col border-b border-line last:border-b-0">
                 <h2>
                   <button
                     type="button"
