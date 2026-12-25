@@ -22,6 +22,7 @@ npm run dev    # http://localhost:3100
 | `npm test` | Tests of the logic. They never use the network. |
 | `npm run e2e` | Tests in a real browser. First: `npx playwright install chromium`. |
 | `npm run typecheck`, `npm run lint` | Checks of the code. |
+| `npm run sources:check` | Reads every source and shows what it gives today. It changes nothing. |
 | `npm run build` | Writes the site to `out/`. Set `NEXT_PUBLIC_SITE_URL` to its address, and `NEXT_PUBLIC_BASE_PATH=/name` when it is not at the root of that. |
 
 `.github/workflows/site.yml` checks every pull request, and publishes `main`. For that, GitHub Pages

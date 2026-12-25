@@ -1,0 +1,55 @@
+// Reads every source at its real address.
+import { sourceIds, type SourceId } from "../src/lib/sources/catalog";
+import { readConfsTech } from "../src/lib/sources/confs-tech";
+import { readDevEvents } from "../src/lib/sources/dev-events";
+import { readDevelopersEvents } from "../src/lib/sources/developers-events";
+import type { Reading } from "../src/lib/sources/gather";
+import { readLinuxFoundation } from "../src/lib/sources/linux-foundation";
+import { readOwasp } from "../src/lib/sources/owasp";
+import { filesOfTar } from "../src/lib/sources/tar";
+import { politeGet, type Get } from "./get";
+
+/** Serbia and its neighbours. Each page also has the online meetups. */
+const near = ["RS", "BA", "HR", "ME", "MK", "SI", "AL", "BG", "RO", "HU"];
+
+const readers: Record<SourceId, (get: Get, now: Date) => Promise<Reading>> = {
+  "linux-foundation": async (get) =>
+    readLinuxFoundation(String(await get("https://events.linuxfoundation.org/wp-json/lfevents/v1/events"))),
+  owasp: async (get) =>
+    readOwasp(
+      String(await get("https://raw.githubusercontent.com/OWASP/owasp.github.io/main/_data/events.yml")),
+    ),
+  "confs-tech": async (get, now) => {
+    const year = now.getUTCFullYear();
+    const folders = [year - 1, year, year + 1, year + 2].map((one) => `conferences/${one}/`);
+    const packed = await get(
+      "https://codeload.github.com/tech-conferences/conference-data/tar.gz/refs/heads/main",
+    );
+    const files = filesOfTar(
+      packed,
+      (path) => path.endsWith(".json") && folders.some((folder) => path.startsWith(folder)),
+    );
+    if (files.size === 0) throw new Error("no files of these years");
+    return readConfsTech(files);
+  },
+  "developers-events": async (get) =>
+    readDevelopersEvents(String(await get("https://developers.events/all-events.json"))),
+  "dev-events": async (get) =>
+    readDevEvents(
+      (await Promise.all(near.map((code) => get(`https://dev.events/meetups/EU/${code}`)))).map(String),
+    ),
+};
+
+/** An `Error` stands for a source that could not be read at all. */
+export async function readSources(now: Date): Promise<Record<SourceId, Reading | Error>> {
+  const get = politeGet();
+  const read = await Promise.all(
+    sourceIds.map(async (id) => {
+      const reading = await readers[id](get, now).catch((error: unknown) =>
+        error instanceof Error ? error : new Error("unknown"),
+      );
+      return [id, reading] as const;
+    }),
+  );
+  return Object.fromEntries(read) as Record<SourceId, Reading | Error>;
+}

@@ -1,0 +1,52 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { politeGet } from "./get";
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const answers = (answer: () => Response) => {
+  const calls: { url: string; at: number }[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    calls.push({ url, at: Date.now() });
+    return answer();
+  });
+  return calls;
+};
+
+test("one site is asked once a second, and another one does not wait for it", async () => {
+  const calls = answers(() => new Response("ok"));
+  const start = Date.now();
+  const get = politeGet();
+  const all = Promise.all(["https://a.dev/1", "https://a.dev/2", "https://a.dev/3", "https://b.dev/1"].map(get));
+  await vi.runAllTimersAsync();
+  await all;
+  const after = Object.fromEntries(calls.map(({ url, at }) => [url, at - start]));
+  expect(after["https://b.dev/1"]).toBe(0);
+  expect(after["https://a.dev/1"]).toBe(0);
+  expect(after["https://a.dev/2"]).toBeGreaterThanOrEqual(1000);
+  expect(after["https://a.dev/3"]).toBeGreaterThanOrEqual(2000);
+});
+
+test("a refused page is an error, and the next one is still read", async () => {
+  let first = true;
+  answers(() => {
+    const status = first ? 404 : 200;
+    first = false;
+    return new Response("text", { status });
+  });
+  const get = politeGet();
+  const [refused, read] = [get("https://a.dev/1"), get("https://a.dev/2")];
+  const settled = Promise.allSettled([refused, read]);
+  await vi.runAllTimersAsync();
+  await settled;
+  await expect(refused).rejects.toThrow("HTTP 404 of a.dev");
+  expect((await read).toString()).toBe("text");
+});
+
+test("an endless answer is an error", async () => {
+  answers(() => new Response("x".repeat(2000)));
+  await expect(politeGet({ largest: 1000 })("https://a.dev/1")).rejects.toThrow("too large");
+});

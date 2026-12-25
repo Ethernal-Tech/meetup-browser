@@ -95,7 +95,7 @@ function visible(value: string): string {
  * A value of a source for a message. The log of a GitHub Action takes a line that starts with "::",
  * or has "##[", for a command.
  */
-function quoted(value: unknown): string {
+export function quoted(value: unknown): string {
   if (typeof value !== "string") return `a value of type ${typeof value}`;
   return JSON.stringify(shorten(visible(value.slice(0, 500)), 80)).replaceAll("##[", "## [");
 }
