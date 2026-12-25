@@ -46,7 +46,16 @@ test("a refused page is an error, and the next one is still read", async () => {
   expect((await read).toString()).toBe("text");
 });
 
+test("a redirect to another site is not followed", async () => {
+  const asked = vi.fn(async () => new Response("ok"));
+  vi.stubGlobal("fetch", asked);
+  await politeGet()("https://a.dev/1");
+  expect(asked).toHaveBeenCalledWith("https://a.dev/1", expect.objectContaining({ redirect: "error" }));
+});
+
 test("an endless answer is an error", async () => {
-  answers(() => new Response("x".repeat(2000)));
+  const endless = () =>
+    new ReadableStream({ pull: (controller) => controller.enqueue(new Uint8Array(100)) });
+  answers(() => new Response(endless()));
   await expect(politeGet({ largest: 1000 })("https://a.dev/1")).rejects.toThrow("too large");
 });

@@ -1,6 +1,6 @@
 import { parse } from "yaml";
 import { countryCode } from "./country-names";
-import { gather, type Reading } from "./gather";
+import { gather, keysOf, type Reading } from "./gather";
 
 interface Conference {
   name: string;
@@ -26,16 +26,26 @@ function daysOf(dates: string): [string | null, string | null] {
 
 /** "… - Vienna, Austria". A state such as "Atlanta, GA" does not say which country it is in. */
 function placeIn(name: string) {
-  const [, city, country] = / [-–] ([^,]+), ([^,]+)$/.exec(name) ?? [];
-  const code = country ? countryCode(country) : null;
+  const at = Math.max(name.lastIndexOf(" - "), name.lastIndexOf(" – "));
+  const [city, country, more] = at < 0 ? [] : name.slice(at + 3).split(", ");
+  const code = country && !more ? countryCode(country) : null;
   return code && city ? { city, country: code } : null;
 }
 
 export function readOwasp(yaml: string): Reading {
-  const categories: { events?: Conference[] }[] = parse(yaml, { schema: "failsafe" });
+  const categories: { events?: Conference[] }[] = parse(yaml, {
+    schema: "failsafe",
+    // It would print its warnings itself, with the text of the source.
+    logLevel: "error",
+  });
   if (!Array.isArray(categories)) throw new Error("the answer is not a list");
+  const rows = categories.flatMap((category) =>
+    Array.isArray(category?.events) ? category.events : [],
+  );
+  // The address often comes later than the event, so it is no part of the key.
+  const keys = keysOf(rows.map((row) => ({ url: "", name: row?.name, day: row?.["start-date"] })));
   return gather(
-    categories.flatMap(({ events }) => (Array.isArray(events) ? events : [])),
+    rows.map((row, i) => ({ ...row, key: keys[i]! })),
     (row, warn) => {
       const startsAt = row["start-date"];
       const [first, last] = daysOf(row.dates ?? "");
@@ -45,7 +55,7 @@ export function readOwasp(yaml: string): Reading {
       }
       const place = placeIn(row.name);
       return {
-        key: row.name,
+        key: row.key,
         sourceId: "owasp",
         kind: "conference",
         title: row.name,

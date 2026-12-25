@@ -34,10 +34,19 @@ const readers: Record<SourceId, (get: Get, now: Date) => Promise<Reading>> = {
   },
   "developers-events": async (get) =>
     readDevelopersEvents(String(await get("https://developers.events/all-events.json"))),
-  "dev-events": async (get) =>
-    readDevEvents(
-      (await Promise.all(near.map((code) => get(`https://dev.events/meetups/EU/${code}`)))).map(String),
-    ),
+  "dev-events": async (get) => {
+    const pages = await Promise.allSettled(
+      near.map((code) => get(`https://dev.events/meetups/EU/${code}`)),
+    );
+    const { events, problems } = readDevEvents(
+      pages.flatMap((page) => (page.status === "fulfilled" ? [String(page.value)] : [])),
+    );
+    const missing = near.filter((_, i) => pages[i]!.status === "rejected");
+    return {
+      events,
+      problems: [...missing.map((code) => `the page of ${code} cannot be read`), ...problems],
+    };
+  },
 };
 
 /** An `Error` stands for a source that could not be read at all. */

@@ -26,7 +26,7 @@ export function readConfsTech(files: ReadonlyMap<string, string>): Reading {
       return [];
     }
   });
-  const keys = keysOf(rows.map(({ url, name, startDate }) => ({ url, name, day: String(startDate) })));
+  const keys = keysOf(rows.map(({ url, name, startDate }) => ({ url, name, day: startDate })));
   const reading = gather(
     rows.map((row, i) => ({ ...row, key: keys[i]! })),
     (row, warn) => ({

@@ -20,7 +20,7 @@ const dayOf = (date: string) =>
 
 export function readLinuxFoundation(json: string): Reading {
   return gather(listOf<Conference>(json), ({ location, ...row }, warn) => ({
-    key: String(row.id),
+    key: typeof row.id === "number" ? String(row.id) : "",
     sourceId: "linux-foundation",
     kind: "conference",
     title: plainText(row.name),

@@ -1,4 +1,5 @@
 // Shows what each source gives today. It changes nothing.
+import { quoted } from "../src/lib/events/new-event";
 import { readSources } from "./read-sources";
 
 const now = new Date();
@@ -7,8 +8,8 @@ let failed = false;
 for (const [id, reading] of Object.entries(await readSources(now))) {
   if (reading instanceof Error) {
     failed = true;
-    // The message can hold text of the source. A new line in it would be a command to GitHub.
-    console.log(`${id}: could not be read: ${JSON.stringify(reading.message.slice(0, 200))}`);
+    // The message can hold text of the source.
+    console.log(`${id}: could not be read: ${quoted(reading.message)}`);
     continue;
   }
   const { events, problems } = reading;

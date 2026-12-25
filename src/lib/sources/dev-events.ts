@@ -23,18 +23,34 @@ const formats: [string, EventFormat][] = [
 /** Midnight stands for a day whose hour is not known. */
 const timeOf = (time: string) => time.replace(/T00:00:00(\.0+)?(Z|\+00:00)$/, "");
 
+/** Without a regular expression, because one can take minutes on a hostile page. */
+const jsonLdOf = (page: string): Item[] =>
+  page.split("</script>").flatMap((part) => {
+    const start = part.indexOf("<script");
+    const end = part.indexOf(">", start);
+    if (start < 0 || end < 0 || !part.slice(start, end).includes("application/ld+json")) return [];
+    try {
+      return [JSON.parse(part.slice(end + 1)) as Item];
+    } catch {
+      return [];
+    }
+  });
+
+/** Both must be days, or both hours. */
+function timesOf(start: string, end: string | undefined) {
+  const [startsAt, endsAt] = [timeOf(start), end ? timeOf(end) : null];
+  const isDay = (time: string) => time.length === 10;
+  if (!endsAt || isDay(startsAt) === isDay(endsAt)) return { startsAt, endsAt };
+  return { startsAt, endsAt: isDay(startsAt) ? endsAt.slice(0, 10) : null };
+}
+
 /** Its pages of meetups. There are no terms, so only facts are taken: name, day, place and address. */
 export function readDevEvents(pages: readonly string[]): Reading {
-  const items = pages.flatMap((page) =>
-    [...page.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)].flatMap(([, json]) => {
-      try {
-        return [JSON.parse(json!) as Item];
-      } catch {
-        return [];
-      }
-    }),
-  );
-  const events = items.filter((item) => String(item?.["@type"]).endsWith("Event"));
+  const items = pages.flatMap(jsonLdOf);
+  const events = items.filter((item) => {
+    const type: unknown = item?.["@type"];
+    return typeof type === "string" && type.endsWith("Event");
+  });
   if (events.length === 0) throw new Error("the pages have no events");
   return gather(events, (item, warn) => {
     if (/Cancelled|Postponed/.test(item.eventStatus ?? "")) return null;
@@ -44,8 +60,7 @@ export function readDevEvents(pages: readonly string[]): Reading {
       sourceId: "dev-events",
       kind: /\bconference\b/i.test(item.description ?? "") ? "conference" : "meetup",
       title: plainText(item.name),
-      startsAt: timeOf(item.startDate),
-      endsAt: item.endDate ? timeOf(item.endDate) : null,
+      ...timesOf(item.startDate, item.endDate),
       ...placeOf(addressLocality, addressRegion, warn),
       format: formats.find(([mode]) => item.eventAttendanceMode?.includes(`/${mode}Event`))?.[1] ?? "unknown",
       url: item.url,

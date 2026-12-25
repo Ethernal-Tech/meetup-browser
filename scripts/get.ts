@@ -20,6 +20,8 @@ export function politeGet({ largest = 30_000_000 } = {}): Get {
 
 async function read(url: string, hostname: string, largest: number): Promise<Buffer> {
   const response = await fetch(url, {
+    // Another site has its own rules, and its own pause.
+    redirect: "error",
     headers: { "user-agent": "event-list-reader/1.0" },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });

@@ -1,5 +1,5 @@
 // The rows are shortened from what the sources gave on 25 December 2026.
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { readConfsTech } from "./confs-tech";
 import { readDevEvents } from "./dev-events";
 import { readDevelopersEvents } from "./developers-events";
@@ -181,6 +181,12 @@ describe("Linux Foundation", () => {
     );
   });
 
+  test("rows without an id are named, and do not become one event", () => {
+    const { events, problems } = read({ ...event, id: undefined });
+    expect(events).toEqual([]);
+    expect(problems).toEqual(['"Open Source Summit India": key: is missing']);
+  });
+
   test("the id stays when the name changes", () => {
     expect(read({ ...event, name: "New" }).events[0]!.id).toBe(read(event).events[0]!.id);
   });
@@ -227,6 +233,21 @@ describe("OWASP", () => {
     const { events, problems } = read("OWASP Day\n      start-date: 2027-09-17\n      dates: September 20-24, 2027");
     expect(events).toEqual([]);
     expect(problems[0]).toMatch(/^"OWASP Day": startsAt: /);
+  });
+
+  test("two editions with one name are two events", () => {
+    const { events } = read(`OWASP LASCON
+      start-date: 2027-10-01
+    - name: OWASP LASCON
+      start-date: 2028-10-01`);
+    expect(new Set(events.map(({ id }) => id)).size).toBe(2);
+  });
+
+  test("the YAML parser writes nothing into the log", () => {
+    const warned = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+    read("!x '##[add-mask]a'\n      start-date: 2027-10-01");
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
   });
 
   test("a virtual conference is online, and a name without a place says nothing", () => {
@@ -286,6 +307,11 @@ describe("dev.events", () => {
     expect(readDevEvents([page(timed)]).events[0]!.startsAt).toBe("2027-01-19T18:00:00+01:00");
   });
 
+  test("an end without an hour is left out when the start has one", () => {
+    const timed = { ...event, startDate: "2027-01-19T18:00:00.000+01:00" };
+    expect(readDevEvents([page(timed)]).events[0]!.endsAt).toBeNull();
+  });
+
   test("a cancelled one is left out, and one of two pages comes once", () => {
     const cancelled = { ...event, url: `${event.url}-2`, eventStatus: "https://schema.org/EventCancelled" };
     expect(readDevEvents([page(event, cancelled), page(event)]).events).toHaveLength(1);
@@ -293,5 +319,29 @@ describe("dev.events", () => {
 
   test("a page without events is an error, because it always has some", () => {
     expect(() => readDevEvents(["<html></html>"])).toThrow("no events");
+  });
+});
+
+describe("hostile answers", () => {
+  const odd = { toString: 1 };
+  const good = { name: "A", hyperlink: "https://a.dev", date: [Date.UTC(2027, 0, 14)], location: "", city: "", country: "" };
+
+  test("a value of a wrong type does not stop the other rows", () => {
+    const { events, problems } = readDevelopersEvents(
+      JSON.stringify([{ ...good, name: odd }, { ...good, hyperlink: odd }, null, good]),
+    );
+    expect(events).toHaveLength(1);
+    expect(problems).toHaveLength(3);
+  });
+
+  // Each of these took many seconds with a careless pattern.
+  test("long texts are read or refused at once", { timeout: 2_000 }, () => {
+    const row = { id: 1, name: "<".repeat(90_000), location: {}, date_start: "", url: "" };
+    readLinuxFoundation(JSON.stringify([row, { ...row, name: "<".repeat(5_000_000) }]));
+    readOwasp(JSON.stringify([{ events: [{ name: " - a".repeat(100_000), "start-date": "2027-01-01" }] }]));
+    for (const text of ["<script", "<script application/ld+json", "<script type='application/ld+json'>"]) {
+      expect(() => readDevEvents([text.repeat(100_000)])).toThrow("no events");
+    }
+    expect(() => readDevEvents([`<script ${"application/ld+json".repeat(100_000)}`])).toThrow("no events");
   });
 });

@@ -1,4 +1,4 @@
-// What all readers share.
+// What all readers share. Every value of a row may have another type than its interface says.
 import { newEvent, quoted } from "../events/new-event";
 import type { EventDraft, ListedEvent } from "../events/types";
 import { countryCode } from "./country-names";
@@ -25,16 +25,17 @@ export function gather<Row>(
   rows.forEach((row, i) => {
     const warnings: string[] = [];
     let draft: EventDraft | null;
+    let made: ReturnType<typeof newEvent> | null;
     try {
       draft = toDraft(row, (problem, value) => warnings.push(`${problem} ${quoted(value)}`));
+      made = draft && newEvent({ ...draft, provider: draft.provider ?? providerOf(draft.url) });
     } catch {
       problems.push(`row ${i + 1} cannot be read`);
       return;
     }
     const title = quoted(draft?.title ?? (row as { name?: unknown } | null)?.name);
     problems.push(...warnings.map((warning) => `${title}: ${warning}`));
-    if (!draft) return;
-    const made = newEvent({ ...draft, provider: draft.provider ?? providerOf(draft.url) });
+    if (!made) return;
     if (!made.ok) {
       problems.push(`${title}: ${made.problems.join("; ")}`);
       return;
@@ -75,7 +76,9 @@ export function listOf<Row>(json: string): Row[] {
  * For sources that give their events no id. With only the year, an event keeps its key when its day
  * moves. Of two editions in one year each has its day in the key.
  */
-export function keysOf(rows: readonly { url: string; name: string; day: string }[]): string[] {
+export function keysOf(found: readonly { url: unknown; name: unknown; day: unknown }[]): string[] {
+  const word = (value: unknown) => (typeof value === "string" ? value : "");
+  const rows = found.map(({ url, name, day }) => ({ url: word(url), name: word(name), day: word(day) }));
   const days = new Map<string, Set<string>>();
   const short = rows.map(({ url, name, day }) => {
     const key = `${url} ${name} ${day.slice(0, 4)}`;
@@ -106,7 +109,7 @@ const entities = new Map([
 /** For sources whose texts are HTML. */
 export const plainText = (html: string) =>
   html
-    .replace(/<[^>]*>/g, " ")
+    .replace(/<[^<>]*>/g, " ")
     .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (all, decimal, hex, name) => {
       if (name) return entities.get(name.toLowerCase()) ?? all;
       const code = decimal ? Number(decimal) : parseInt(hex, 16);
