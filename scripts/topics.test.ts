@@ -12,7 +12,7 @@ beforeEach(async () => {
 afterEach(() => rm(folder, { recursive: true, force: true }));
 
 const event = (id: string, title: string, topics: MergedEvent["topics"] = null) =>
-  ({ id, title, description: null, topics }) as MergedEvent;
+  ({ id, title, description: null, topics, sourceId: "owasp", alsoIn: [] as string[] }) as MergedEvent;
 
 test("what the AI said counts, else the source's hints and the words of the event", () => {
   const events = [
@@ -66,4 +66,25 @@ test("takes four topics of an event", async () => {
   const file = path.join(folder, "topics.json");
   await writeFile(file, '{"a":["ai","health","energy","supply-chain"]}');
   expect(await readTopics(file)).toEqual({ a: ["ai", "health", "energy", "supply-chain"] });
+});
+
+test("new sources wait for their topics", () => {
+  const from = (id: string, sourceId: string, ...alsoIn: string[]) =>
+    ({ ...event(id, "DevOps day"), sourceId, alsoIn }) as MergedEvent;
+  const events = [
+    from("shared", "confs-tech", "databio"),
+    from("other-way", "databio", "confs-tech"),
+    from("alone", "databio"),
+    from("two-new", "ccfddl", "robotics"),
+    from("ethereum", "ethereum"),
+    from("answered", "robotics"),
+  ];
+  expect(withTopics(events, { answered: ["robotics"] }).map(({ topics }) => topics)).toEqual([
+    ["cloud"],
+    ["cloud"],
+    [],
+    [],
+    [],
+    ["robotics"],
+  ]);
 });

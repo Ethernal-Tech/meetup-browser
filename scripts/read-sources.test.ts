@@ -1,4 +1,5 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import type { Reading } from "../src/lib/sources/gather";
 import { readSources } from "./read-sources";
 
 const now = new Date("2026-12-25T00:00:00Z");
@@ -41,4 +42,45 @@ test("a page without events does not make the reading a part", async () => {
 test("a source of which nothing can be used has failed", async () => {
   const read = await readSources(now, async () => Buffer.from('[{"id":"1","name":"A"}]'));
   expect(read["linux-foundation"]).toEqual(new Error("it has no usable events"));
+});
+
+const databio = (year: string) =>
+  JSON.stringify([
+    { id: `a-${year}`, name: "A", location: "Boston, MA", start_date: `${year}-05-01`, link: "https://a.example/" },
+  ]);
+const robotics = (year: string) =>
+  JSON.stringify([{ name: "R", start: `${year}-05-01`, country: "Japan", link: "https://r.example/" }]);
+
+describe("a year that is not there yet", () => {
+  const read = (failure: string) =>
+    readSources(now, async (url) => {
+      const year = /(\d{4})(\.json)?$/.exec(url)?.[1];
+      if (year === "2027") throw new Error(failure);
+      if (url.includes("databio")) return Buffer.from(databio(year!));
+      if (url.includes("AwesomeRobotics")) return Buffer.from(robotics(year!));
+      throw new Error("HTTP 500 of another");
+    });
+
+  test("is no fault when the address is not found", async () => {
+    const found = await read("HTTP 404 of host");
+    for (const id of ["databio", "robotics"] as const) {
+      expect(found[id]).toMatchObject({ partial: false, problems: [] });
+      expect((found[id] as Reading).events).toHaveLength(1);
+    }
+  });
+
+  test("makes the reading a part when it fails in another way", async () => {
+    const found = await read("HTTP 500 of host");
+    for (const id of ["databio", "robotics"] as const) {
+      expect(found[id]).toMatchObject({ partial: true, problems: ["the list of 2027 cannot be read"] });
+    }
+  });
+
+  test("leaves no source when every year fails", async () => {
+    const found = await readSources(now, async () => {
+      throw new Error("HTTP 500 of host");
+    });
+    expect(found.databio).toEqual(new Error("HTTP 500 of host"));
+    expect(found.robotics).toEqual(new Error("HTTP 500 of host"));
+  });
 });

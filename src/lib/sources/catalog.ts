@@ -24,6 +24,29 @@ export const sources = {
     licence: { name: "CC BY-NC 4.0", url: "https://creativecommons.org/licenses/by-nc/4.0/" },
   },
   "dev-events": { name: "dev.events", url: "https://dev.events/", licence: null },
+  ccfddl: {
+    name: "ccfddl",
+    url: "https://ccfddl.com/",
+    licence: { name: "MIT", url: "https://github.com/ccfddl/ccf-deadlines/blob/main/LICENSE" },
+  },
+  databio: {
+    name: "conferences.databio.org",
+    url: "https://conferences.databio.org/",
+    licence: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
+  },
+  robotics: {
+    name: "Awesome Robotics Conferences",
+    url: "https://github.com/torydebra/AwesomeRoboticsConferencesAndSchoolsList",
+    licence: {
+      name: "GPL-3.0",
+      url: "https://github.com/torydebra/AwesomeRoboticsConferencesAndSchoolsList/blob/master/LICENSE.md",
+    },
+  },
+  ethereum: {
+    name: "ethereum.org",
+    url: "https://github.com/ethereum/ethereum-org-website",
+    licence: { name: "MIT", url: "https://github.com/ethereum/ethereum-org-website/blob/dev/LICENSE" },
+  },
 } as const satisfies Record<
   string,
   { name: string; url: string; licence: { name: string; url: string } | null }
@@ -32,3 +55,14 @@ export const sources = {
 /** In the order in which their word counts, when two of them say different things of one event. */
 export type SourceId = keyof typeof sources;
 export const sourceIds = Object.keys(sources) as SourceId[];
+
+/**
+ * Their lists hold much that is not about our topics, so an event that only they list is shown only
+ * once the AI has given it a topic.
+ */
+export const heldUntilSorted: ReadonlySet<string> = new Set<SourceId>([
+  "ccfddl",
+  "databio",
+  "robotics",
+  "ethereum",
+]);

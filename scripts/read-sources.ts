@@ -1,16 +1,43 @@
 // Reads every source at its real address.
 import { sourceIds, type SourceId } from "../src/lib/sources/catalog";
+import { readCcfddl } from "../src/lib/sources/ccfddl";
 import { readConfsTech } from "../src/lib/sources/confs-tech";
 import { readDevEvents } from "../src/lib/sources/dev-events";
+import { readDatabio } from "../src/lib/sources/databio";
 import { readDevelopersEvents } from "../src/lib/sources/developers-events";
+import { readEthereum } from "../src/lib/sources/ethereum";
 import type { Reading } from "../src/lib/sources/gather";
 import { readLinuxFoundation } from "../src/lib/sources/linux-foundation";
 import { readOwasp } from "../src/lib/sources/owasp";
+import { readRobotics } from "../src/lib/sources/robotics";
 import { filesOfTar } from "../src/lib/sources/tar";
 import { politeGet, type Get } from "./get";
 
 /** Serbia and its neighbours. Each page also has the online meetups. */
 const near = ["RS", "BA", "HR", "ME", "MK", "SI", "AL", "BG", "RO", "HU"];
+
+/** For a source with a list for each year. The one of a year that is not published yet is not found. */
+async function yearly(
+  get: Get,
+  now: Date,
+  address: (year: number) => string,
+  read: (texts: string[]) => Reading,
+): Promise<Reading> {
+  const years = [now.getUTCFullYear(), now.getUTCFullYear() + 1];
+  const answers = await Promise.allSettled(years.map((year) => get(address(year))));
+  const texts = answers.flatMap((answer) => (answer.status === "fulfilled" ? [String(answer.value)] : []));
+  if (texts.length === 0) throw (answers[0] as PromiseRejectedResult).reason;
+  const failed = years.filter((_, i) => {
+    const answer = answers[i]!;
+    return answer.status === "rejected" && !String(answer.reason?.message).startsWith("HTTP 404 ");
+  });
+  const reading = read(texts);
+  return {
+    events: reading.events,
+    problems: [...failed.map((year) => `the list of ${year} cannot be read`), ...reading.problems],
+    partial: failed.length > 0 || reading.partial === true,
+  };
+}
 
 const readers: Record<SourceId, (get: Get, now: Date) => Promise<Reading>> = {
   "linux-foundation": async (get) =>
@@ -48,6 +75,26 @@ const readers: Record<SourceId, (get: Get, now: Date) => Promise<Reading>> = {
       partial: pages.some((page) => page.status === "rejected"),
     };
   },
+  ccfddl: async (get, now) =>
+    readCcfddl(String(await get("https://ccfddl.com/conference/allconf.yml")), now.getUTCFullYear()),
+  databio: (get, now) =>
+    yearly(get, now, (year) => `https://conferences.databio.org/conferences?year=${year}`, readDatabio),
+  robotics: (get, now) =>
+    yearly(
+      get,
+      now,
+      (year) =>
+        `https://raw.githubusercontent.com/torydebra/AwesomeRoboticsConferencesAndSchoolsList/HEAD/www/data/conf${year}.json`,
+      readRobotics,
+    ),
+  ethereum: async (get) =>
+    readEthereum(
+      String(
+        await get(
+          "https://raw.githubusercontent.com/ethereum/ethereum-org-website/master/src/data/events/editions.json",
+        ),
+      ),
+    ),
 };
 
 /** An `Error` stands for a source that could not be read at all. */
