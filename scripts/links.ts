@@ -16,7 +16,7 @@ const allowed = new Set(["meetup.com", "www.meetup.com", "voxel51.com"]);
 const longest = 500;
 /** A first run has some 400 pages to read, one a second. */
 const mostPages = 600;
-/** The job that reads has half an hour for all it does; what is left over waits for the next run. */
+/** The job that reads has a time limit for all it does; what is left over waits for the next run. */
 const mostTime = 10 * 60_000;
 /** After so many failures in a row the site does not want to be asked now. */
 const mostFailures = 20;
