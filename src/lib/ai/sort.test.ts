@@ -97,9 +97,25 @@ test("an answer in another form is a failure", async () => {
   expect(problems).toEqual(["question 1: the answer has another shape"]);
 });
 
-test("when most get no topic, a text may have asked for that, so none of those are kept", async () => {
+test("when most get no topic, a text may have asked for that, so signs of a topic count more", async () => {
   const none = [1, 2, 3, 4].map((n): [number, string[]] => [n, []]);
   const google = fake(answered(...none, [5, ["ai"]], [6, ["ai"]]));
-  const { found } = await sortTopics("key", many(6), google);
-  expect(Object.keys(found)).toEqual(["owasp-4", "owasp-5"]);
+  const events = many(6);
+  events[0] = event(0, { topics: ["ai"] });
+  events[1] = event(1, { title: "DevOps evening" });
+  const { found } = await sortTopics("key", events, google);
+  // Those two are asked about again. The others are settled, or they would be asked about for ever.
+  expect(Object.keys(found)).toEqual(["owasp-2", "owasp-3", "owasp-4", "owasp-5"]);
+});
+
+test("stops asking after a quarter of an hour, so that the refresh still ends", async () => {
+  const google = fake(answered([1, ["ai"]]));
+  let time = 0;
+  const ask = async (question: { prompt: string }) => {
+    time += 6 * 60_000;
+    return google.ask(question);
+  };
+  const { asked, problems } = await sortTopics("key", many(AT_ONCE * 9), { ...google, ask, now: () => time });
+  expect(asked).toBe(3);
+  expect(problems).toEqual(["stopped after 15 minutes"]);
 });

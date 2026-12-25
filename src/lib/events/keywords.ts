@@ -9,7 +9,7 @@ const keywords: Record<TopicId, RegExp> = {
     "software|developers?|programming|coding|javascript|typescript|python|java|kotlin|rust|golang|php|ruby|\\.net|c\\+\\+|c#|front-?end|back-?end|web development|open source|devfest|dev ?day",
   ),
   ai: words(
-    "ai|artificial intelligence|machine learning|deep learning|llms?|gen ?ai|generative ai|agentic|chatgpt|claude|data science|data engineering|analytics|mlops",
+    "artificial intelligence|machine learning|deep learning|llms?|gen ?ai|generative ai|agentic|chatgpt|claude|data science|data engineering|analytics|mlops",
   ),
   "ai-coding": words(
     "vibe[- ]?coding|ai[- ]assisted (?:coding|programming|development)|agentic (?:coding|engineering)|ai coding|claude code|github copilot",
@@ -29,5 +29,12 @@ const keywords: Record<TopicId, RegExp> = {
   networking: words("(?:founders?|business|professional)? ?networking (?:drinks|event|night|evening|breakfast|mixer)|mixer|meet and greet|happy hour"),
 };
 
-export const keywordTopics = (title: string, description: string | null): TopicId[] =>
-  (Object.keys(keywords) as TopicId[]).filter((topic) => keywords[topic].test(`${title}\n${description ?? ""}`));
+/** Only in capitals: "ai" is a word of French and Italian. */
+const shortForAi = /(?<![\p{L}\p{N}])AI(?![\p{L}\p{N}])/u;
+
+export function keywordTopics(title: string, description: string | null): TopicId[] {
+  const text = `${title}\n${description ?? ""}`;
+  return (Object.keys(keywords) as TopicId[]).filter(
+    (topic) => keywords[topic].test(text) || (topic === "ai" && shortForAi.test(text)),
+  );
+}

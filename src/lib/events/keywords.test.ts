@@ -24,6 +24,8 @@ test.each([
   "Computer networking basics",
   "English and Spanish conversation",
   "Trust your crust",
+  "Comment j'ai appris à cuisiner",
+  "Benvenuti ai lavori",
 ])("says nothing of: %s", (title) => {
   expect(keywordTopics(title, null)).toEqual([]);
 });

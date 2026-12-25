@@ -1,4 +1,5 @@
 // Names the topics of new events, for the refresh. It runs on GitHub, never in the browser.
+import { keywordTopics } from "../events/keywords";
 import { topics, type TopicId } from "../events/topics";
 import type { ListedEvent } from "../events/types";
 import { askGemini, type Answer, type Question } from "./gemini";
@@ -11,6 +12,8 @@ export const MOST_QUESTIONS = 20;
 const PAUSE_MS = 5_000;
 const AFTER_LIMIT_MS = 60_000;
 const MOST_FAILURES = 3;
+/** For all questions of one refresh. Google can be slow, and the job that asks is cut off later. */
+const BUDGET_MINUTES = 15;
 
 const ids = Object.keys(topics) as TopicId[];
 const schema = {
@@ -77,10 +80,15 @@ function read(data: unknown, events: ListedEvent[]): Map<string, TopicId[]> | nu
     const named = row.topics.filter((topic): topic is TopicId => ids.includes(topic as TopicId));
     found.set(event.id, [...new Set(named)].slice(0, 3));
   }
-  // A text could have told the AI to give the others none, and an answer is kept for good.
+  // A text could have told the AI to give the others none, and an answer is kept for good. So when
+  // most get none, that is not believed of an event that shows a topic by itself. It is asked again.
   const empty = [...found.values()].filter((named) => named.length === 0).length;
   if (found.size < 6 || empty <= found.size / 2) return found;
-  return new Map([...found].filter(([, named]) => named.length > 0));
+  for (const event of events) {
+    const signs = event.topics?.length || keywordTopics(event.title, event.description).length;
+    if (signs && found.get(event.id)?.length === 0) found.delete(event.id);
+  }
+  return found;
 }
 
 export async function sortTopics(
@@ -89,14 +97,24 @@ export async function sortTopics(
   {
     ask = askGemini,
     pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-  }: { ask?: (question: Question) => Promise<Answer>; pause?: (ms: number) => Promise<void> } = {},
+    now = Date.now,
+  }: {
+    ask?: (question: Question) => Promise<Answer>;
+    pause?: (ms: number) => Promise<void>;
+    now?: () => number;
+  } = {},
 ): Promise<{ found: Record<string, TopicId[]>; asked: number; problems: string[] }> {
   const found: Record<string, TopicId[]> = {};
   const problems: string[] = [];
   let asked = 0;
   let failures = 0;
   let wait = 0;
+  const until = now() + BUDGET_MINUTES * 60_000;
   while (asked < MOST_QUESTIONS && asked * AT_ONCE < events.length) {
+    if (now() >= until) {
+      problems.push(`stopped after ${BUDGET_MINUTES} minutes`);
+      break;
+    }
     if (wait) await pause(wait);
     const batch = events.slice(asked * AT_ONCE, (asked + 1) * AT_ONCE);
     const answer = await ask({ key, prompt: prompt(batch), schema });
