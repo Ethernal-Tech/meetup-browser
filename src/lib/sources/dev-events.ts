@@ -56,7 +56,7 @@ export function readDevEvents(pages: readonly string[]): Reading {
     if (/Cancelled|Postponed/.test(item.eventStatus ?? "")) return null;
     const { addressLocality, addressRegion } = item.location?.address ?? {};
     return {
-      key: new URL(item.url).pathname,
+      key: item.url,
       sourceId: "dev-events",
       kind: /\bconference\b/i.test(item.description ?? "") ? "conference" : "meetup",
       title: plainText(item.name),

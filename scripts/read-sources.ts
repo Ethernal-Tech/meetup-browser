@@ -38,26 +38,31 @@ const readers: Record<SourceId, (get: Get, now: Date) => Promise<Reading>> = {
     const pages = await Promise.allSettled(
       near.map((code) => get(`https://dev.events/meetups/EU/${code}`)),
     );
-    const { events, problems } = readDevEvents(
-      pages.flatMap((page) => (page.status === "fulfilled" ? [String(page.value)] : [])),
-    );
-    const missing = near.filter((_, i) => pages[i]!.status === "rejected");
+    const texts = pages.map((page) => (page.status === "fulfilled" ? String(page.value) : ""));
+    const { events, problems } = readDevEvents(texts);
+    const missing = near.filter((_, i) => !texts[i]!.includes("application/ld+json"));
     return {
       events,
-      problems: [...missing.map((code) => `the page of ${code} cannot be read`), ...problems],
+      problems: [...missing.map((code) => `the page of ${code} has no events or cannot be read`), ...problems],
     };
   },
 };
 
 /** An `Error` stands for a source that could not be read at all. */
-export async function readSources(now: Date): Promise<Record<SourceId, Reading | Error>> {
-  const get = politeGet();
+export async function readSources(
+  now: Date,
+  get: Get = politeGet(),
+): Promise<Record<SourceId, Reading | Error>> {
   const read = await Promise.all(
     sourceIds.map(async (id) => {
-      const reading = await readers[id](get, now).catch((error: unknown) =>
-        error instanceof Error ? error : new Error("unknown"),
-      );
-      return [id, reading] as const;
+      try {
+        const reading = await readers[id](get, now);
+        // Every source always has some, so it must have changed its form.
+        if (reading.events.length === 0) throw new Error("it has no usable events");
+        return [id, reading] as const;
+      } catch (error) {
+        return [id, error instanceof Error ? error : new Error("unknown")] as const;
+      }
     }),
   );
   return Object.fromEntries(read) as Record<SourceId, Reading | Error>;

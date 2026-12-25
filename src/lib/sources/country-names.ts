@@ -56,4 +56,6 @@ const codes = new Map([
 ]);
 
 /** ISO 3166-1, or `null` for a name that we do not know. */
-export const countryCode = (name: string): string | null => codes.get(plain(name)) ?? null;
+export const countryCode = (name: string): string | null =>
+  // Taking accents off a hostile text of many thousands of them takes minutes.
+  name.length > 100 ? null : (codes.get(plain(name)) ?? null);

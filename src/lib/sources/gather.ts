@@ -69,8 +69,12 @@ function providerOf(address: string): string | null {
 export function listOf<Row>(json: string): Row[] {
   const rows: unknown = JSON.parse(json);
   if (!Array.isArray(rows)) throw new Error("the answer is not a list");
-  return rows;
+  return rowsOf(rows);
 }
+
+/** Anything else than an object becomes `null`, which `gather` then names as a wrong row. */
+export const rowsOf = <Row>(rows: readonly unknown[]): Row[] =>
+  rows.map((row) => (typeof row === "object" ? row : null) as Row);
 
 /**
  * For sources that give their events no id. With only the year, an event keeps its key when its day

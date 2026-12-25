@@ -1,6 +1,6 @@
 import { parse } from "yaml";
 import { countryCode } from "./country-names";
-import { gather, keysOf, type Reading } from "./gather";
+import { gather, keysOf, rowsOf, type Reading } from "./gather";
 
 interface Conference {
   name: string;
@@ -37,10 +37,12 @@ export function readOwasp(yaml: string): Reading {
     schema: "failsafe",
     // It would print its warnings itself, with the text of the source.
     logLevel: "error",
+    // Looking for a key that stands twice takes minutes in a hostile file of very many keys.
+    uniqueKeys: false,
   });
   if (!Array.isArray(categories)) throw new Error("the answer is not a list");
   const rows = categories.flatMap((category) =>
-    Array.isArray(category?.events) ? category.events : [],
+    Array.isArray(category?.events) ? rowsOf<Conference>(category.events) : [],
   );
   // The address often comes later than the event, so it is no part of the key.
   const keys = keysOf(rows.map((row) => ({ url: "", name: row?.name, day: row?.["start-date"] })));

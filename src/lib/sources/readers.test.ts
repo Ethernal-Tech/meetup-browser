@@ -317,6 +317,11 @@ describe("dev.events", () => {
     expect(readDevEvents([page(event, cancelled), page(event)]).events).toHaveLength(1);
   });
 
+  test("events that differ only in the query are two", () => {
+    const [one, two] = ["?id=1", "?id=2"].map((query) => ({ ...event, url: event.url + query }));
+    expect(readDevEvents([page(one, two)]).events).toHaveLength(2);
+  });
+
   test("a page without events is an error, because it always has some", () => {
     expect(() => readDevEvents(["<html></html>"])).toThrow("no events");
   });
@@ -334,11 +339,21 @@ describe("hostile answers", () => {
     expect(problems).toHaveLength(3);
   });
 
+  test("a text in place of a row is one problem", () => {
+    const text = "x".repeat(3_000_000);
+    expect(readDevelopersEvents(JSON.stringify([text, good])).problems).toEqual(["row 1 cannot be read"]);
+    expect(readOwasp(JSON.stringify([{ events: [text] }])).problems).toEqual(["row 1 cannot be read"]);
+  });
+
   // Each of these took many seconds with a careless pattern.
   test("long texts are read or refused at once", { timeout: 2_000 }, () => {
     const row = { id: 1, name: "<".repeat(90_000), location: {}, date_start: "", url: "" };
     readLinuxFoundation(JSON.stringify([row, { ...row, name: "<".repeat(5_000_000) }]));
     readOwasp(JSON.stringify([{ events: [{ name: " - a".repeat(100_000), "start-date": "2027-01-01" }] }]));
+    const marks = "a" + "\u0301".repeat(200_000) + "\u0323".repeat(200_000);
+    readLinuxFoundation(JSON.stringify([{ ...row, location: { country: marks } }]));
+    const keys = Array.from({ length: 30_000 }, (_, i) => `k${i}: 1`);
+    readOwasp(`- events:\n    - name: A\n      ${keys.join("\n      ")}`);
     for (const text of ["<script", "<script application/ld+json", "<script type='application/ld+json'>"]) {
       expect(() => readDevEvents([text.repeat(100_000)])).toThrow("no events");
     }
