@@ -12,7 +12,7 @@ export type Remembered = Record<string, TopicId[]>;
 export function withTopics(events: MergedEvent[], remembered: Remembered): MergedEvent[] {
   return events.map((event) => {
     if (Object.hasOwn(remembered, event.id)) return { ...event, topics: remembered[event.id]! };
-    if ([event.sourceId, ...event.alsoIn].every((id) => heldUntilSorted.has(id))) {
+    if ([event.sourceId, ...event.alsoIn].every((id) => (heldUntilSorted as ReadonlySet<string>).has(id))) {
       return { ...event, topics: [] };
     }
     const found = [...new Set([...(event.topics ?? []), ...keywordTopics(event.title, event.description)])]

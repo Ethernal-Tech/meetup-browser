@@ -18,7 +18,8 @@ export function readDatabio(jsons: readonly string[]): Reading {
   return readLists<Conference>(jsons, (rows) => {
     const keys = keysOf(rows.map((row) => ({ url: row?.link, name: row?.name, day: row?.start_date })));
     return gather(
-      rows.map((row, i) => ({ ...row, key: row?.id || keys[i]! })),
+      // A row that is nothing stays so, and is named.
+      rows.map((row, i) => row && { ...row, key: row?.id || keys[i]! }),
       (row, warn) => {
         if (noDay(row.start_date)) return null;
         return {

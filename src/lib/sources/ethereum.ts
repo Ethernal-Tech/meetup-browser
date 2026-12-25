@@ -17,7 +17,8 @@ export function readEthereum(json: string): Reading {
   const rows = listOf<Edition>(json);
   const keys = keysOf(rows.map((row) => ({ url: row?.link, name: row?.title, day: row?.startDate })));
   return gather(
-    rows.map((row, i) => ({ ...row, key: keys[i]! })),
+    // A row that is nothing stays so, and is named.
+      rows.map((row, i) => row && { ...row, key: keys[i]! }),
     (row, warn) => {
       // A hackathon is for building, and a popup is a place to live for some weeks.
       if (row.type === "hackathon" || row.type === "popup" || noDay(row.startDate)) return null;

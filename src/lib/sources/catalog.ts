@@ -60,7 +60,7 @@ export const sourceIds = Object.keys(sources) as SourceId[];
  * Their lists hold much that is not about our topics, so an event that only they list is shown only
  * once the AI has given it a topic.
  */
-export const heldUntilSorted: ReadonlySet<string> = new Set<SourceId>([
+export const heldUntilSorted: ReadonlySet<SourceId> = new Set([
   "ccfddl",
   "databio",
   "robotics",

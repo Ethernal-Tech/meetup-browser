@@ -42,7 +42,10 @@ function daysOf(written: string): [string, string | null] | null {
     .trim();
   const year = /,? ?(20\d\d)$/.exec(flat);
   if (!year) return null;
-  const range = flat.slice(0, year.index).split(/,| and |&/)[0]!.trim();
+  const before = flat.slice(0, year.index);
+  // A range that names both of its years would get the last one for its first day.
+  if (/20\d\d/.test(before)) return null;
+  const range = before.split(/,| and |&/)[0]!.trim();
   const [, month, first, lastMonth, last] =
     /^([A-Za-z]+)\.? ?(\d{1,2})(?: ?[-–] ?(?:([A-Za-z]+)\.? ?)?(\d{1,2}))?$/.exec(range) ?? [];
   const day = (name: string | undefined, number: string) => {
@@ -55,24 +58,37 @@ function daysOf(written: string): [string, string | null] | null {
   return last && !end ? null : [start, end];
 }
 
+const cut = (value: unknown) => (typeof value === "string" ? value.slice(0, 1_000) : value);
+
 /** The conferences of the years from `fromYear` on. */
 export function readCcfddl(yaml: string, fromYear: number): Reading {
-  const rows = rowsOf<Series>(yamlList(yaml)).flatMap((series) =>
-    Array.isArray(series?.confs)
-      ? rowsOf<Conference>(series.confs).map((conference) => ({ series, conference }))
-      : [],
-  );
-  return gather(rows, ({ series, conference }, warn) => {
+  const rows = rowsOf<Series>(yamlList(yaml)).flatMap((series) => {
+    if (!Array.isArray(series?.confs)) return [];
+    // Once for a series, not for each of its conferences: a long text would be cleaned thousands of times.
+    const about = { name: cut(series.title), description: cut(series.description), sub: series.sub };
+    return rowsOf<Conference>(series.confs).map((conference) => ({ ...about, conference }));
+  });
+  return gather(rows, ({ name, description, sub, conference }, warn) => {
     const { id, year, link, date, place } = conference;
-    if (Number(year) < fromYear || noDay(date)) return null;
+    if (noDay(date)) return null;
+    const said = (value: unknown) => (typeof value === "string" ? value : "");
+    if (!/^\d{4}$/.test(said(year))) {
+      warn("no year, at", said(id));
+      return null;
+    }
+    if (Number(year) < fromYear) return null;
+    if (typeof name !== "string" || !name) {
+      warn("a series without a name, at", said(id));
+      return null;
+    }
     const days = typeof date === "string" ? daysOf(date) : null;
-    const hint = Object.hasOwn(hints, series.sub ?? "") ? hints[series.sub!]! : null;
+    const hint = Object.hasOwn(hints, sub ?? "") ? hints[sub!]! : null;
     return {
-      key: id || `${series.title} ${year}`,
+      key: id || `${name} ${year}`,
       sourceId: "ccfddl",
       kind: "conference",
-      title: `${series.title} ${year}`,
-      description: series.description,
+      title: `${name} ${year}`,
+      description: description as string | undefined,
       // What cannot be read goes on as it is, and is named as a fault.
       startsAt: days ? days[0] : date!,
       endsAt: days?.[1],

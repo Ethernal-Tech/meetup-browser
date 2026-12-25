@@ -19,7 +19,8 @@ export function readRobotics(jsons: readonly string[]): Reading {
   return readLists<Conference>(jsons, (rows) => {
     const keys = keysOf(rows.map((row) => ({ url: row?.link, name: row?.name, day: row?.start })));
     return gather(
-      rows.map((row, i) => ({ ...row, key: keys[i]! })),
+      // A row that is nothing stays so, and is named.
+      rows.map((row, i) => row && { ...row, key: keys[i]! }),
       (row, warn) => {
         if (noDay(row.start)) return null;
         // Some rows end a year too early.

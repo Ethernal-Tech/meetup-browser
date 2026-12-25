@@ -36,11 +36,13 @@ export function placeInLine(
   warn: Warn,
 ): { city: string | null; country: string | null; format: EventFormat } {
   const nowhere = { city: null, country: null, format: "unknown" as const };
-  if (typeof line !== "string" || /^ *(?:TBD)? *$/i.test(line)) return nowhere;
+  if (typeof line !== "string") return nowhere;
+  // Before any other look at it: a long run of spaces can make an expression take hours.
   if (line.length > 300) {
     warn("the place is too long:", line);
     return nowhere;
   }
+  if (/^(?:TBD)?$/i.test(line.trim())) return nowhere;
   if (/^ *(?:virtual|online) *$/i.test(line)) return { ...nowhere, format: "online" };
   const parts = line
     .replace(new RegExp(alsoOnline, "gi"), " ")

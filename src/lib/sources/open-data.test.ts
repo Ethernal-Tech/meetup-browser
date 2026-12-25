@@ -247,3 +247,58 @@ test("a hostile list is read quietly", () => {
   expect(Date.now() - began).toBeLessThan(5_000);
   for (const spy of said) expect(spy).not.toHaveBeenCalled();
 });
+
+test("a long run of spaces in a place costs no time", () => {
+  const spaces = `${" ".repeat(100_000)}x`;
+  const began = Date.now();
+  expect(ccfddl({ place: spaces }).events[0]).toMatchObject({ city: null, country: null });
+  expect(databio({ location: spaces }).events[0]).toMatchObject({ city: null, country: null });
+  expect(Date.now() - began).toBeLessThan(2_000);
+});
+
+test("a range that names two years is a fault, not a day a year late", () => {
+  const { events, problems } = ccfddl({ date: "December 30, 2027-January 2, 2028" });
+  expect(events).toEqual([]);
+  expect(problems).toHaveLength(1);
+});
+
+test("a series without a name and a conference without a year are faults", () => {
+  const conference = "  - {id: a, link: 'https://a.example/', date: 'March 5, 2027'";
+  for (const yaml of [
+    `- confs:\n${conference}, year: 2027}\n`,
+    `- title: [a, b]\n  confs:\n${conference}, year: 2027}\n`,
+    `- title: AAAI\n  confs:\n${conference}}\n`,
+  ]) {
+    const { events, problems } = readCcfddl(yaml, 2026);
+    expect(events).toEqual([]);
+    expect(problems).toHaveLength(1);
+  }
+});
+
+test("the long name of a series is cleaned once, however many conferences it has", () => {
+  const confs = Array.from(
+    { length: 5_000 },
+    (_, i) => `  - {year: 2027, id: a${i}, link: 'https://a.example/${i}', date: 'March 5, 2027'}`,
+  ).join("\n");
+  const began = Date.now();
+  const { events } = readCcfddl(`- title: A\n  description: ${"word ".repeat(19_000)}\n  confs:\n${confs}\n`, 2026);
+  expect(events).toHaveLength(5_000);
+  expect(Date.now() - began).toBeLessThan(5_000);
+});
+
+test.each([
+  ["an alias, which the lists do not use", "- &a x\n- *a\n"],
+  ["a file far larger than the list is", `# ${"a".repeat(3_000_000)}\n- title: A\n`],
+  ["a line full of faults", `[${",".repeat(200_000)}`],
+])("refuses %s, at once", (_, yaml) => {
+  const began = Date.now();
+  expect(() => readCcfddl(yaml, 2026)).toThrow();
+  expect(Date.now() - began).toBeLessThan(10_000);
+});
+
+test("a row that is nothing is named", () => {
+  const rows = JSON.stringify([null, "text"]);
+  for (const reading of [readDatabio([rows]), readRobotics([rows]), readEthereum(rows)]) {
+    expect(reading.problems).toEqual(["row 1 cannot be read", "row 2 cannot be read"]);
+  }
+});
