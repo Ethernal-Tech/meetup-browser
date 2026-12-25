@@ -135,6 +135,8 @@ when it adds something, such as "Hybrid". The source moves to the grey line.
   that domain. The AI alone gives domain topics, never the keywords or the tags of a source.
 - **Proposed.** An event of any new source stays hidden until the AI has answered for it. Today an
   event that the AI has not been asked about is shown; only one with no topic at all is left out.
+  **Decided** while planning: entries of our own list show at once, because the owner has checked
+  them, and a later AI answer of no topic hides one.
 - **Proposed.** An event may have four topics instead of three. The check of `topics.json` in
   `.github/workflows/site.yml` allows three today and must follow.
 - Every event is asked about again, else the 300 already sorted never get the new topics. At most
