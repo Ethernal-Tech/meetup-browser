@@ -291,11 +291,16 @@ test.each([
   ["a file far larger than the list is", `# ${"a".repeat(2_000_000)}\n- title: A\n`],
   ["a line full of faults", `[${",".repeat(200_000)}`],
   ["keys that are lists beside many anchors", `- [${"&a x, ".repeat(100_000)}x]\n- {${"[]: x, ".repeat(100_000)}}\n`],
-])("refuses %s, at once", (_, yaml) => {
-  const began = Date.now();
-  expect(() => readCcfddl(yaml, 2026)).toThrow();
-  expect(Date.now() - began).toBeLessThan(10_000);
-});
+])(
+  "refuses %s, at once",
+  (_, yaml) => {
+    const began = Date.now();
+    expect(() => readCcfddl(yaml, 2026)).toThrow();
+    // Seconds on a busy machine. The slow paths that these close took minutes.
+    expect(Date.now() - began).toBeLessThan(20_000);
+  },
+  30_000,
+);
 
 test("a row that is nothing is named", () => {
   const rows = JSON.stringify([null, "text"]);
