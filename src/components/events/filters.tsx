@@ -1,9 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { countryName, facetNames, labelOf } from "@/lib/events/labels";
+import { countryName, facetNames, labelOf, periodNames, placeNames } from "@/lib/events/labels";
 import { facetOptions, regionCountries, written, type Clock } from "@/lib/events/list";
-import { defaultQuery, facets, type Facet, type Query } from "@/lib/events/query";
+import { defaultQuery, facets, notStated, periods, places, type Facet, type Query } from "@/lib/events/query";
 import type { MergedEvent } from "@/lib/events/types";
 import { FilterMenu } from "./filter-menu";
 
@@ -11,16 +11,6 @@ const kinds = [
   [null, "All"],
   ["meetup", "Meetups"],
   ["conference", "Conferences"],
-] as const;
-const places = [
-  ["online", "Online or hybrid"],
-  ["region", "Serbia & region"],
-  ["europe", "Europe"],
-] as const;
-const periods = [
-  ["today", "Today"],
-  ["week", "Next 7 days"],
-  ["month", "Next 30 days"],
 ] as const;
 
 export function Filters({
@@ -52,11 +42,11 @@ export function Filters({
       })),
     ),
     ...query.where.map((chosen) => ({
-      text: `Where: ${places.find(([where]) => where === chosen)![1]}`,
+      text: `Where: ${placeNames[chosen]}`,
       remove: () => toggle(chosen),
     })),
     ...(query.when
-      ? [{ text: `When: ${periods.find(([when]) => when === query.when)![1]}`, remove: () => change({ when: null }) }]
+      ? [{ text: `When: ${periodNames[query.when]}`, remove: () => change({ when: null }) }]
       : []),
     ...(query.from ? [{ text: `From: ${written(query.from)}`, remove: () => change({ from: null }) }] : []),
     ...(query.to ? [{ text: `To: ${written(query.to)}`, remove: () => change({ to: null }) }] : []),
@@ -107,7 +97,7 @@ export function Filters({
 
       <div id="filters" className={`${shown ? "flex" : "hidden"} flex-col gap-3 lg:flex`}>
         <div className="flex flex-wrap items-center gap-2">
-          {places.map(([where, name]) => (
+          {places.map((where) => (
             <button
               key={where}
               type="button"
@@ -115,12 +105,12 @@ export function Filters({
               aria-pressed={query.where.includes(where)}
               onClick={() => toggle(where)}
             >
-              {name}
+              {placeNames[where]}
             </button>
           ))}
           <span className="mx-1 hidden h-6 border-l border-line sm:block" />
           {!query.past &&
-            periods.map(([when, name]) => (
+            periods.map((when) => (
               <button
                 key={when}
                 type="button"
@@ -128,7 +118,7 @@ export function Filters({
                 aria-pressed={query.when === when}
                 onClick={() => change({ when: query.when === when ? null : when, from: null, to: null })}
               >
-                {name}
+                {periodNames[when]}
               </button>
             ))}
           <label className="flex items-center gap-2">
@@ -213,7 +203,7 @@ export function Filters({
         </div>
       )}
 
-      {query.where.includes("region") && !query.where.includes("online") && (
+      {query.where.includes("region") && !query.where.includes("online") && !query.selected.country?.includes(notStated) && (
         <p className="text-sm text-muted">
           Serbia &amp; region is {regionCountries.map(countryName).join(", ")}. Events without a country, such as most
           online ones, are not included.

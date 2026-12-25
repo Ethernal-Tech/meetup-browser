@@ -1,5 +1,15 @@
 // The filters, the order and the pages of the list. All in the browser.
-import { countryName, facetNames, formatNames, kindNames, labelOf, priceNames, sourceName } from "./labels";
+import {
+  countryName,
+  facetNames,
+  formatNames,
+  kindNames,
+  labelOf,
+  periodNames,
+  placeNames,
+  priceNames,
+  sourceName,
+} from "./labels";
 import { facets, notStated, places, type Facet, type Query, type Sort } from "./query";
 import { topics } from "./topics";
 import { eventFormats, type MergedEvent } from "./types";
@@ -220,19 +230,11 @@ export function facetOptions(events: readonly MergedEvent[], query: Query, clock
     );
 }
 
-const placeNames: Record<(typeof places)[number], string> = {
-  online: "Online or hybrid",
-  region: "Serbia & region",
-  europe: "Europe",
-};
-
 /** The quick places, each with how many events it would give if no place were chosen. */
 export function placeOptions(events: readonly MergedEvent[], query: Query, clock: Clock): Option[] {
   const found = events.filter(matcher(query, clock, "country"));
   return places.map((place) => ({ value: place, label: placeNames[place], count: found.filter(isIn[place]).length }));
 }
-
-const periodNames = { today: "Today", week: "Next 7 days", month: "Next 30 days" } as const;
 
 /** Each chosen filter, with what takes it off and how many events that would give. */
 export function removals(events: readonly MergedEvent[], query: Query, clock: Clock) {
@@ -253,7 +255,8 @@ export function removals(events: readonly MergedEvent[], query: Query, clock: Cl
   if (query.from) add(`From: ${written(query.from)}`, { from: null });
   if (query.to) add(`To: ${written(query.to)}`, { to: null });
 
-  return ways.map((way) => ({ ...way, count: listOf(events, { ...query, ...way.next }, clock).length }));
+  // Only counted: an address can name hundreds of values, and sorting for each would be felt.
+  return ways.map((way) => ({ ...way, count: events.filter(matcher({ ...query, ...way.next }, clock)).length }));
 }
 
 export function pageOf<T>(found: readonly T[], query: Query) {

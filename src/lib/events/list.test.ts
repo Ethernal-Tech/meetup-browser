@@ -236,3 +236,17 @@ test("says what each filter hides", () => {
 test("says that an event has no topic yet", () => {
   expect(labelOf("topic", "-")).toBe("No topic yet");
 });
+
+test("takes off one value of a filter, a period or an end at a time", () => {
+  const query = parseQuery(new URLSearchParams("topic=cloud&topic=ai&country=DE&when=month"));
+  const ways = removals(events, query, clock);
+  expect(ways.map(({ label, count }) => [label, count])).toEqual([
+    ["Topic: Cloud & DevOps", 0],
+    ["Topic: AI & data", 0],
+    ["Place: Germany", 1],
+    ["When: Next 30 days", 1],
+  ]);
+  expect(ways[0]!.next).toEqual({ selected: { ...query.selected, topic: ["ai"] } });
+  const to = removals(events, parseQuery(new URLSearchParams("to=2026-12-20")), clock);
+  expect(to.map(({ label, count }) => [label, count])).toEqual([["To: 20 Dec 2026", 4]]);
+});

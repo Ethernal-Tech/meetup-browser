@@ -29,6 +29,8 @@ test("every filter stands in the address and is read back", () => {
 });
 
 test("what is wrong in an address is left out", () => {
+  const range = parse("where=moon&sort=organizer&from=2027-05-02&to=2027-05-01");
+  expect([range.where, range.sort, dateProblem(range, "2026-12-25")]).toEqual([[], "date", "to-before-from"]);
   const query = parse("kind=party&where=mars&when=year&from=2027-13-01&to=soon&sort=x&dir=up&page=-1&size=7&past=no");
   expect(query).toEqual(defaultQuery);
 });

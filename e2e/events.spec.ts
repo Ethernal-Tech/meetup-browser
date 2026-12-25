@@ -223,10 +223,10 @@ test("says how many unsorted events a topic hides, and shows them when asked", a
   await open(page);
   await choose(page, "Topic", "AI & data");
   await expect(titles(page)).toHaveCount(2);
-  await expect(page.getByText("1 event not sorted by topic yet is hidden")).toBeHidden();
+  await expect(page.getByText("1 event with no topic yet is hidden")).toBeHidden();
   await serveEvents(page, [...upcoming, event("Unsorted talk")]);
   await page.reload();
-  await expect(page.getByText("1 event not sorted by topic yet is hidden")).toBeVisible();
+  await expect(page.getByText("1 event with no topic yet is hidden")).toBeVisible();
   await page.getByRole("button", { name: "Include it" }).click();
   await expect(titles(page)).toHaveText(["Model builders", "Unsorted talk", "Cloud summit"]);
 });

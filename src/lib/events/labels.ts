@@ -1,7 +1,7 @@
 // How the values of an event are written on the page.
 import { sources, type SourceId } from "../sources/catalog";
 import { topics, type TopicId } from "./topics";
-import { notStated, type Facet, type Sort } from "./query";
+import { notStated, periods, places, type Facet, type Sort } from "./query";
 
 /** What each filter is called. */
 export const facetNames: Record<Facet, string> = {
@@ -14,6 +14,16 @@ export const facetNames: Record<Facet, string> = {
   organizer: "Organizer",
   provider: "Event page on",
   source: "Source",
+};
+export const placeNames: Record<(typeof places)[number], string> = {
+  online: "Online or hybrid",
+  region: "Serbia & region",
+  europe: "Europe",
+};
+export const periodNames: Record<(typeof periods)[number], string> = {
+  today: "Today",
+  week: "Next 7 days",
+  month: "Next 30 days",
 };
 export const kindNames = { meetup: "Meetup", conference: "Conference" } as const;
 export const formatNames = { online: "Online", "in-person": "In person", hybrid: "Hybrid", unknown: "Not stated" } as const;
