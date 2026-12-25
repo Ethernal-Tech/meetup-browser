@@ -1,0 +1,52 @@
+import type { TopicId } from "./topics";
+
+export const eventKinds = ["meetup", "conference"] as const;
+export const eventFormats = ["online", "in-person", "hybrid", "unknown"] as const;
+export const eventPrices = ["free", "paid", "unknown"] as const;
+
+export type EventKind = (typeof eventKinds)[number];
+export type EventFormat = (typeof eventFormats)[number];
+export type EventPrice = (typeof eventPrices)[number];
+
+/** A meetup or a conference as the app stores it. `null` means that the source does not say. */
+export interface ListedEvent {
+  /** `${sourceId}-${12 characters}`, the same on every day that the source is read */
+  id: string;
+  kind: EventKind;
+  title: string;
+  /** Plain text, a short excerpt */
+  description: string | null;
+  /** YYYY-MM-DD when only the day is known, else YYYY-MM-DDTHH:MM:SSZ */
+  startsAt: string;
+  /** In the form of `startsAt`. A day is the last day of the event, not the one after it. */
+  endsAt: string | null;
+  /** Of the place where it is held, such as Europe/Belgrade */
+  timezone: string | null;
+  format: EventFormat;
+  city: string | null;
+  /** ISO 3166-1, two capital letters */
+  country: string | null;
+  venue: string | null;
+  /** `null` until it is sorted, empty when it belongs to none of them */
+  topics: TopicId[] | null;
+  /** ISO 639-1, two small letters */
+  language: string | null;
+  /** Who holds it */
+  organizer: string | null;
+  /** Where one registers, such as Luma. `null` when that is the event's own site. */
+  provider: string | null;
+  price: EventPrice;
+  /** Its page, always http or https */
+  url: string;
+  /** Where we read it */
+  sourceId: string;
+}
+
+type AlwaysKnown = "kind" | "title" | "startsAt" | "url" | "sourceId";
+
+/** What a reader found. What it leaves out is unknown. */
+export type EventDraft = Pick<ListedEvent, AlwaysKnown> &
+  Partial<Omit<ListedEvent, AlwaysKnown | "id">> & {
+    /** What the source calls this event. It must stay when the date or the title changes. */
+    key: string;
+  };
