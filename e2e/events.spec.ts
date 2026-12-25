@@ -116,7 +116,7 @@ test("sorts by a click on a column, and turns round on the next", async ({ page 
   await expect(titles(page)).toHaveText(["Security days", "Rust evening", "Model builders", "Cloud summit"]);
   await expect(page).toHaveURL(/sort=title&dir=desc/);
   // Each column can sort.
-  for (const name of ["When", "Type", "Topics", "Format", "Place", "Organizer", "Source", "Price"]) {
+  for (const name of ["When", "Type", "Topics", "Format", "Place", "Source", "Price"]) {
     await page.getByRole("columnheader", { name }).getByRole("button").click();
     await expect(page.getByRole("columnheader", { name })).toHaveAttribute("aria-sort", "ascending");
     await expect(titles(page)).toHaveCount(4);
@@ -293,12 +293,10 @@ test("says what an event is, where its link goes and that it is on now", async (
   await expect(page.getByText("Times are in your zone")).toBeHidden();
 });
 
-test("sorts by language and by site from the list of choices, on a wide screen too", async ({ page }) => {
+test("sorts by language from the list of choices, on a wide screen too", async ({ page }) => {
   await open(page);
   await page.getByLabel("Sort by").selectOption("language");
   await expect(titles(page)).toHaveText(["Model builders", "Cloud summit", "Rust evening", "Security days"]);
-  await page.getByLabel("Sort by").selectOption("provider");
-  await expect(titles(page).first()).toHaveText("Model builders");
 });
 
 test("says which countries the region is", async ({ page }) => {

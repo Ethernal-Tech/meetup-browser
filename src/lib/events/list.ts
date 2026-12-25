@@ -1,8 +1,8 @@
 // The filters, the order and the pages of the list. All in the browser.
-import { countryName, formatNames, kindNames, labelOf, priceNames, sourceName } from "./labels";
-import { notStated, type Facet, type Query, type Sort } from "./query";
+import { countryName, facetNames, formatNames, kindNames, labelOf, priceNames, sourceName } from "./labels";
+import { facets, notStated, places, type Facet, type Query, type Sort } from "./query";
 import { topics } from "./topics";
-import type { MergedEvent } from "./types";
+import { eventFormats, type MergedEvent } from "./types";
 
 /** The visitor's day and time zone. */
 export interface Clock {
@@ -82,6 +82,8 @@ export function placeText({ city, country, format }: MergedEvent): string | null
 export function valuesOf(event: MergedEvent, facet: Facet): string[] {
   if (facet === "topic") return event.topics ?? [notStated];
   if (facet === "source") return [event.sourceId, ...event.alsoIn];
+  // An online event is in no country, which is not the same as one that is not stated.
+  if (facet === "country" && !event.country && event.format === "online") return [];
   return [event[facet] ?? notStated];
 }
 
@@ -115,12 +117,22 @@ function textOf(event: MergedEvent): string {
   return text;
 }
 
+const isIn: Record<(typeof places)[number], (event: MergedEvent) => boolean> = {
+  online: ({ format }) => format === "online" || format === "hybrid",
+  region: ({ country }) => region.has(country ?? ""),
+  europe: ({ country }) => europe.has(country ?? ""),
+};
+
+/** `skip` leaves one filter out. The quick places and the countries are one, skipped as "country". */
 function matcher(query: Query, clock: Clock, skip?: Facet): (event: MergedEvent) => boolean {
   // Each word starts a word of the event, so "ai" does not find "maintain".
   const wanted = wordsOf(query.text).trim().split(" ").filter(Boolean);
   const chosen = (Object.entries(query.selected) as [Facet, string[]][])
-    .filter(([facet, values]) => facet !== skip && values.length > 0)
+    .filter(([facet, values]) => facet !== skip && facet !== "country" && values.length > 0)
     .map(([facet, values]) => [facet, new Set(values)] as const);
+  const countries = new Set(skip === "country" ? [] : query.selected.country);
+  const where = skip === "country" ? [] : query.where;
+  const anywhere = where.length === 0 && countries.size === 0;
   const days = { today: 0, week: 6, month: 29 } as const;
   const from = query.from ?? (query.when ? clock.today : null);
   const to = query.to ?? (query.when ? addDays(clock.today, days[query.when]) : null);
@@ -134,9 +146,10 @@ function matcher(query: Query, clock: Clock, skip?: Facet): (event: MergedEvent)
     if (from && last < from) return false;
     if (to && first > to) return false;
     if (query.kind && event.kind !== query.kind) return false;
-    if (query.where === "online" && event.format !== "online" && event.format !== "hybrid") return false;
-    if (query.where === "region" && !region.has(event.country ?? "")) return false;
-    if (query.where === "europe" && !europe.has(event.country ?? "")) return false;
+    if (!anywhere) {
+      const here = where.some((place) => isIn[place](event));
+      if (!here && !valuesOf(event, "country").some((value) => countries.has(value))) return false;
+    }
     if (chosen.some(([facet, values]) => !valuesOf(event, facet).some((value) => values.has(value)))) return false;
     return wanted.every((word) => textOf(event).includes(word.length > 1 ? ` ${word}` : ` ${word} `));
   };
@@ -156,10 +169,8 @@ function keyOf(event: MergedEvent, column: Sort, zone: string): string | null {
   if (column === "place") {
     return event.country || event.city ? `${event.country ? countryName(event.country) : ""} ${event.city ?? ""}` : null;
   }
-  if (column === "organizer") return event.organizer;
   if (column === "source") return sourceName(event.sourceId);
   if (column === "language") return event.language && labelOf("language", event.language);
-  if (column === "provider") return event.provider;
   return event.price === "unknown" ? null : priceNames[event.price];
 }
 
@@ -195,7 +206,9 @@ export interface Option {
 
 /** The values of a filter, each with how many events it would give with the other filters. */
 export function facetOptions(events: readonly MergedEvent[], query: Query, clock: Clock, facet: Facet): Option[] {
-  const counts = new Map<string, number>((query.selected[facet] ?? []).map((value) => [value, 0]));
+  // Every topic and format is offered; of the other filters, what the events have.
+  const always: readonly string[] = facet === "topic" ? Object.keys(topics) : facet === "format" ? eventFormats : [];
+  const counts = new Map<string, number>([...always, ...(query.selected[facet] ?? [])].map((value) => [value, 0]));
   for (const event of events.filter(matcher(query, clock, facet))) {
     for (const value of new Set(valuesOf(event, facet))) counts.set(value, (counts.get(value) ?? 0) + 1);
   }
@@ -205,6 +218,42 @@ export function facetOptions(events: readonly MergedEvent[], query: Query, clock
       (a, b) =>
         Number(a.value === notStated) - Number(b.value === notStated) || collator.compare(a.label, b.label),
     );
+}
+
+const placeNames: Record<(typeof places)[number], string> = {
+  online: "Online or hybrid",
+  region: "Serbia & region",
+  europe: "Europe",
+};
+
+/** The quick places, each with how many events it would give if no place were chosen. */
+export function placeOptions(events: readonly MergedEvent[], query: Query, clock: Clock): Option[] {
+  const found = events.filter(matcher(query, clock, "country"));
+  return places.map((place) => ({ value: place, label: placeNames[place], count: found.filter(isIn[place]).length }));
+}
+
+const periodNames = { today: "Today", week: "Next 7 days", month: "Next 30 days" } as const;
+
+/** Each chosen filter, with what takes it off and how many events that would give. */
+export function removals(events: readonly MergedEvent[], query: Query, clock: Clock) {
+  const ways: { label: string; next: Partial<Query> }[] = [];
+  const add = (label: string, next: Partial<Query>) => ways.push({ label, next });
+
+  if (query.kind) add(`Type: ${kindNames[query.kind]}`, { kind: null });
+  if (query.text) add(`Search: “${query.text}”`, { text: "" });
+  for (const facet of facets) {
+    const name = facet === "country" ? "Place" : facetNames[facet];
+    for (const value of query.selected[facet] ?? []) {
+      const rest = query.selected[facet]!.filter((one) => one !== value);
+      add(`${name}: ${labelOf(facet, value)}`, { selected: { ...query.selected, [facet]: rest } });
+    }
+  }
+  for (const place of query.where) add(`Place: ${placeNames[place]}`, { where: query.where.filter((one) => one !== place) });
+  if (query.when) add(`When: ${periodNames[query.when]}`, { when: null });
+  if (query.from) add(`From: ${written(query.from)}`, { from: null });
+  if (query.to) add(`To: ${written(query.to)}`, { to: null });
+
+  return ways.map((way) => ({ ...way, count: listOf(events, { ...query, ...way.next }, clock).length }));
 }
 
 export function pageOf<T>(found: readonly T[], query: Query) {

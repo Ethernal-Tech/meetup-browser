@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { defaultQuery, parseQuery, toSearch } from "./query";
+import { clearedQuery, dateProblem, defaultQuery, parseQuery, toSearch } from "./query";
 
 const parse = (search: string) => parseQuery(new URLSearchParams(search));
 
@@ -12,7 +12,7 @@ test("every filter stands in the address and is read back", () => {
   const search =
     "?kind=meetup&text=rust&topic=ai&topic=cloud&format=online&country=RS&city=Ni%C5%A1&language=en" +
     "&price=free&organizer=A+%26+B&provider=-&source=owasp&where=europe&from=2027-01-01&to=2027-02-01" +
-    "&past=1&sort=title&dir=desc&page=3&size=100";
+    "&where=online&past=1&sort=title&dir=desc&page=3&size=100";
   const query = parse(search);
   expect(query.selected).toEqual({
     topic: ["ai", "cloud"],
@@ -49,10 +49,38 @@ test("past events are the latest first, unless the address says else", () => {
 test("the past has no coming days, and more can be sorted than has a column", () => {
   expect(parse("past=1&when=week").when).toBeNull();
   expect(parse("sort=language").sort).toBe("language");
-  expect(parse("sort=provider").sort).toBe("provider");
+  expect(parse("sort=provider").sort).toBe("date");
 });
 
 test("a range of days takes the place of a quick period", () => {
   expect(parse("when=week").when).toBe("week");
   expect(parse("when=week&from=2027-01-01").when).toBeNull();
+});
+
+test("old addresses still filter", () => {
+  const query = parse("city=Ni%C5%A1&organizer=X&sort=organizer&dir=desc");
+  expect(query.selected).toEqual({ city: ["Niš"], organizer: ["X"] });
+  expect([query.sort, query.descending]).toEqual(["date", false]);
+  expect(toSearch(query)).toBe("?city=Ni%C5%A1&organizer=X");
+  expect(parse("where=online&country=DE")).toMatchObject({ where: ["online"], selected: { country: ["DE"] } });
+});
+
+test("several places stand in the address, each once", () => {
+  const query = parse("where=europe&where=online&where=europe&where=mars");
+  expect(query.where).toEqual(["online", "europe"]);
+  expect(toSearch(query)).toBe("?where=online&where=europe");
+});
+
+test("a range the wrong way round, and one that is over", () => {
+  const today = "2026-12-25";
+  expect(dateProblem(parse("where=moon&from=2027-05-02&to=2027-05-01"), today)).toBe("to-before-from");
+  expect(dateProblem(parse("to=2026-12-24"), today)).toBe("past-dates");
+  expect(dateProblem(parse("to=2026-12-25"), today)).toBeNull();
+  expect(dateProblem(parse("past=1&to=2026-01-01"), today)).toBeNull();
+});
+
+test("clearing keeps the order", () => {
+  const before = parse("topic=ai&where=europe&text=x&sort=title&dir=desc&size=50&page=2");
+  expect(clearedQuery(before)).toEqual({ ...defaultQuery, sort: "title", descending: true, size: 50 });
+  expect(clearedQuery(parse("past=1"))).toEqual(defaultQuery);
 });

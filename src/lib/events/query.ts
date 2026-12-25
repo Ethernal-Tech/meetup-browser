@@ -3,10 +3,12 @@ import { eventKinds, type EventKind } from "./types";
 
 export const facets = ["topic", "format", "country", "city", "language", "price", "organizer", "provider", "source"] as const;
 export type Facet = (typeof facets)[number];
-export const columns = ["date", "title", "kind", "topic", "format", "place", "organizer", "source", "price"] as const;
+/** The filters that are offered. The others still filter what an older address names. */
+export const menuFacets = facets.filter((facet) => facet !== "city" && facet !== "organizer");
+export const columns = ["date", "title", "kind", "topic", "format", "place", "source", "price"] as const;
 export type Column = (typeof columns)[number];
-/** What has no column of its own can be sorted too: everything that is filtered. */
-export const sorts = [...columns, "language", "provider"] as const;
+/** A language has no column of its own and can be sorted too. */
+export const sorts = [...columns, "language"] as const;
 export type Sort = (typeof sorts)[number];
 export const pageSizes = [25, 50, 100] as const;
 export const places = ["online", "region", "europe"] as const;
@@ -22,8 +24,8 @@ export interface Query {
   text: string;
   /** Any of the values of one filter, and all of the filters that have some. */
   selected: Partial<Record<Facet, string[]>>;
-  /** A quick choice of where. */
-  where: (typeof places)[number] | null;
+  /** Quick choices of where. They add up with the chosen countries: together they are the place. */
+  where: (typeof places)[number][];
   when: (typeof periods)[number] | null;
   /** YYYY-MM-DD. A range of days takes the place of `when`. */
   from: string | null;
@@ -40,7 +42,7 @@ export const defaultQuery: Query = {
   kind: null,
   text: "",
   selected: {},
-  where: null,
+  where: [],
   when: null,
   from: null,
   to: null,
@@ -70,8 +72,10 @@ export function parseQuery(params: URLSearchParams): Query {
     if (values.length > 0) selected[facet] = values.slice(0, mostValues);
   }
   const past = params.get("past") === "1";
-  const sort = oneOf(sorts, params.get("sort")) ?? "date";
-  const direction = oneOf(["asc", "desc"] as const, params.get("dir"));
+  const known = oneOf(sorts, params.get("sort"));
+  const sort = known ?? "date";
+  // A direction goes with its column: without that column it says nothing.
+  const direction = known || !params.has("sort") ? oneOf(["asc", "desc"] as const, params.get("dir")) : null;
   const page = params.get("page") ?? "";
   const from = day(params.get("from"));
   const to = day(params.get("to"));
@@ -79,7 +83,7 @@ export function parseQuery(params: URLSearchParams): Query {
     kind: oneOf(eventKinds, params.get("kind")),
     text: (params.get("text") ?? "").slice(0, longestText),
     selected,
-    where: oneOf(places, params.get("where")),
+    where: places.filter((place) => params.getAll("where").includes(place)),
     // The quick periods count from today, so the past has none.
     when: from || to || past ? null : oneOf(periods, params.get("when")),
     from,
@@ -99,7 +103,7 @@ export function toSearch(query: Query): string {
   set("kind", query.kind);
   set("text", query.text);
   for (const facet of facets) for (const value of query.selected[facet] ?? []) params.append(facet, value);
-  set("where", query.where);
+  for (const place of query.where) params.append("where", place);
   set("when", query.when);
   set("from", query.from);
   set("to", query.to);
@@ -111,4 +115,17 @@ export function toSearch(query: Query): string {
   if (query.page > 1) params.set("page", String(query.page));
   if (query.size !== 25) params.set("size", String(query.size));
   return params.size ? `?${params}` : "";
+}
+
+/** What is wrong with the chosen days, if anything: such a range can hold nothing. */
+export function dateProblem({ from, to, past }: Query, today: string): "to-before-from" | "past-dates" | null {
+  if (from && to && to < from) return "to-before-from";
+  return !past && to && to < today ? "past-dates" : null;
+}
+
+/** Without any filter, in the same order and on pages of the same size. */
+export function clearedQuery({ sort, descending, size, past }: Query): Query {
+  // The order of the past by date belongs to the past, which is left too.
+  const turned = past && sort === "date" ? descendingByDefault(sort, false) : descending;
+  return { ...defaultQuery, sort, descending: turned, size };
 }
