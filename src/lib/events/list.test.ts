@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { facetOptions, listOf, pageOf, whenText } from "./list";
+import { labelOf } from "./labels";
+import { facetOptions, listOf, onNow, pageOf, whenText } from "./list";
 import { defaultQuery, parseQuery, type Query } from "./query";
 import type { MergedEvent } from "./types";
 
@@ -111,6 +112,25 @@ test.each([
   expect(found(`sort=${column}`)).toEqual(ids);
 });
 
+test("sorts by language and by the site of the event's page", () => {
+  const list = [
+    event("a", { language: "sr", provider: "Meetup" }),
+    event("b", { language: "en", provider: null }),
+    event("c", { language: null, provider: "Luma" }),
+  ];
+  expect(found("sort=language", list)).toEqual(["b", "a", "c"]);
+  expect(found("sort=provider", list)).toEqual(["c", "a", "b"]);
+});
+
+test.each(["constructor", "__proto__", "toString"])("a value from the address is only a word: %s", (value) => {
+  expect(labelOf("format", value)).toBe(value);
+  expect(labelOf("price", value)).toBe(value);
+});
+
+test("an event without a site of registration has its own", () => {
+  expect(labelOf("provider", "-")).toBe("Own site");
+});
+
 test("sorts the other way round too, what is not stated still last", () => {
   expect(found("sort=organizer&dir=desc")).toEqual(["ai", "berlin", "tokyo", "nis"]);
 });
@@ -150,4 +170,14 @@ test.each([
   [{ startsAt: "2027-12-31", endsAt: "2028-01-02" }, "31 Dec 2027 – 2 Jan 2028"],
 ])("says when in the visitor's zone: %o", (times, text) => {
   expect(whenText(event("a", times), "Europe/Belgrade")).toBe(text);
+});
+
+test.each([
+  ["2027-03-09", "2027-03-11", true],
+  ["2027-03-09", "2027-03-10", true],
+  ["2027-03-10", "2027-03-12", false],
+  ["2027-03-07", "2027-03-09", false],
+  ["2027-03-09", null, false],
+])("from %s to %s is on now, on 10 March: %s", (startsAt, endsAt, expected) => {
+  expect(onNow(event("a", { startsAt, endsAt }), { today: "2027-03-10", zone: "UTC" })).toBe(expected);
 });

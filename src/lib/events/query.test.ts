@@ -46,6 +46,12 @@ test("past events are the latest first, unless the address says else", () => {
   expect(toSearch(parse("past=1&dir=asc"))).toBe("?past=1&dir=asc");
 });
 
+test("the past has no coming days, and more can be sorted than has a column", () => {
+  expect(parse("past=1&when=week").when).toBeNull();
+  expect(parse("sort=language").sort).toBe("language");
+  expect(parse("sort=provider").sort).toBe("provider");
+});
+
 test("a range of days takes the place of a quick period", () => {
   expect(parse("when=week").when).toBe("week");
   expect(parse("when=week&from=2027-01-01").when).toBeNull();

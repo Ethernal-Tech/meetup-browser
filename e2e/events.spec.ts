@@ -5,7 +5,7 @@ import { day, event, serveEvents, upcoming } from "./support/events";
 test.use({ timezoneId: "UTC" });
 
 /** The titles of the listed events, in their order. */
-const titles = (page: Page) => page.locator("tbody tr a");
+const titles = (page: Page) => page.locator("tbody tr a > [data-title]");
 const all = ["Rust evening", "Model builders", "Cloud summit", "Security days"];
 
 async function open(page: Page, search = "") {
@@ -23,8 +23,9 @@ test("lists what is to come, the soonest first, and hides what belongs to no top
   await open(page);
   await expect(titles(page)).toHaveText(all);
   await expect(page.getByRole("status")).toHaveText("1–4 of 4 events");
-  await expect(titles(page).first()).toHaveAttribute("href", "https://example.com/rust-evening");
-  await expect(titles(page).first()).toHaveAttribute("rel", "noopener noreferrer");
+  const link = page.locator("tbody tr a").first();
+  await expect(link).toHaveAttribute("href", "https://example.com/rust-evening");
+  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
 });
 
 for (const [filter, value, expected] of [
@@ -35,7 +36,7 @@ for (const [filter, value, expected] of [
   ["Language", "Serbian", ["Rust evening"]],
   ["Price", "Free", ["Rust evening"]],
   ["Organizer", "AI Guild", ["Model builders"]],
-  ["Registration on", "Luma", ["Model builders"]],
+  ["Event page on", "Luma", ["Model builders"]],
   ["Source", "developers.events", ["Cloud summit"]],
 ] as const) {
   test(`filters by ${filter.toLowerCase()}, and the address says so`, async ({ page }) => {
@@ -71,15 +72,15 @@ test("tabs, search and quick choices of place and time", async ({ page }) => {
   await page.getByRole("searchbox", { name: "Search events" }).fill("");
 
   for (const [name, expected] of [
-    ["Online", ["Model builders", "Cloud summit"]],
+    ["Online or hybrid", ["Model builders", "Cloud summit"]],
     ["Serbia & region", ["Rust evening"]],
     ["Europe", ["Rust evening", "Cloud summit"]],
     ["Next 7 days", ["Rust evening"]],
     ["Next 30 days", ["Rust evening", "Model builders"]],
   ] as const) {
-    await page.getByRole("button", { name }).click();
+    await page.getByRole("button", { name, exact: true }).click();
     await expect(titles(page)).toHaveText([...expected]);
-    await page.getByRole("button", { name }).click();
+    await page.getByRole("button", { name, exact: true }).click();
   }
 
   await page.getByLabel("From", { exact: true }).fill(day(40));
@@ -91,13 +92,15 @@ test("shows nothing, and says how to get back", async ({ page }) => {
   await serveEvents(page);
   await page.goto("./?text=nothing-like-this");
   await expect(page.getByRole("status")).toHaveText("No events");
-  await page.getByRole("button", { name: "Clear all filters" }).last().click();
+  await expect(page.getByText("Nothing matches “nothing-like-this” with these filters.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Clear search" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear all filters" }).click();
   await expect(titles(page)).toHaveText(all);
 });
 
 test("shows past events when asked", async ({ page }) => {
   await open(page);
-  await page.getByLabel("Past events").check();
+  await page.getByLabel("Past events", { exact: true }).check();
   await expect(titles(page)).toHaveText(["Old talk"]);
   await expect(page).toHaveURL(/\?past=1$/);
 });
@@ -164,7 +167,7 @@ test("texts of an event are only text, and an address cannot run a script", asyn
   await serveEvents(page, [event(hostile, { url: "javascript:window.pwned=1", organizer: hostile, city: hostile })], []);
   await page.goto("./");
   await expect(titles(page)).toHaveText([hostile]);
-  await expect(titles(page)).not.toHaveAttribute("href");
+  await expect(page.locator("tbody tr a")).not.toHaveAttribute("href");
   await titles(page).click();
   expect(await page.evaluate(() => "pwned" in window)).toBe(false);
   await expect(page.locator("tbody img")).toHaveCount(0);
@@ -207,3 +210,108 @@ for (const width of [768, 1024, 1100, 1279, 1280, 1440]) {
     }
   });
 }
+
+test("an address with odd values does not break the page", async ({ page }) => {
+  await serveEvents(page);
+  await page.goto("./?format=constructor&price=__proto__&topic=toString");
+  await expect(page.getByRole("button", { name: "Remove Format: constructor" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear all filters" }).click();
+  await expect(titles(page)).toHaveText(all);
+});
+
+test("says how many unsorted events a topic hides, and shows them when asked", async ({ page }) => {
+  await open(page);
+  await choose(page, "Topic", "AI & data");
+  await expect(titles(page)).toHaveCount(2);
+  await expect(page.getByText("1 event not sorted by topic yet is hidden")).toBeHidden();
+  await serveEvents(page, [...upcoming, event("Unsorted talk")]);
+  await page.reload();
+  await expect(page.getByText("1 event not sorted by topic yet is hidden")).toBeVisible();
+  await page.getByRole("button", { name: "Include it" }).click();
+  await expect(titles(page)).toHaveText(["Model builders", "Unsorted talk", "Cloud summit"]);
+});
+
+test("every choice can be seen and taken off with the filters closed on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await serveEvents(page);
+  await page.goto("./?where=europe&when=month&past=0");
+  await expect(page.getByRole("button", { name: "Filters (2)" })).toBeVisible();
+  await page.getByRole("button", { name: "Remove Where: Europe" }).click();
+  await expect(page.getByRole("button", { name: "Remove When: Next 30 days" })).toBeFocused();
+  await page.getByRole("button", { name: "Remove When: Next 30 days" }).click();
+  await expect(page.getByRole("searchbox", { name: "Search events" })).toBeFocused();
+});
+
+test("past events keep the filters in place while they load", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await serveEvents(page);
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/data/past.json", async (route) => {
+    await answered;
+    await route.fulfill({ status: 500 });
+  });
+  await page.goto("./");
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.getByLabel("Past events", { exact: true }).check();
+  await expect(page.getByRole("status")).toHaveText("Loading events…");
+  await expect(page.getByLabel("Past events", { exact: true })).toBeVisible();
+  answer();
+  await page.getByRole("button", { name: "Show upcoming events" }).click();
+  await expect(titles(page)).toHaveText(all);
+});
+
+for (const width of [390, 1024, 1280]) {
+  test(`filter menus stay on the screen at ${width} px, and a click elsewhere closes them`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await serveEvents(page);
+    await page.goto("./");
+    if (width < 1024) await page.getByRole("button", { name: "Filters" }).click();
+    for (const summary of await page.locator("summary").all()) {
+      await summary.press("Enter");
+      const box = (await page.locator("details[open] .menu").boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    await page.getByRole("heading", { level: 1 }).click();
+    await expect(page.locator("details[open]")).toHaveCount(0);
+  });
+}
+
+test("says what an event is, where its link goes and that it is on now", async ({ page }) => {
+  await serveEvents(page, [
+    event("Long hackathon", { startsAt: day(-3), endsAt: day(3), description: "Build things together.", provider: "Luma", language: "sr" }),
+  ], []);
+  await page.goto("./");
+  const row = page.locator("tbody tr");
+  await expect(row).toContainText("Build things together.");
+  await expect(row).toContainText("Page on Luma · Serbian");
+  await expect(row).toContainText("On now");
+  await expect(row.getByRole("link")).toHaveAccessibleName("Long hackathon (opens in a new tab)");
+  // No event says a price, so there is no column of dashes.
+  await expect(page.getByRole("columnheader", { name: "Price" })).toHaveCount(0);
+  await expect(page.getByText("Times are in your zone")).toBeHidden();
+});
+
+test("sorts by language and by site from the list of choices, on a wide screen too", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("Sort by").selectOption("language");
+  await expect(titles(page)).toHaveText(["Model builders", "Cloud summit", "Rust evening", "Security days"]);
+  await page.getByLabel("Sort by").selectOption("provider");
+  await expect(titles(page).first()).toHaveText("Model builders");
+});
+
+test("says which countries the region is", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Serbia & region", exact: true }).click();
+  await expect(page.getByText("Serbia & region is Serbia, Bosnia & Herzegovina")).toBeVisible();
+});
+
+test("a day typed over is still one step back", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("From", { exact: true }).fill(day(10));
+  await page.getByLabel("From", { exact: true }).fill(day(40));
+  await page.goBack();
+  await expect(page).toHaveURL(/meetup-browser\/$/);
+  await expect(titles(page)).toHaveText(all);
+});

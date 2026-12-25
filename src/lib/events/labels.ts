@@ -25,10 +25,15 @@ export const sourceName = (id: string) =>
   Object.hasOwn(sources, id) ? sources[id as SourceId].name : id;
 
 export function labelOf(facet: Facet, value: string): string {
-  if (value === notStated) return facet === "topic" ? "Not sorted" : "Not stated";
+  if (value === notStated) {
+    if (facet === "topic") return "Not sorted";
+    // Without a site of registration, the page is the event's own.
+    return facet === "provider" ? "Own site" : "Not stated";
+  }
   if (facet === "topic") return Object.hasOwn(topics, value) ? topics[value as TopicId] : value;
-  if (facet === "format") return formatNames[value as keyof typeof formatNames] ?? value;
-  if (facet === "price") return priceNames[value as keyof typeof priceNames] ?? value;
+  // The value may be anything that stands in the address, a name of Object's own too.
+  if (facet === "format") return Object.hasOwn(formatNames, value) ? formatNames[value as keyof typeof formatNames] : value;
+  if (facet === "price") return Object.hasOwn(priceNames, value) ? priceNames[value as keyof typeof priceNames] : value;
   if (facet === "country") return countryName(value);
   if (facet === "language") return named(languageNames, value);
   if (facet === "source") return sourceName(value);

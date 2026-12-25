@@ -1,10 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Option } from "@/lib/events/list";
 
 /** More than these are too many to scroll, so one types. */
 const mostShown = 100;
+
+/** Moves a menu to the left when it would end beyond the screen. */
+function keepOnScreen(menu: HTMLDivElement | null) {
+  if (!menu) return;
+  menu.style.left = "0px";
+  const beyond = menu.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+  if (beyond > 0) menu.style.left = `${-beyond}px`;
+}
 
 /** A button that opens the values of one filter. */
 export function FilterMenu({
@@ -20,6 +28,17 @@ export function FilterMenu({
 }) {
   const [typed, setTyped] = useState("");
   const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDetailsElement>(null);
+
+  // A press elsewhere closes it, on something that takes no focus too.
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false;
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
   const matching = options.filter(({ label }) => label.toLowerCase().includes(typed.trim().toLowerCase()));
   // The chosen ones first, so that they can be taken off.
   const shown = [...matching]
@@ -28,6 +47,7 @@ export function FilterMenu({
 
   return (
     <details
+      ref={menu}
       // Only one is open at a time.
       name="filter"
       className="relative"
@@ -47,7 +67,7 @@ export function FilterMenu({
         <span aria-hidden>▾</span>
       </summary>
       {open && (
-        <div className="menu">
+        <div className="menu" ref={keepOnScreen}>
           {options.length > 10 && (
             <input
               type="search"

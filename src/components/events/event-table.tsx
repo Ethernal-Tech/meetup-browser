@@ -1,8 +1,8 @@
 "use client";
 
-import { kindNames, priceNames, formatNames, sourceName } from "@/lib/events/labels";
-import { placeText, whenText } from "@/lib/events/list";
-import { columns, descendingByDefault, type Column, type Query } from "@/lib/events/query";
+import { formatNames, kindNames, labelOf, priceNames, sourceName } from "@/lib/events/labels";
+import { onNow, placeText, whenText, type Clock } from "@/lib/events/list";
+import { columns, descendingByDefault, sorts, type Column, type Query, type Sort } from "@/lib/events/query";
 import { topics } from "@/lib/events/topics";
 import type { MergedEvent } from "@/lib/events/types";
 
@@ -17,6 +17,7 @@ const columnNames: Record<Column, string> = {
   source: "Source",
   price: "Price",
 };
+const sortNames: Record<Sort, string> = { ...columnNames, language: "Language", provider: "Event page" };
 
 /** Shares of the width, so that no long word of a source can stretch the table. */
 const widths: Record<Column, string> = {
@@ -59,6 +60,10 @@ function Cell({ column, children }: { column: Column; children: React.ReactNode 
   );
 }
 
+/** What an event says of itself under its title. */
+const notesOf = ({ provider, language }: MergedEvent) =>
+  [provider && `Page on ${provider}`, language && labelOf("language", language)].filter(Boolean).join(" · ");
+
 function sorted(query: Query, column: Column): Partial<Query> {
   const descending = query.sort === column ? !query.descending : descendingByDefault(column, query.past);
   return { sort: column, descending };
@@ -67,32 +72,39 @@ function sorted(query: Query, column: Column): Partial<Query> {
 export function EventTable({
   events,
   query,
-  zone,
+  clock,
+  priced,
   change,
 }: {
   events: MergedEvent[];
   query: Query;
-  zone: string;
+  clock: Clock;
+  /** Whether any event states a price; a column of dashes says nothing. */
+  priced: boolean;
   change: (next: Partial<Query>) => void;
 }) {
+  const shown = columns.filter((column) => column !== "price" || priced);
+
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 xl:hidden">
+      <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2">
           Sort by
           <select
             className="field"
             value={query.sort}
             onChange={(event) => {
-              const sort = event.target.value as Column;
+              const sort = event.target.value as Sort;
               change({ sort, descending: descendingByDefault(sort, query.past) });
             }}
           >
-            {columns.map((column) => (
-              <option key={column} value={column}>
-                {columnNames[column]}
-              </option>
-            ))}
+            {sorts
+              .filter((sort) => sort !== "price" || priced)
+              .map((sort) => (
+                <option key={sort} value={sort}>
+                  {sortNames[sort]}
+                </option>
+              ))}
           </select>
         </label>
         <button type="button" className="chip" onClick={() => change({ descending: !query.descending })}>
@@ -104,7 +116,7 @@ export function EventTable({
         <caption className="sr-only">{query.past ? "Past events" : "Events to come"}</caption>
         <thead className="max-xl:hidden">
           <tr className="border-b border-ink">
-            {columns.map((column) => (
+            {shown.map((column) => (
               <th
                 key={column}
                 scope="col"
@@ -132,7 +144,8 @@ export function EventTable({
               className="border-line max-xl:flex max-xl:min-w-0 max-xl:flex-col max-xl:gap-1 max-xl:border max-xl:bg-surface max-xl:p-4 xl:border-b"
             >
               <Cell column="date">
-                {whenText(event, zone)}
+                {whenText(event, clock.zone)}
+                {onNow(event, clock) && <span className="block text-sm font-semibold">On now</span>}
               </Cell>
               <td className="align-top break-words max-xl:order-first xl:px-2 xl:py-3">
                 <a
@@ -141,9 +154,18 @@ export function EventTable({
                   rel="noopener noreferrer"
                   className="font-semibold text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline"
                 >
-                  {event.title}
+                  <span data-title>{event.title}</span>
+                  {linkOf(event.url) && (
+                    <>
+                      <span aria-hidden> ↗</span>
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </>
+                  )}
                 </a>
-                {event.provider && <span className="block text-sm text-muted">on {event.provider}</span>}
+                {event.description && (
+                  <span className="line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]">{event.description}</span>
+                )}
+                {notesOf(event) && <span className="block text-sm text-muted">{notesOf(event)}</span>}
               </td>
               <Cell column="kind">{kindNames[event.kind]}</Cell>
               <Cell column="topic">
@@ -153,7 +175,7 @@ export function EventTable({
               <Cell column="place">{placeText(event)}</Cell>
               <Cell column="organizer">{event.organizer}</Cell>
               <Cell column="source">{[event.sourceId, ...event.alsoIn].map(sourceName).join(", ")}</Cell>
-              <Cell column="price">{event.price === "unknown" ? null : priceNames[event.price]}</Cell>
+              {priced && <Cell column="price">{event.price === "unknown" ? null : priceNames[event.price]}</Cell>}
             </tr>
           ))}
         </tbody>

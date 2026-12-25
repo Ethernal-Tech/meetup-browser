@@ -8,6 +8,8 @@
   --ink: light-dark(#120c1b, #ffffff);
   --muted: light-dark(#514a5e, #b9b2c4);
   --line: light-dark(#aaa2b8, #433a51);
+  /* The border of a thing to press or type in, which must be seen. */
+  --edge: light-dark(#7d7590, #7a7089);
   --link: light-dark(#5b2fa9, #f5c451);
 }
 
@@ -87,10 +89,14 @@
 
   .field {
     min-height: 2.5rem;
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     background: var(--surface);
     padding: 0.25rem 0.75rem;
     color: var(--ink);
+
+    &::placeholder {
+      color: var(--muted);
+    }
   }
 
   /* A small thing to press: a filter, a quick choice, a page. */
@@ -99,7 +105,7 @@
     min-height: 2.5rem;
     align-items: center;
     gap: 0.375rem;
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     background: var(--surface);
     padding: 0.25rem 0.75rem;
     cursor: pointer;

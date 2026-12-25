@@ -5,6 +5,9 @@ export const facets = ["topic", "format", "country", "city", "language", "price"
 export type Facet = (typeof facets)[number];
 export const columns = ["date", "title", "kind", "topic", "format", "place", "organizer", "source", "price"] as const;
 export type Column = (typeof columns)[number];
+/** What has no column of its own can be sorted too: everything that is filtered. */
+export const sorts = [...columns, "language", "provider"] as const;
+export type Sort = (typeof sorts)[number];
 export const pageSizes = [25, 50, 100] as const;
 export const places = ["online", "region", "europe"] as const;
 export const periods = ["today", "week", "month"] as const;
@@ -27,7 +30,7 @@ export interface Query {
   to: string | null;
   /** The events that are over instead of those to come. */
   past: boolean;
-  sort: Column;
+  sort: Sort;
   descending: boolean;
   page: number;
   size: (typeof pageSizes)[number];
@@ -49,7 +52,7 @@ export const defaultQuery: Query = {
 };
 
 /** The latest of the past events are the ones that one looks for. */
-export const descendingByDefault = (sort: Column, past: boolean) => past && sort === "date";
+export const descendingByDefault = (sort: Sort, past: boolean) => past && sort === "date";
 
 const oneOf = <T extends string>(allowed: readonly T[], value: string | null): T | null =>
   allowed.find((one) => one === value) ?? null;
@@ -67,7 +70,7 @@ export function parseQuery(params: URLSearchParams): Query {
     if (values.length > 0) selected[facet] = values.slice(0, mostValues);
   }
   const past = params.get("past") === "1";
-  const sort = oneOf(columns, params.get("sort")) ?? "date";
+  const sort = oneOf(sorts, params.get("sort")) ?? "date";
   const direction = oneOf(["asc", "desc"] as const, params.get("dir"));
   const page = params.get("page") ?? "";
   const from = day(params.get("from"));
@@ -77,7 +80,8 @@ export function parseQuery(params: URLSearchParams): Query {
     text: (params.get("text") ?? "").slice(0, longestText),
     selected,
     where: oneOf(places, params.get("where")),
-    when: from || to ? null : oneOf(periods, params.get("when")),
+    // The quick periods count from today, so the past has none.
+    when: from || to || past ? null : oneOf(periods, params.get("when")),
     from,
     to,
     past,

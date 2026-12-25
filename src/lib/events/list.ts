@@ -1,6 +1,6 @@
 // The filters, the order and the pages of the list. All in the browser.
 import { countryName, formatNames, kindNames, labelOf, priceNames, sourceName } from "./labels";
-import { notStated, type Column, type Facet, type Query } from "./query";
+import { notStated, type Facet, type Query, type Sort } from "./query";
 import { topics } from "./topics";
 import type { MergedEvent } from "./types";
 
@@ -12,6 +12,7 @@ export interface Clock {
 
 /** Serbia and its neighbours. */
 const region = new Set(["RS", "BA", "HR", "ME", "MK", "SI", "AL", "BG", "RO", "HU"]);
+export const regionCountries: readonly string[] = [...region];
 const europe = new Set(
   `AD AL AT AX BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK
   MT NL NO PL PT RO RS RU SE SI SJ SK SM UA VA`.split(/\s+/),
@@ -47,7 +48,7 @@ const addDays = (day: string, days: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
-function written(day: string, { withMonth = true, withYear = true } = {}): string {
+export function written(day: string, { withMonth = true, withYear = true } = {}): string {
   const [year, , date] = day.split("-");
   const name = withMonth ? ` ${month.format(new Date(`${day}T00:00:00Z`))}` : "";
   return `${Number(date)}${name}${withYear ? ` ${year}` : ""}`;
@@ -62,6 +63,11 @@ export function whenText(event: MergedEvent, zone: string): string {
   const sameYear = first.slice(0, 4) === last.slice(0, 4);
   const sameMonth = first.slice(0, 7) === last.slice(0, 7);
   return `${written(first, { withMonth: !sameMonth, withYear: !sameYear })} – ${written(last)}`;
+}
+
+/** It began on an earlier day and is not over, so its date alone would look like a past one. */
+export function onNow({ startsAt, endsAt }: MergedEvent, { today, zone }: Clock): boolean {
+  return localDay(startsAt, zone) < today && localDay(endsAt ?? startsAt, zone) >= today;
 }
 
 /** The place as it is shown, or `null`. */
@@ -133,8 +139,8 @@ function matcher(query: Query, clock: Clock, skip?: Facet): (event: MergedEvent)
   };
 }
 
-/** What a column is sorted by, or `null` when it is not stated. */
-function keyOf(event: MergedEvent, column: Column, zone: string): string | null {
+/** What the list is sorted by, or `null` when it is not stated. */
+function keyOf(event: MergedEvent, column: Sort, zone: string): string | null {
   if (column === "date") {
     if (!hasHour(event.startsAt)) return event.startsAt;
     const { day, hour } = at(event.startsAt, zone);
@@ -149,6 +155,8 @@ function keyOf(event: MergedEvent, column: Column, zone: string): string | null 
   }
   if (column === "organizer") return event.organizer;
   if (column === "source") return sourceName(event.sourceId);
+  if (column === "language") return event.language && labelOf("language", event.language);
+  if (column === "provider") return event.provider;
   return event.price === "unknown" ? null : priceNames[event.price];
 }
 
