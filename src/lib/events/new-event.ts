@@ -13,6 +13,9 @@ export type NewEvent = { ok: true; event: ListedEvent } | { ok: false; problems:
 
 const longestDescription = 300;
 const longestName = 200;
+const longestAddress = 2048;
+/** Longer text than this is a mistake or an attack, and slow to clean. */
+const longestInput = 100_000;
 
 /**
  * The one way in which an event comes into the app. Every reader passes what it found through here.
@@ -59,11 +62,11 @@ export function newEvent(draft: EventDraft): NewEvent {
     sourceId,
   };
   // Such as a typing mistake in a list that is written by hand.
-  for (const field of Object.keys(draft)) {
-    if (field !== "key" && (field === "id" || !Object.hasOwn(event, field))) {
-      problems.push(`${field}: is not a field that a reader fills`);
-    }
-  }
+  const unknown = Object.keys(draft).filter(
+    (field) => field !== "key" && (field === "id" || !Object.hasOwn(event, field)),
+  );
+  problems.push(...unknown.slice(0, 3).map((field) => `unknown field ${quoted(field)}`));
+  if (unknown.length > 3) problems.push(`${unknown.length - 3} more unknown fields`);
   // Without a problem, only the fields that may be null are null.
   return problems.length > 0 ? { ok: false, problems } : { ok: true, event: event as ListedEvent };
 }
@@ -71,13 +74,28 @@ export function newEvent(draft: EventDraft): NewEvent {
 function text(value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== "string") throw new Error("is not text");
-  return (
-    value
-      .replace(/\s+/g, " ")
-      // What one cannot see, except for the two that join letters and emoji.
-      .replace(/(?![\u200c\u200d])[\p{Cc}\p{Cf}]/gu, "")
-      .trim() || null
-  );
+  if (value.length > longestInput) throw new Error(`has more than ${longestInput} characters`);
+  return visible(value) || null;
+}
+
+/** Without what one cannot see, which could carry text that only the chatbot reads. */
+function visible(value: string): string {
+  const seen = value
+    .toWellFormed()
+    // Two of these join letters and emoji, and one gives emoji their colour.
+    .replace(/(?![\s\u200c\u200d\ufe0f])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(seen) ? seen : "";
+}
+
+/**
+ * A value of a source for a message. The log of a GitHub Action takes a line that starts with "::",
+ * or has "##[", for a command.
+ */
+function quoted(value: unknown): string {
+  if (typeof value !== "string") return `a value of type ${typeof value}`;
+  return JSON.stringify(shorten(visible(value.slice(0, 500)), 80)).replaceAll("##[", "## [");
 }
 
 const name = (value: unknown) => shorten(text(value), longestName);
@@ -92,13 +110,13 @@ const oneOf =
   <T extends string>(allowed: readonly T[]) =>
   (value: unknown): T => {
     const found = allowed.find((one) => one === value);
-    if (found === undefined) throw new Error(`"${value}" is not one of ${allowed.join(", ")}`);
+    if (found === undefined) throw new Error(`${quoted(value)} is not one of ${allowed.join(", ")}`);
     return found;
   };
 
 function readSourceId(value: unknown): string {
   const id = needed(value);
-  if (!/^[a-z0-9-]+$/.test(id)) throw new Error(`"${id}" may only have a-z, 0-9 and -`);
+  if (!/^[a-z0-9-]+$/.test(id)) throw new Error(`${quoted(id)} may only have a-z, 0-9 and -`);
   return id;
 }
 
@@ -115,7 +133,7 @@ const isDay = (value: string) => value.length === 10;
 function readTime(value: string): string {
   const [, day, hour, seconds = ":00", offset] =
     /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(:\d{2})?(?:\.\d+)?(Z|[+-]\d{2}:\d{2}))?$/.exec(value) ?? [];
-  if (!day) throw new Error(`"${value}" is neither a day nor an hour with its time zone`);
+  if (!day) throw new Error(`${quoted(value)} is neither a day nor an hour with its time zone`);
   // JavaScript turns 30 February into 2 March.
   const date = new Date(`${day}T00:00:00Z`);
   if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day) {
@@ -125,7 +143,7 @@ function readTime(value: string): string {
   if (!hour) return day;
   const time = `${day}T${hour}${seconds}${offset}`;
   // JavaScript takes 24:00 for the next day.
-  if (hour >= "24" || Number.isNaN(Date.parse(time))) throw new Error(`there is no hour ${value}`);
+  if (hour >= "24" || Number.isNaN(Date.parse(time))) throw new Error(`there is no hour ${quoted(value)}`);
   return time;
 }
 
@@ -144,14 +162,15 @@ function readTimezone(value: string | null): string | null {
   if (value === "UTC" || value === "Etc/UTC") return "UTC";
   // An offset or a name such as CET is not a place.
   if (!/^[A-Z][A-Za-z]+(\/[A-Z][A-Za-z_-]*)+$/.test(value)) {
-    throw new Error(`"${value}" is not a time zone such as Europe/Belgrade`);
+    throw new Error(`${quoted(value)} is not a time zone such as Europe/Belgrade`);
   }
   try {
-    new Intl.DateTimeFormat("en", { timeZone: value });
+    const known = new Intl.DateTimeFormat("en", { timeZone: value }).resolvedOptions().timeZone;
+    // Mends the capital letters, but does not turn Europe/Kyiv into its old name.
+    return known.toLowerCase() === value.toLowerCase() ? known : value;
   } catch {
-    throw new Error(`there is no time zone "${value}"`);
+    throw new Error(`there is no time zone ${quoted(value)}`);
   }
-  return value;
 }
 
 const languageNames = new Intl.DisplayNames("en", { type: "language", fallback: "none" });
@@ -160,16 +179,18 @@ function readCountry(value: string | null): string | null {
   if (value === null) return null;
   // Many write UK, which is not in the standard.
   const code = value.toUpperCase() === "UK" ? "GB" : value.toUpperCase();
-  if (!countries.has(code)) throw new Error(`"${value}" is not the code of a country`);
+  if (!countries.has(code)) throw new Error(`${quoted(value)} is not the code of a country`);
   return code;
 }
 
 function readLanguage(value: string | null): string | null {
   if (value === null) return null;
-  // Also en-US, of which en stays. Intl.Locale turns old codes, such as iw, into the new ones.
-  const code = /^[a-z]{2}(-[a-z0-9]+)*$/i.test(value) && new Intl.Locale(value.slice(0, 2)).language;
-  if (!code || !languageNames.of(code)) throw new Error(`"${value}" is not the code of a language`);
-  return code;
+  // Also en-US, of which en stays.
+  const code = /^([a-z]{2})(-[a-z0-9]+)*$/i.exec(value)?.[1]?.toLowerCase();
+  if (!code || !languageNames.of(code)) throw new Error(`${quoted(value)} is not the code of a language`);
+  // Turns old codes, such as iw, into the new ones. A few of those have three letters.
+  const current = new Intl.Locale(code).language;
+  return current.length === 2 ? current : code;
 }
 
 function readTopics(value: unknown): TopicId[] | null {
@@ -180,8 +201,10 @@ function readTopics(value: unknown): TopicId[] | null {
 
 function readAddress(value: string): string {
   // Without the slashes, browsers look for the page on our own site.
-  const url = /^https?:\/\//i.test(value) ? URL.parse(value) : null;
-  if (!url) throw new Error(`"${value}" is not an address of a page`);
+  const url = /^https?:\/\/(?![/\\])/i.test(value) ? URL.parse(value) : null;
+  if (!url) throw new Error(`${quoted(value)} is not an address of a page`);
   if (url.username || url.password) throw new Error("has a name or a password in it");
+  // An address that is cut leads elsewhere, so a long one is refused.
+  if (url.href.length > longestAddress) throw new Error(`has more than ${longestAddress} characters`);
   return url.href;
 }

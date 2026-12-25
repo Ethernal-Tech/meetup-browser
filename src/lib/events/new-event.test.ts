@@ -99,6 +99,7 @@ describe("time", () => {
 
   test("a time zone is written in one way", () => {
     expect(made({ timezone: "Europe/Kyiv" }).timezone).toBe("Europe/Kyiv");
+    expect(made({ timezone: "Europe/BELGRADE" }).timezone).toBe("Europe/Belgrade");
     expect(made({ timezone: "Etc/UTC" }).timezone).toBe("UTC");
   });
 
@@ -138,7 +139,28 @@ describe("text", () => {
 
   test("characters that one cannot see are left out, but emoji stay whole", () => {
     expect(made({ title: "AI\u200b \u202emeetup\u0000 👩‍💻" }).title).toBe("AI meetup 👩‍💻");
-    expect(problems({ title: "\u200b" })).toEqual([expect.stringMatching(/^title: /)]);
+    expect(made({ title: "AI \u200b meetup" }).title).toBe("AI meetup");
+  });
+
+  // Such characters can carry a whole sentence, which only the chatbot would read.
+  test("text cannot hide in variation selectors or tags", () => {
+    const hidden = "\u{E0149}\u{E0156}\u{E0100}\u{E0049}\u{E0067}\ufe01";
+    expect(made({ description: `Hello${hidden}` }).description).toBe("Hello");
+  });
+
+  test.each(["\u200b", "\u200d\u200c", "\u3164", "\uffa0", "\u2800", "\ufe0f", "\u034f"])(
+    "a title that one cannot see is missing: %j",
+    (title) => {
+      expect(problems({ title })).toEqual(["title: is missing"]);
+    },
+  );
+
+  test("half of an emoji does not stay", () => {
+    expect(() => encodeURIComponent(made({ title: "\ud83c AI" }).title)).not.toThrow();
+  });
+
+  test("a huge text is refused before it is read", () => {
+    expect(problems({ description: "a".repeat(100_001) })).toEqual([expect.stringMatching(/^description: /)]);
   });
 
   test("a long title or name is cut too", () => {
@@ -172,6 +194,8 @@ describe("place and language", () => {
     expect(made({ language: "en-US" }).language).toBe("en");
     expect(made({ language: "sr-Latn-RS" }).language).toBe("sr");
     expect(made({ language: "iw" }).language).toBe("he");
+    // The new code of this one has three letters.
+    expect(made({ language: "tl" }).language).toBe("tl");
   });
 
   test.each([
@@ -207,9 +231,10 @@ test.each([
   ["an address that runs a script", { url: "javascript:alert(1)" }, "url"],
   ["an address without a site", { url: "/events/1" }, "url"],
   ["an address that leads into our own site", { url: "https:events/1" }, "url"],
+  ["an address with too many slashes", { url: "https:///events/1" }, "url"],
+  ["an address that is too long", { url: `https://example.com/${"a".repeat(2048)}` }, "url"],
+  ["an address that is too long once it is encoded", { url: `https://example.com/${"é".repeat(500)}` }, "url"],
   ["an address with a name and a password", { url: "https://luma.com:x@example.com/" }, "url"],
-  ["a field with a typing mistake", { citty: "Belgrade" }, "citty"],
-  ["an id of its own", { id: "sample-1" }, "id"],
 ])("refuses %s", (_, changes, field) => {
   expect(problems(changes)).toEqual([expect.stringMatching(new RegExp(`^${field}: `))]);
 });
@@ -220,6 +245,49 @@ test("an address is stored as browsers read it", () => {
 
 test.each([[null], [undefined], ["text"], [["a", "list"]]])("refuses %j in place of an event", (entry) => {
   expect(newEvent(entry as unknown as EventDraft)).toEqual({ ok: false, problems: ["is not an event"] });
+});
+
+describe("fields that a reader does not fill", () => {
+  test.each([
+    ["a typing mistake", { citty: "Belgrade" }, "citty"],
+    ["an id of its own", { id: "sample-1" }, "id"],
+    // An object literal would set the prototype instead.
+    ["a name that every object has", JSON.parse('{"__proto__": 1}'), "__proto__"],
+  ])("refuses %s", (_, changes, field) => {
+    const entry = Object.assign(Object.create(null), draft);
+    for (const name of Object.keys(changes)) Object.defineProperty(entry, name, { value: 1, enumerable: true });
+    expect(newEvent(entry)).toEqual({ ok: false, problems: [`unknown field "${field}"`] });
+  });
+
+  test("only the first ones are named", () => {
+    const many = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`field${i}`, 1]));
+    expect(problems(many)).toHaveLength(4);
+    expect(problems(many)[3]).toBe("997 more unknown fields");
+  });
+});
+
+// The log of a GitHub Action takes a line that starts with "::", or has "##[", for a command.
+test("a problem cannot give commands to the log, and is short", () => {
+  const hostile = `x\n::add-mask::a\r\u001b[31m\u2028##[add-mask]a${"b".repeat(5000)}`;
+  const found = problems({
+    kind: hostile,
+    format: hostile,
+    price: hostile,
+    topics: [hostile],
+    country: hostile,
+    language: hostile,
+    timezone: hostile,
+    startsAt: hostile,
+    url: hostile,
+    sourceId: hostile,
+    "::add-mask::a": 1,
+    [hostile]: 1,
+  });
+  expect(found).toHaveLength(12);
+  for (const problem of found) {
+    expect(problem).not.toMatch(/^\s*::|##\[|[\p{Cc}\u2028]/u);
+    expect(problem.length).toBeLessThan(250);
+  }
 });
 
 test("every problem is named at once", () => {
