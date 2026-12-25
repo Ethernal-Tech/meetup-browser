@@ -1,6 +1,6 @@
 # Events redesign: calmer filters, domain topics, more sources
 
-Status: waiting for approval. Written 25 December 2026.
+Status: approved by the owner on 25 December 2026.
 
 "**Decided**" marks what the owner chose. "**Proposed**" marks a call made while writing, which the
 owner can change before approving.
