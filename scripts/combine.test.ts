@@ -254,3 +254,17 @@ test("our own word counts first", () => {
     ["mine", "https://example.com/mine", ["confs-tech"]],
   ]);
 });
+
+test("an entry of our list without an end is one day, whatever another source says", () => {
+  const same = { title: "Belgrade Summit", city: "Belgrade", country: "RS" };
+  const result = kept(
+    {},
+    {
+      "confs-tech": reading(event("theirs", "2027-01-10", { ...same, sourceId: "confs-tech", endsAt: "2027-12-31" })),
+      local: reading(ours("mine", "2027-01-10", same)),
+    },
+  );
+  expect(result.upcoming.map(({ id, endsAt, alsoIn }) => [id, endsAt, alsoIn])).toEqual([
+    ["mine", null, ["confs-tech"]],
+  ]);
+});
