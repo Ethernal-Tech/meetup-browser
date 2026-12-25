@@ -36,6 +36,13 @@ One event that several sources list is shown once, and names all of them. A sour
 read, or suddenly lists less than half of what it did, keeps its earlier events. An event that is over
 stays for twelve months, also when it is no longer listed, unless it lasts longer than a month.
 
+## Topics
+
+Once a day, Gemini names the topics of new events, and `scripts/topics.json` remembers them. For this
+the repository needs the secret `GEMINI_API_KEY`, and a free key is enough. An event that it has not
+been asked about gets the topics that its source and its own words name. The titles and excerpts of the
+events, which are public, are sent to Google.
+
 [docs/sources.md](docs/sources.md) says which sources may be read, and why.
 
 ## Licence

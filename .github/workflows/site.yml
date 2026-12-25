@@ -44,7 +44,7 @@ jobs:
     needs: check
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,6 +62,9 @@ jobs:
       - run: npm ci --ignore-scripts
       # When there is nothing to show, the run fails and the old site stays.
       - run: npm run data
+        env:
+          # A free key that sorts new events into topics. Not after a push, when nothing is remembered.
+          GEMINI_API_KEY: ${{ github.event_name != 'push' && secrets.GEMINI_API_KEY || '' }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .data
@@ -70,6 +73,11 @@ jobs:
         with:
           name: events
           path: public/data
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: topics
+          path: scripts/topics.json
           retention-days: 1
 
   build:
@@ -118,3 +126,29 @@ jobs:
     steps:
       - id: publish
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # Keeps the topics of new events. GitHub also stops the schedule of a repository in which nothing
+  # was committed for 60 days. The only job that may write, so it runs nothing from npm.
+  remember:
+    needs: data
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Not the commit that started this run: there can be a newer one by now.
+          ref: main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: topics
+          path: scripts
+      - run: |
+          date -u +%Y-%m-%d > scripts/last-refresh.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/topics.json scripts/last-refresh.txt
+          git diff --cached --quiet || git commit -m "chore: refresh the topics"
+          git push
