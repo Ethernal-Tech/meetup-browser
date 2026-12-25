@@ -4,7 +4,7 @@ import { sourceIds, type SourceId } from "../src/lib/sources/catalog";
 import type { Reading } from "../src/lib/sources/gather";
 import { combine, type Kept } from "./combine";
 
-const now = new Date("2026-12-25T09:00:00Z");
+const now = new Date("2026-12-25T15:00:00Z");
 
 function event(id: string, startsAt: string, rest: Partial<ListedEvent> = {}): ListedEvent {
   return {
@@ -143,6 +143,52 @@ test("the same event of two sources is listed once", () => {
   expect(ids(result.kept["confs-tech"])).toEqual(["b"]);
 });
 
+test("a source that was read only in part loses nothing, and the log says so", () => {
+  const before = [1, 2, 3].map((n) => event(`e${n}`, `2027-01-0${n}`));
+  const result = kept(
+    { owasp: before },
+    { owasp: { ...reading(before[0]!, before[1]!, event("new", "2027-01-09")), partial: true } },
+  );
+  expect(ids(result.upcoming)).toEqual(["e1", "e2", "e3", "new"]);
+  expect(result.notes).toEqual(["owasp: read only in part, so nothing was dropped"]);
+});
+
+test("an event that has started stays, also when it is no longer listed", () => {
+  const running = event("running", "2026-12-24", { endsAt: "2026-12-26" });
+  const today = event("today", "2026-12-25");
+  const tomorrow = event("tomorrow", "2026-12-26");
+  const result = kept({ owasp: [running, today, tomorrow] }, { owasp: reading(event("b", "2027-01-11")) });
+  expect(ids(result.upcoming)).toEqual(["running", "today", "b"]);
+});
+
+test("a day is over only when it is over everywhere", () => {
+  const events = reading(event("a", "2026-12-24"), event("b", "2027-01-11"));
+  const early = combine({}, readings({ owasp: events }), new Date("2026-12-25T03:23:00Z"));
+  expect(ids(early.upcoming)).toEqual(["a", "b"]);
+  expect(ids(kept({}, { owasp: events }).past)).toEqual(["a"]);
+});
+
+test("the earlier of two hours comes first, in whatever zone it is written", () => {
+  const result = kept(
+    {},
+    {
+      owasp: reading(
+        event("later", "2027-03-10T08:30:00Z"),
+        event("sooner", "2027-03-10T09:00:00+01:00"),
+        event("day", "2027-03-10"),
+      ),
+    },
+  );
+  expect(ids(result.upcoming)).toEqual(["day", "sooner", "later"]);
+});
+
 test("a list with nothing to come is refused, so that the old one stays", () => {
-  expect(() => kept({}, { owasp: new Error("HTTP 500") })).toThrow("no event to come");
+  expect(() => kept({}, { "confs-tech": reading(event("a", "2026-01-01")) })).toThrow("no event to come");
+});
+
+test("when no source can be read the run fails and says why", () => {
+  const down = Object.fromEntries(sourceIds.map((id) => [id, new Error("HTTP 500")]));
+  expect(() => kept({ owasp: [event("a", "2027-01-10")] }, down)).toThrow(
+    /No source could be read[\s\S]*owasp: kept the old events: "HTTP 500"/,
+  );
 });

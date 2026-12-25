@@ -34,7 +34,7 @@ must be on in the settings of the repository, with "GitHub Actions" as its sourc
 
 One event that several sources list is shown once, and names all of them. A source that cannot be
 read, or suddenly lists less than half of what it did, keeps its earlier events. An event that is over
-stays for twelve months.
+stays for twelve months, also when it is no longer listed.
 
 [docs/sources.md](docs/sources.md) says which sources may be read, and why.
 

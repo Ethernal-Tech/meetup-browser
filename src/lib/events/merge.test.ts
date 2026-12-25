@@ -57,6 +57,7 @@ test("the same address at another time is another event", () => {
 test.each([
   { title: "CODE summit" },
   { title: "Códe-Summit: 2028" },
+  { title: "Code Summit ’27" },
   { startsAt: "2027-03-12" },
   { city: "Niš" },
 ])("one event when the title is the same and the days are near: %o", (rest) => {
@@ -71,6 +72,11 @@ test.each([
 ])("two events when they differ in more than the writing: %o", (rest) => {
   const first = event({ city: "Niš", country: "RS" });
   expect(merge([first, event({ ...renamed, ...rest })])).toHaveLength(2);
+});
+
+test("a number that is not a year is part of the title", () => {
+  const second = event({ ...renamed, title: "Java 20" });
+  expect(merge([event({ title: "Java" }), second])).toHaveLength(2);
 });
 
 test("a title of signs alone says nothing", () => {

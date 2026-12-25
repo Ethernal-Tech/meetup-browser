@@ -16,51 +16,65 @@ export interface Combined {
   notes: string[];
 }
 
-/** Throws when nothing is left to show, so that the last files stay. */
+/** The latest time on Earth: a day is over only when it is over there too. */
+const lastZone = 12 * 3_600_000;
+
+/** Throws when no source can be read or nothing is left to show, so that the last files stay. */
 export function combine(
   before: Partial<Kept>,
   readings: Record<SourceId, Reading | Error>,
   now: Date,
 ): Combined {
-  const today = now.toISOString().slice(0, 10);
+  const today = new Date(now.getTime() - lastZone).toISOString().slice(0, 10);
   // The same day a year ago.
-  const oldest = `${now.getUTCFullYear() - 1}${today.slice(4)}`;
+  const oldest = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
   const toCome = (event: ListedEvent) => lastDay(event) >= today;
+  const notStarted = (event: ListedEvent) => firstDay(event) > today;
   const notes: string[] = [];
 
   const kept = {} as Kept;
   for (const id of sourceIds) {
     const old = before[id] ?? [];
     const reading = readings[id];
-    const had = old.filter(toCome).length;
-    let doubt: string | null = null;
-    if (reading instanceof Error) doubt = quoted(reading.message);
-    else {
-      const lists = reading.events.filter(toCome).length;
+    let listed: ListedEvent[] | null = null;
+    if (reading instanceof Error) {
+      notes.push(`${id}: kept the old events: ${quoted(reading.message)}`);
+    } else {
+      const had = old.filter(notStarted).length;
+      const lists = reading.events.filter(notStarted).length;
       // A source that has changed its form often gives only a part.
-      if (lists < had / 2) doubt = `it lists ${lists} to come, before it had ${had}`;
+      if (!reading.partial && lists < had / 2) {
+        notes.push(`${id}: kept the old events: it lists ${lists} to come, before it had ${had}`);
+      } else listed = reading.events;
     }
 
     let events = old;
-    if (doubt === null) {
-      const listed = (reading as Reading).events;
-      // A source drops what is over, or lists it again under another id.
+    if (listed) {
+      const partial = (reading as Reading).partial;
+      if (partial) notes.push(`${id}: read only in part, so nothing was dropped`);
+      // A source drops what has started, or lists it again under another id. What it drops before
+      // the start was cancelled.
       const known = new Set(listed.flatMap((event) => [event.id, sameAs(event)]));
-      const over = old.filter(
-        (event) => !toCome(event) && !known.has(event.id) && !known.has(sameAs(event)),
+      const stay = old.filter(
+        (event) =>
+          (partial || !notStarted(event)) && !known.has(event.id) && !known.has(sameAs(event)),
       );
-      events = [...listed, ...over];
-    } else {
-      notes.push(`${id}: kept the old events: ${doubt}`);
+      events = [...listed, ...stay];
     }
     kept[id] = events.filter((event) => lastDay(event) >= oldest);
   }
+  if (sourceIds.every((id) => readings[id] instanceof Error)) {
+    throw new Error(["No source could be read", ...notes].join("\n"));
+  }
 
   const all = merge(sourceIds.flatMap((id) => kept[id])).sort(
-    (a, b) => compare(a.startsAt, b.startsAt) || compare(a.id, b.id),
+    (a, b) =>
+      compare(firstDay(a), firstDay(b)) ||
+      Date.parse(a.startsAt) - Date.parse(b.startsAt) ||
+      compare(a.id, b.id),
   );
   const upcoming = all.filter(toCome);
-  if (upcoming.length === 0) throw new Error("There is no event to come");
+  if (upcoming.length === 0) throw new Error(["There is no event to come", ...notes].join("\n"));
   return { kept, upcoming, past: all.filter((event) => !toCome(event)), notes };
 }
 

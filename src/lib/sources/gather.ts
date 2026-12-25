@@ -7,6 +7,8 @@ export interface Reading {
   events: ListedEvent[];
   /** Safe for a log. Most of them name an event that was left out. */
   problems: string[];
+  /** Some of the source could not be read, so that what is missing may well still be there. */
+  partial?: boolean;
 }
 
 /** Says that a value was left out. */
