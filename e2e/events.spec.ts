@@ -640,3 +640,17 @@ test("an empty result can clear all filters where it says so", async ({ page }) 
   await expect(box).toHaveCount(0);
   await expect(page.getByRole("searchbox", { name: "Search events" })).toHaveValue("");
 });
+
+test("the sort arrow turns the order round", async ({ page }) => {
+  await open(page);
+  const header = page.getByRole("columnheader", { name: "When" });
+  await header.getByText("↑").click();
+  await expect(header).toHaveAttribute("aria-sort", "descending");
+});
+
+test("an empty list with nothing chosen has nothing to clear", async ({ page }) => {
+  await serveEvents(page, [], []);
+  await page.goto("./");
+  await expect(page.getByTestId("no-result")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Clear all filters" })).toHaveCount(0);
+});

@@ -158,16 +158,18 @@ export function EventBrowser() {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className="min-h-10 cursor-pointer text-link underline"
-            onClick={() => {
-              flushSync(() => change(clearedQuery(query)));
-              focusCount();
-            }}
-          >
-            Clear all filters
-          </button>
+          {(ways.length > 0 || query.past) && (
+            <button
+              type="button"
+              className="min-h-10 cursor-pointer text-link underline"
+              onClick={() => {
+                flushSync(() => change(clearedQuery(query)));
+                focusCount();
+              }}
+            >
+              Clear all filters
+            </button>
+          )}
         </div>
       )}
 

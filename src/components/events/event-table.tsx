@@ -135,7 +135,12 @@ export function EventTable({
                   </button>
                   {partsOf(column) && <ColumnMenu column={column} filtering={filtering} />}
                   {/* Last, so that it comes and goes without moving the funnel and its menu. */}
-                  {query.sort === column && <span aria-hidden>{query.descending ? "↓" : "↑"}</span>}
+                  {/* Hidden from a screen reader: the button with the name does the same. */}
+                  {query.sort === column && (
+                    <span aria-hidden className="cursor-pointer py-2" onClick={() => change(sorted(query, column))}>
+                      {query.descending ? "↓" : "↑"}
+                    </span>
+                  )}
                 </div>
               </th>
             ))}
