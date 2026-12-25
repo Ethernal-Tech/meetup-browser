@@ -2,7 +2,7 @@
 // so that every event is asked about once.
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { keywordTopics } from "../src/lib/events/keywords";
-import { topics, type TopicId } from "../src/lib/events/topics";
+import { groupOf, topics, type TopicId } from "../src/lib/events/topics";
 import type { MergedEvent } from "../src/lib/events/types";
 
 /** By the id of the event. */
@@ -11,7 +11,9 @@ export type Remembered = Record<string, TopicId[]>;
 export function withTopics(events: MergedEvent[], remembered: Remembered): MergedEvent[] {
   return events.map((event) => {
     if (Object.hasOwn(remembered, event.id)) return { ...event, topics: remembered[event.id]! };
-    const found = [...new Set([...(event.topics ?? []), ...keywordTopics(event.title, event.description)])];
+    const found = [...new Set([...(event.topics ?? []), ...keywordTopics(event.title, event.description)])]
+      // Only the AI gives a domain, wherever the topic came from.
+      .filter((topic) => groupOf(topic) !== "domain");
     // Not sorted yet, which is another thing than belonging to no topic.
     return { ...event, topics: found.length > 0 ? found : null };
   });

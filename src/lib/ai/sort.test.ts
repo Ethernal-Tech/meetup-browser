@@ -34,12 +34,12 @@ function fake(...answers: Answer[]) {
   };
 }
 
-test("takes only known topics, three at most, of events that were asked about", async () => {
+test("an answer is cut to four topics", async () => {
   const google = fake(
-    answered([1, ["ai", "nonsense", "ai", "cloud", "security", "sales"]], [2, []], [2, ["ai"]], [9, ["ai"]]),
+    answered([1, ["ai", "nonsense", "ai", "cloud", "security", "health", "sales"]], [2, []], [2, ["ai"]], [9, ["ai"]]),
   );
   const { found } = await sortTopics("key", [event(1), event(2), event(3)], google);
-  expect(found).toEqual({ "owasp-1": ["ai", "cloud", "security"], "owasp-2": [] });
+  expect(found).toEqual({ "owasp-1": ["ai", "cloud", "security", "health"], "owasp-2": [] });
 });
 
 test("the texts of the events stand between marks that they cannot know", async () => {
@@ -124,4 +124,26 @@ test("stops asking after a quarter of an hour, so that the refresh still ends", 
   const { asked, problems } = await sortTopics("key", many(AT_ONCE * 9), { ...google, ask, now: () => time });
   expect(asked).toBe(3);
   expect(problems).toEqual(["stopped after 15 minutes"]);
+});
+
+test("says that a domain needs a digital angle, and asks for four topics at most", async () => {
+  const google = fake(answered());
+  await sortTopics("key", [event(1)], google);
+  const prompt = google.prompts[0]!;
+  expect(prompt).toContain(
+    "A topic of the domain group counts only when the event is about digital technology or software in that domain. A medical, environmental or industrial event without that gets no topic of that group.",
+  );
+  expect(prompt).toContain("one to four topics");
+  expect(prompt).toContain('Domain:\n- "fintech": Fintech');
+});
+
+test("an event about a domain is asked about again too, though its words give no topic", async () => {
+  const none = [1, 2, 3, 4].map((n): [number, string[]] => [n, []]);
+  const google = fake(answered(...none, [5, ["ai"]], [6, ["ai"]]));
+  const events = many(6);
+  events[0] = event(0, { title: "Future of Fintech 2027" });
+  events[1] = event(1, { title: "Green energy summit" });
+  events[2] = event(2, { title: "Digital identity forum" });
+  const { found } = await sortTopics("key", events, google);
+  expect(Object.keys(found)).toEqual(["owasp-3", "owasp-4", "owasp-5"]);
 });
