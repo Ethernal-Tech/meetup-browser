@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { filterGroups } from "../../components/events/filter-groups";
+import { chosenText, filterGroups } from "../../components/events/filter-groups";
 import { labelOf } from "./labels";
-import { facetOptions, listOf, onNow, pageOf, placeOptions, removals, whenText } from "./list";
+import { facetOptions, listOf, onNow, pageOf, placeOptions, removals, whenText, written } from "./list";
 import { defaultQuery, menuFacets, parseQuery, type Query } from "./query";
 import { topics } from "./topics";
 import type { MergedEvent } from "./types";
@@ -275,4 +275,9 @@ test("counts many values of one filter as if each were taken off alone", () => {
 test("the menus offer each filter that is offered, once", () => {
   const inMenus = filterGroups.flatMap(({ parts }) => parts).filter((part) => part !== "time" && part !== "places");
   expect([...inMenus].sort()).toEqual([...menuFacets].sort());
+});
+
+test("a group of the panel says both ends of a range of days", () => {
+  const query = parseQuery(new URLSearchParams("from=2027-01-01&to=2027-01-31&past=1"));
+  expect(chosenText(query, ["time"])).toBe(`Past, From: ${written("2027-01-01")}, To: ${written("2027-01-31")}`);
 });

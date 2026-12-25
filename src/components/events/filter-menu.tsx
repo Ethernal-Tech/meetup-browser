@@ -4,7 +4,7 @@
 import { useId, useState } from "react";
 import { facetNames, periodNames } from "@/lib/events/labels";
 import { facetOptions, placeOptions, type Option } from "@/lib/events/list";
-import { dateProblem, periods, type Facet, type Query } from "@/lib/events/query";
+import { dateProblem, listChange, periods, type Facet, type Query } from "@/lib/events/query";
 import type { Filtering, Part } from "./filter-groups";
 
 /** More than these are too many to scroll, so one types. */
@@ -82,8 +82,6 @@ function Choices({
 /** Upcoming or past, a quick period, or a range of days. */
 function Time({ query, clock, change }: Filtering) {
   const radios = useId();
-  // The other list has its own natural order.
-  const showPast = (past: boolean) => change({ past, when: null, sort: "date", descending: past });
   return (
     <div className="flex flex-col gap-2">
       <fieldset className="flex flex-wrap gap-x-4">
@@ -95,7 +93,7 @@ function Time({ query, clock, change }: Filtering) {
               name={radios}
               className="size-4 accent-link"
               checked={query.past === past}
-              onChange={() => showPast(past)}
+              onChange={() => change(listChange(past))}
             />
             {past ? "Past" : "Upcoming"}
           </label>

@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { dayOf, listOf, pageOf, removals, written, type Clock } from "@/lib/events/list";
-import { clearedQuery, dateProblem, notStated, pageSizes, type Query } from "@/lib/events/query";
+import { clearedQuery, dateProblem, listChange, notStated, pageSizes, type Query } from "@/lib/events/query";
 import { EventTable } from "./event-table";
 import { eventsCount } from "./filter-groups";
 import { Filters } from "./filters";
@@ -62,20 +62,37 @@ export function EventBrowser() {
   const filtering = { events, query, clock, change };
   const focusCount = () => count.current?.focus();
   const problem = dateProblem(query, clock.today);
+  // Which of the two lists is shown is said with the count, for the other one is not in sight.
+  const which = query.past ? "past" : "upcoming";
 
   return (
     <div className="flex flex-col gap-4">
       <Filters filtering={filtering} priced={priced} found={waiting ? null : found.length} focusCount={focusCount} />
 
       <div id="events" className="flex flex-wrap items-center justify-between gap-2 scroll-mt-4">
-        {/* Always here, so that the focus has where to go. */}
-        <p ref={count} role="status" tabIndex={-1} className="font-semibold">
-          {waiting
-            ? past.state !== "failed" && "Loading events…"
-            : page.total === 0
-              ? "No events"
-              : `${page.from}–${page.to} of ${page.total} events`}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-4">
+          {/* Always here, so that the focus has where to go. */}
+          <p ref={count} role="status" tabIndex={-1} className="font-semibold">
+            {waiting
+              ? past.state !== "failed" && "Loading events…"
+              : page.total === 0
+                ? `No ${which} events`
+                : `${page.from}–${page.to} of ${page.total} ${which} ${page.total === 1 ? "event" : "events"}`}
+          </p>
+          {/* A range that ended offers the past below, with its reason. */}
+          {!waiting && problem !== "past-dates" && (
+            <button
+              type="button"
+              className="min-h-10 cursor-pointer text-link underline"
+              onClick={() => {
+                focusCount();
+                change(listChange(!query.past));
+              }}
+            >
+              {query.past ? "Show upcoming events" : "Show past events"}
+            </button>
+          )}
+        </div>
         {!waiting && (
           <p className="text-sm text-muted">
             {bare && page.total > 0 && <span>Venue, start time and price are on each event&apos;s page. </span>}
@@ -92,7 +109,7 @@ export function EventBrowser() {
             className="btn"
             onClick={() => {
               focusCount();
-              change({ past: false, sort: "date", descending: false });
+              change(listChange(false));
             }}
           >
             Show upcoming events
@@ -109,7 +126,7 @@ export function EventBrowser() {
             className="btn"
             onClick={() => {
               focusCount();
-              change({ past: true, when: null, sort: "date", descending: true });
+              change(listChange(true));
             }}
           >
             Show past events

@@ -19,6 +19,9 @@ const box = (page: Page, group: string, value: string) => page.getByRole("group"
 const chipOf = (page: Page, label: string) => page.getByRole("button", { name: `Remove ${label}`, exact: true });
 const count = (page: Page) => page.getByRole("status");
 const link = "tbody tr a:has([data-title])";
+/** The button that opens one group of the panel. It says what is chosen in it, after the name. */
+const section = (page: Page, name: string) =>
+  page.locator("#filters").getByRole("button", { name: new RegExp(`^${name}\\b`) });
 
 /** Opens the menu of a column and ticks one value of one of its groups. */
 async function choose(page: Page, column: string, group: string, value: string) {
@@ -29,7 +32,7 @@ async function choose(page: Page, column: string, group: string, value: string) 
 test("lists what is to come, the soonest first, and hides what belongs to no topic", async ({ page }) => {
   await open(page);
   await expect(titles(page)).toHaveText(all);
-  await expect(page.getByRole("status")).toHaveText("1–4 of 4 events");
+  await expect(page.getByRole("status")).toHaveText("1–4 of 4 upcoming events");
   const first = page.locator(link).first();
   await expect(first).toHaveAttribute("href", "https://example.com/rust-evening");
   await expect(first).toHaveAttribute("rel", "noopener noreferrer");
@@ -126,7 +129,7 @@ test("tabs, search and quick choices of place and time", async ({ page }) => {
 test("shows nothing, and says how to get back", async ({ page }) => {
   await serveEvents(page);
   await page.goto("./?text=nothing-like-this&topic=ai");
-  await expect(count(page)).toHaveText("No events");
+  await expect(count(page)).toHaveText("No upcoming events");
   await expect(page.getByText("Nothing matches “nothing-like-this” with these filters.")).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Event" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove Topic: AI & data (0 events)" })).toBeVisible();
@@ -187,6 +190,7 @@ test("on a phone events are cards, sorted and filtered all the same", async ({ p
   await page.getByLabel("Sort by").selectOption("title:asc");
   await expect(titles(page).first()).toHaveText("Cloud summit");
   await page.getByRole("button", { name: "Filters" }).click();
+  await section(page, "Place").click();
   await box(page, "Country", "Japan").check();
   await expect(titles(page)).toHaveText(["Security days"]);
   const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -296,6 +300,7 @@ test("past events keep the filters in place while they load", async ({ page }) =
   });
   await page.goto("./");
   await page.getByRole("button", { name: "Filters" }).click();
+  await section(page, "When").click();
   await page.getByRole("radio", { name: "Past" }).check();
   await expect(page.getByRole("status")).toHaveText("Loading events…");
   await expect(page.getByRole("radio", { name: "Past" })).toBeVisible();
@@ -423,6 +428,7 @@ test("the panel on a phone", async ({ page }) => {
   await expect(page.locator("#filters").getByRole("heading")).toHaveText(
     ["When", "Event", "Topics", "Format", "Place", "Source", "Price"],
   );
+  await section(page, "Topics").click();
   await box(page, "Topic", "AI & data").check();
   expect(await extraOf(page)).toBe(0);
   await page.getByRole("button", { name: "Show 2 events" }).click();
@@ -445,6 +451,7 @@ test("filters stay between 1024 and 1279", async ({ page }) => {
   await open(page);
   await expect(page.getByLabel("Filter and sort Place")).toBeHidden();
   await page.getByRole("button", { name: "Filters" }).click();
+  await section(page, "Place").click();
   await box(page, "Country", "Japan").check();
   await expect(titles(page)).toHaveText(["Security days"]);
 });
@@ -581,7 +588,7 @@ test("an empty result leads with its ways out", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await serveEvents(page);
   await page.goto("./?text=nothing-like-this&topic=ai");
-  await expect(count(page)).toHaveText("No events");
+  await expect(count(page)).toHaveText("No upcoming events");
   await expect(page.getByLabel("Sort by")).toBeHidden();
   await expect(page.getByText("Venue, start time and price")).toBeHidden();
   // In the order of the choices, the search before the filters.
@@ -653,4 +660,39 @@ test("an empty list with nothing chosen has nothing to clear", async ({ page }) 
   await page.goto("./");
   await expect(page.getByTestId("no-result")).toBeVisible();
   await expect(page.getByRole("button", { name: "Clear all filters" })).toHaveCount(0);
+});
+
+test("the list says it holds upcoming events, and leads to the past and back", async ({ page }) => {
+  await open(page);
+  await expect(count(page)).toHaveText("1–4 of 4 upcoming events");
+  await page.getByRole("button", { name: "Show past events" }).click();
+  await expect(titles(page)).toHaveText(["Old talk"]);
+  await expect(count(page)).toHaveText("1–1 of 1 past event");
+  await expect(count(page)).toBeFocused();
+  await page.getByRole("button", { name: "Show upcoming events" }).click();
+  await expect(titles(page)).toHaveText(all);
+  await expect(count(page)).toBeFocused();
+});
+
+test("the panel opens with its groups closed, each saying what is chosen in it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "?topic=ai");
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  for (const name of ["When", "Event", "Topics", "Format", "Place", "Source", "Price"]) {
+    await expect(section(page, name)).toHaveAttribute("aria-expanded", "false");
+  }
+  await expect(page.locator("#filters").getByRole("checkbox")).toHaveCount(0);
+  await expect(section(page, "Topics")).toHaveAccessibleName("Topics: AI & data");
+  await expect(section(page, "Place")).toHaveAccessibleName("Place");
+
+  await section(page, "Place").click();
+  await expect(section(page, "Place")).toHaveAttribute("aria-expanded", "true");
+  await box(page, "Country", "Germany").check();
+  await expect(section(page, "Place")).toHaveAccessibleName("Place: Germany");
+  await section(page, "Place").click();
+  await expect(page.locator("#filters").getByRole("checkbox")).toHaveCount(0);
+
+  await section(page, "When").click();
+  await page.getByRole("radio", { name: "Past" }).check();
+  await expect(section(page, "When")).toHaveAccessibleName("When: Past");
 });

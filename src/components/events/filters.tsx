@@ -6,7 +6,7 @@ import { useState } from "react";
 import { flushSync } from "react-dom";
 import { countryName } from "@/lib/events/labels";
 import { chosenFilters, regionCountries } from "@/lib/events/list";
-import { clearedQuery, notStated } from "@/lib/events/query";
+import { clearedQuery, listChange, notStated } from "@/lib/events/query";
 import type { Filtering } from "./filter-groups";
 import { FilterPanel } from "./filter-panel";
 
@@ -34,7 +34,7 @@ export function Filters({
   // A chip for each choice. The tabs and the search show their own.
   const chips = [
     ...chosenFilters(query).filter(({ of }) => of !== "kind" && of !== "text"),
-    ...(query.past ? [{ label: "Past events", next: { past: false, sort: "date" as const, descending: false } }] : []),
+    ...(query.past ? [{ label: "Past events", next: listChange(false) }] : []),
   ];
   const filtered = chips.length > 0 || query.kind || query.text;
   // What is above the count goes first, then the focus moves to where the count now is.
