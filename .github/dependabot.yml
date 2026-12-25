@@ -7,6 +7,15 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    # New major versions of these are raised by hand: the lint rules of Next.js do not install with
+    # TypeScript 7 yet, and the types of Node follow the version that runs the scripts (.nvmrc).
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
