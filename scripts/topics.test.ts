@@ -48,3 +48,22 @@ test.each(["{", "[]", '{"a":"ai"}', '{"a":["nonsense"]}'])("a broken file stops 
   await writeFile(file, text);
   await expect(readTopics(file)).rejects.toThrow();
 });
+
+test("an event that the AI has not answered for gets no domain, wherever its topic came from", () => {
+  const events = [
+    event("a", "A walk", ["health", "fintech"]),
+    event("b", "DevOps day", ["energy", "security"]),
+    event("c", "Hospital banking congress", ["health"]),
+  ];
+  expect(withTopics(events, { c: ["health", "software"] }).map(({ topics }) => topics)).toEqual([
+    null,
+    ["security", "cloud"],
+    ["health", "software"],
+  ]);
+});
+
+test("takes four topics of an event", async () => {
+  const file = path.join(folder, "topics.json");
+  await writeFile(file, '{"a":["ai","health","energy","supply-chain"]}');
+  expect(await readTopics(file)).toEqual({ a: ["ai", "health", "energy", "supply-chain"] });
+});

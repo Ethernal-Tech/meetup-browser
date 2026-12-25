@@ -41,9 +41,12 @@ stays for twelve months, also when it is no longer listed, unless it lasts longe
 
 ## Topics
 
+The topics stand in three groups, Technology, Domain and Business, which narrow each other: AI with
+health lists what is about both. A topic of a domain is given only to an event about digital work in it.
+
 Once a day, Gemini names the topics of new events, and `scripts/topics.json` remembers them. For this
 the repository needs the secret `GEMINI_API_KEY`, and a free key is enough. An event that it has not
-been asked about gets the topics that its source and its own words name. Of each event, its title,
+been asked about gets the topics that its source and its own words name, but none of a domain. Of each event, its title,
 organizer, excerpt and the topics of its source are sent to Google; all of that is public. A text of
 an event could steer an answer: delete the line of an event from `scripts/topics.json` to have it
 asked about again.

@@ -1,10 +1,12 @@
 // What an event is about, by the words of its title and excerpt. For when the AI has not said.
-import type { TopicId } from "./topics";
+import type { DomainTopicId, TopicId } from "./topics";
 
 /** Whole words only, also for words that end in a sign, such as C++. */
 const words = (list: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${list})(?![\\p{L}\\p{N}])`, "iu");
 
-const keywords: Record<TopicId, RegExp> = {
+// No words for the topics of the domain group: they need the AI, which can tell an event about digital
+// work from a medical or a banking one.
+const keywords: Record<Exclude<TopicId, DomainTopicId>, RegExp> = {
   software: words(
     "software|developers?|programming|coding|javascript|typescript|python|java|kotlin|rust|golang|php|ruby|\\.net|c\\+\\+|c#|front-?end|back-?end|web development|open source|devfest|dev ?day",
   ),
@@ -18,10 +20,11 @@ const keywords: Record<TopicId, RegExp> = {
   security: words("security|cyber ?security|infosec|appsec|devsecops|owasp|pentest(?:ing)?|ethical hacking"),
   cloud: words("cloud|devops|devsecops|kubernetes|docker|platform engineering|sre|aws|azure|terraform|serverless|observability"),
   design: words("ux|ui/ux|user experience|product design|product management|product managers?|figma|design systems?"),
+  // Not the testing tool, nor the file for crawlers.
+  robotics: words("robotics|robots?(?! framework|\\.txt)|physical ai|embodied ai|humanoids?|ros ?2"),
   marketing: words("marketing|seo|growth hacking"),
   sales: words("sales"),
   startups: words("start-?ups?|founders?|entrepreneurs?|entrepreneurship|venture capital"),
-  fintech: words("fintech|payments?|open banking|banking"),
   leadership: words(
     "leadership|engineering managers?|project management|agile|scrum|career|hiring|job search|land a job|interviews?",
   ),
@@ -34,7 +37,7 @@ const shortForAi = /(?<![\p{L}\p{N}])AI(?![\p{L}\p{N}])/u;
 
 export function keywordTopics(title: string, description: string | null): TopicId[] {
   const text = `${title}\n${description ?? ""}`;
-  return (Object.keys(keywords) as TopicId[]).filter(
+  return (Object.keys(keywords) as (keyof typeof keywords)[]).filter(
     (topic) => keywords[topic].test(text) || (topic === "ai" && shortForAi.test(text)),
   );
 }

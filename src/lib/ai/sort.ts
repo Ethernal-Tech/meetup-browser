@@ -1,6 +1,6 @@
 // Names the topics of new events, for the refresh. It runs on GitHub, never in the browser.
 import { keywordTopics } from "../events/keywords";
-import { topics, type TopicId } from "../events/topics";
+import { topicGroups, topics, type TopicId } from "../events/topics";
 import type { ListedEvent } from "../events/types";
 import { askGemini, type Answer, type Question } from "./gemini";
 import { between, untrusted } from "./prompt";
@@ -31,7 +31,7 @@ const schema = {
           topics: {
             type: "array",
             items: { type: "string", enum: ids },
-            description: "Three at most, the main one first, or none",
+            description: "Four at most, the main one first, or none",
           },
         },
         required: ["number", "topics"],
@@ -54,11 +54,14 @@ function prompt(events: ListedEvent[]): string {
   });
   return `You sort meetups and conferences, for a list for people who work in technology and business. Name the topics of each event below.
 
-The topics:
-${ids.map((id) => `- "${id}": ${topics[id]}`).join("\n")}
+The topics, in their groups:
+${Object.values(topicGroups)
+  .map((group) => `${group.name}:\n${Object.entries(group.topics).map(([id, name]) => `- "${id}": ${name}`).join("\n")}`)
+  .join("\n")}
 
 Rules:
-- An event has one to three topics, the main one first. A topic counts when the event is about it, not when the text only mentions it.
+- An event has one to four topics, the main one first. A topic counts when the event is about it, not when the text only mentions it.
+- A topic of the domain group counts only when the event is about digital technology or software in that domain. A medical, environmental or industrial event without that gets no topic of that group.
 - Give no topic when the event is about none of them, such as a language class, a dance, a hike or a board game evening.
 - "networking" is for events whose purpose is that people meet, not for computer networks.
 - Hints say what the list that the event comes from named. They may be wrong or too few.
@@ -79,7 +82,7 @@ function read(data: unknown, events: ListedEvent[]): Map<string, TopicId[]> | nu
     const event = typeof row?.number === "number" ? events[row.number - 1] : undefined;
     if (!event || !Array.isArray(row.topics) || found.has(event.id)) continue;
     const named = row.topics.filter((topic): topic is TopicId => ids.includes(topic as TopicId));
-    found.set(event.id, [...new Set(named)].slice(0, 3));
+    found.set(event.id, [...new Set(named)].slice(0, 4));
   }
   // A text could have told the AI to give the others none, and an answer is kept for good. So when
   // most get none, that is not believed of an event that shows a topic by itself. It is asked again.

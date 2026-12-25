@@ -11,7 +11,7 @@ import {
   sourceName,
 } from "./labels";
 import { facets, notStated, places, type Facet, type Query, type Sort } from "./query";
-import { topics } from "./topics";
+import { groupOf, topicGroups, topics, type TopicGroup } from "./topics";
 import { eventFormats, type MergedEvent } from "./types";
 
 /** The visitor's day and time zone. */
@@ -133,12 +133,34 @@ const isIn: Record<(typeof places)[number], (event: MergedEvent) => boolean> = {
   europe: ({ country }) => europe.has(country ?? ""),
 };
 
+/**
+ * Chosen topics of one group add up, and every group with a choice must match. An event that is not
+ * sorted passes only when that is chosen. `skip` leaves the choices of one group out.
+ */
+function topicMatcher(chosen: readonly string[], skip?: TopicGroup): (event: MergedEvent) => boolean {
+  if (chosen.length === 0) return () => true;
+  const unsorted = chosen.includes(notStated);
+  const groups = new Map<TopicGroup, Set<string>>();
+  for (const value of chosen) {
+    const group = groupOf(value);
+    if (group) groups.set(group, (groups.get(group) ?? new Set()).add(value));
+  }
+  // Only words that are no topic: nothing has them.
+  const nothing = groups.size === 0;
+  if (skip) groups.delete(skip);
+  const wanted = [...groups.values()];
+  return ({ topics: of }) => {
+    if (of === null) return unsorted;
+    return !nothing && wanted.every((values) => of.some((topic) => values.has(topic)));
+  };
+}
+
 /** `skip` leaves one filter out. The quick places and the countries are one, skipped as "country". */
 function matcher(query: Query, clock: Clock, skip?: Facet): (event: MergedEvent) => boolean {
   // Each word starts a word of the event, so "ai" does not find "maintain".
   const wanted = wordsOf(query.text).trim().split(" ").filter(Boolean);
   const chosen = (Object.entries(query.selected) as [Facet, string[]][])
-    .filter(([facet, values]) => facet !== skip && facet !== "country" && values.length > 0)
+    .filter(([facet, values]) => facet !== skip && facet !== "country" && facet !== "topic" && values.length > 0)
     .map(([facet, values]) => [facet, new Set(values)] as const);
   const countries = new Set(skip === "country" ? [] : query.selected.country);
   const where = skip === "country" ? [] : query.where;
@@ -147,9 +169,11 @@ function matcher(query: Query, clock: Clock, skip?: Facet): (event: MergedEvent)
   const from = query.from ?? (query.when ? clock.today : null);
   const to = query.to ?? (query.when ? addDays(clock.today, days[query.when]) : null);
 
+  const hasTopics = topicMatcher(skip === "topic" ? [] : (query.selected.topic ?? []));
+
   return (event) => {
     // It belongs to none of the topics.
-    if (event.topics?.length === 0) return false;
+    if (event.topics?.length === 0 || !hasTopics(event)) return false;
     const first = localDay(event.startsAt, clock.zone);
     const last = event.endsAt ? localDay(event.endsAt, clock.zone) : first;
     if (query.past !== last < clock.today) return false;
@@ -212,6 +236,34 @@ export interface Option {
   value: string;
   label: string;
   count: number;
+  /** The name of the group of a topic. */
+  group?: string;
+}
+
+const groupOrder = Object.keys(topicGroups) as TopicGroup[];
+/** Where the group of a topic stands, after all of them for what is no topic. */
+const placeOfGroup = (value: string) => {
+  const group = groupOf(value);
+  return group ? groupOrder.indexOf(group) : groupOrder.length;
+};
+
+/**
+ * A topic is counted without the choices of its own group, and with those of the others. What is no
+ * topic, such as the events that are not sorted, is counted without any.
+ */
+function topicCounts(events: readonly MergedEvent[], query: Query, counts: Map<string, number>) {
+  const chosen = query.selected.topic ?? [];
+  const others = new Map<TopicGroup | null, (event: MergedEvent) => boolean>(
+    groupOrder.map((group) => [group, chosen.some((value) => groupOf(value)) ? topicMatcher(chosen, group) : () => true]),
+  );
+  for (const event of events) {
+    for (const value of new Set(valuesOf(event, "topic"))) {
+      const group = groupOf(value);
+      // An event that is not sorted has no group to be narrowed by.
+      if (group && !others.get(group)!(event)) continue;
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+  }
 }
 
 /** The values of a filter, each with how many events it would give with the other filters. */
@@ -219,14 +271,23 @@ export function facetOptions(events: readonly MergedEvent[], query: Query, clock
   // Every topic and format is offered; of the other filters, what the events have.
   const always: readonly string[] = facet === "topic" ? Object.keys(topics) : facet === "format" ? eventFormats : [];
   const counts = new Map<string, number>([...always, ...(query.selected[facet] ?? [])].map((value) => [value, 0]));
-  for (const event of events.filter(matcher(query, clock, facet))) {
-    for (const value of new Set(valuesOf(event, facet))) counts.set(value, (counts.get(value) ?? 0) + 1);
+  const others = events.filter(matcher(query, clock, facet));
+  if (facet === "topic") topicCounts(others, query, counts);
+  else {
+    for (const event of others) {
+      for (const value of new Set(valuesOf(event, facet))) counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
   }
   return [...counts]
-    .map(([value, count]) => ({ value, label: labelOf(facet, value), count }))
+    .map(([value, count]): Option => {
+      const group = facet === "topic" ? groupOf(value) : null;
+      return { value, label: labelOf(facet, value), count, ...(group && { group: topicGroups[group].name }) };
+    })
     .sort(
       (a, b) =>
-        Number(a.value === notStated) - Number(b.value === notStated) || collator.compare(a.label, b.label),
+        Number(a.value === notStated) - Number(b.value === notStated) ||
+        (facet === "topic" ? placeOfGroup(a.value) - placeOfGroup(b.value) : 0) ||
+        collator.compare(a.label, b.label),
     );
 }
 
@@ -286,6 +347,15 @@ export function removals(events: readonly MergedEvent[], query: Query, clock: Cl
   for (const filter of new Set(chosen.map(filterOf))) {
     const together = chosen.filter((one) => filterOf(one) === filter);
     if (!filter || together.length < 2) continue;
+    if (filter === "topic") {
+      // The topics of a group narrow the others, so they do not add up as the values of one filter do.
+      // A word that is no topic changes nothing beside others, and there can be hundreds of them.
+      const now = events.filter(matcher(query, clock)).length;
+      for (const { of, value } of together) {
+        if (!groupOf(value) && value !== notStated) counted.set(keyOf(of, value), now);
+      }
+      continue;
+    }
     // Values of one filter add up: without one of them, what matched only that one is gone.
     let any = 0;
     const only = new Map<string, number>();
