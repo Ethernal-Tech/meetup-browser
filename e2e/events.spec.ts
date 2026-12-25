@@ -231,6 +231,8 @@ test("credits the sources", async ({ page }) => {
   const sources = page.getByRole("region", { name: "Sources" });
   await expect(sources.getByRole("link", { name: "developers.events" })).toBeVisible();
   await expect(sources.getByRole("link", { name: "CC BY-NC 4.0 licence" })).toBeVisible();
+  // Our own list is no one to thank.
+  await expect(sources.getByRole("link", { name: "Our own list" })).toHaveCount(0);
 });
 
 for (const width of [768, 1024, 1100, 1279, 1280, 1440]) {

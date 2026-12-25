@@ -39,6 +39,14 @@ One event that several sources list is shown once, and names all of them. A sour
 read, or suddenly lists less than half of what it did, keeps its earlier events. An event that is over
 stays for twelve months, also when it is no longer listed, unless it lasts longer than a month.
 
+`data/local-events.json` is our own list of events in Serbia. Each entry has `title`, `kind`
+(`conference` or `meetup`), `startsAt`, `country` (always `RS`) and `url`, the organizer's own page.
+It may have `endsAt`, `city`, `venue`, `format` (`in-person`, `online` or `hybrid`), `organizer` and `topics`.
+Days are written as `2027-03-12`, and an entry without `endsAt` lasts one day. An entry shows at once, also without topics;
+the AI may later hide one that is about none of them. The file is the truth: an entry that is removed
+from it is gone, so keep those of the past year. Facts only, checked on the organizer's page, and
+nothing from a source that [docs/sources.md](docs/sources.md) does not allow.
+
 An event that only ccfddl, conferences.databio.org, the robotics list, ethereum.org or the agencies
 of the European Commission list is shown once the AI has given it a topic. Without `GEMINI_API_KEY`
 those events stay hidden.

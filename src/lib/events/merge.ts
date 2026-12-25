@@ -59,7 +59,8 @@ function fill(event: MergedEvent, other: ListedEvent) {
     event.venue ??= other.venue;
     event.timezone ??= other.timezone;
   }
-  event.endsAt ??= endFrom(event, other);
+  // We check our own entries: one without an end lasts a day.
+  if (event.sourceId !== "local") event.endsAt ??= endFrom(event, other);
   event.description ??= other.description;
   event.organizer ??= other.organizer;
   event.language ??= other.language;

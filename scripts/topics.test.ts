@@ -96,3 +96,8 @@ test("an EU event waits for its topics", () => {
     ["energy"],
   ]);
 });
+
+test("the AI may hide an entry of our list", () => {
+  const own = (id: string) => ({ ...event(id, "DevOps day"), sourceId: "local" }) as MergedEvent;
+  expect(withTopics([own("a"), own("b")], { b: [] }).map(({ topics }) => topics)).toEqual([["cloud"], []]);
+});
