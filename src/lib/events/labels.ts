@@ -1,0 +1,36 @@
+// How the values of an event are written on the page.
+import { sources, type SourceId } from "../sources/catalog";
+import { topics, type TopicId } from "./topics";
+import type { Facet } from "./query";
+import { notStated } from "./query";
+
+export const kindNames = { meetup: "Meetup", conference: "Conference" } as const;
+export const formatNames = { online: "Online", "in-person": "In person", hybrid: "Hybrid", unknown: "Not stated" } as const;
+export const priceNames = { free: "Free", paid: "Paid", unknown: "Not stated" } as const;
+
+const countryNames = new Intl.DisplayNames("en", { type: "region" });
+const languageNames = new Intl.DisplayNames("en", { type: "language" });
+
+/** The browser may not know a code that our lists know. */
+const named = (names: Intl.DisplayNames, code: string) => {
+  try {
+    return names.of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+
+export const countryName = (code: string) => named(countryNames, code);
+export const sourceName = (id: string) =>
+  Object.hasOwn(sources, id) ? sources[id as SourceId].name : id;
+
+export function labelOf(facet: Facet, value: string): string {
+  if (value === notStated) return facet === "topic" ? "Not sorted" : "Not stated";
+  if (facet === "topic") return Object.hasOwn(topics, value) ? topics[value as TopicId] : value;
+  if (facet === "format") return formatNames[value as keyof typeof formatNames] ?? value;
+  if (facet === "price") return priceNames[value as keyof typeof priceNames] ?? value;
+  if (facet === "country") return countryName(value);
+  if (facet === "language") return named(languageNames, value);
+  if (facet === "source") return sourceName(value);
+  return value;
+}

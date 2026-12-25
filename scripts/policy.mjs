@@ -10,9 +10,13 @@ const files = (await readdir(out, { recursive: true })).filter((file) => file.en
 for (const name of files) {
   const file = path.join(out, name);
   const html = await readFile(file, "utf8");
-  const inline = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
+  const written = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
     .filter(([, attributes]) => !/\ssrc=/.test(attributes))
-    .map(([, , text]) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`);
+    .map(([, , text]) => text);
+  // A hash lets a script run, so only those that Next writes may get one.
+  const stranger = written.find((text) => !/^\(?(self\.__next_f|globalThis\["TURBOPACK"\])/.test(text));
+  if (stranger !== undefined) throw new Error(`${name} has a script that is not of the build`);
+  const inline = written.map((text) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`);
   const policy = [
     "default-src 'self'",
     `script-src 'self' ${[...new Set(inline)].join(" ")}`,

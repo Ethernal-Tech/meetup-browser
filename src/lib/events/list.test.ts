@@ -1,0 +1,153 @@
+import { expect, test } from "vitest";
+import { facetOptions, listOf, pageOf, whenText } from "./list";
+import { defaultQuery, parseQuery, type Query } from "./query";
+import type { MergedEvent } from "./types";
+
+const clock = { today: "2026-12-25", zone: "Europe/Belgrade" };
+
+function event(id: string, rest: Partial<MergedEvent> = {}): MergedEvent {
+  return {
+    id,
+    kind: "meetup",
+    title: `Event ${id}`,
+    description: null,
+    startsAt: "2027-01-10",
+    endsAt: null,
+    timezone: null,
+    format: "unknown",
+    city: null,
+    country: null,
+    venue: null,
+    topics: null,
+    language: null,
+    organizer: null,
+    provider: null,
+    price: "unknown",
+    url: `https://example.com/${id}`,
+    sourceId: "owasp",
+    alsoIn: [],
+    ...rest,
+  };
+}
+
+const events = [
+  event("ai", { title: "Maintain AI", topics: ["ai"], format: "online", organizer: "Zed", price: "free" }),
+  event("nis", { title: "Rust evening", startsAt: "2027-01-05T18:00:00+01:00", city: "Niš", country: "RS", format: "in-person", topics: ["software"], kind: "conference" }),
+  event("berlin", { title: "Cloud days", startsAt: "2027-02-01", endsAt: "2027-02-03", city: "Berlin", country: "DE", format: "hybrid", topics: ["cloud", "ai"], organizer: "Ant", sourceId: "confs-tech", alsoIn: ["dev-events"] }),
+  event("tokyo", { title: "Security con", startsAt: "2026-12-28", city: "Tokyo", country: "JP", format: "in-person" }),
+  event("cooking", { title: "Cooking class", topics: [] }),
+  event("gone", { title: "Old talk", startsAt: "2026-12-20" }),
+];
+
+const found = (search: string, list = events) =>
+  listOf(list, parseQuery(new URLSearchParams(search)), clock).map(({ id }) => id);
+
+test("shows what is to come, the soonest first, and never what belongs to no topic", () => {
+  expect(found("")).toEqual(["tokyo", "nis", "ai", "berlin"]);
+});
+
+test("past events are those that are over for the visitor, the latest first", () => {
+  const older = event("older", { startsAt: "2026-11-01" });
+  expect(found("past=1", [...events, older])).toEqual(["gone", "older"]);
+});
+
+test.each([
+  ["kind=conference", ["nis"]],
+  ["topic=ai", ["ai", "berlin"]],
+  ["topic=ai&topic=software", ["nis", "ai", "berlin"]],
+  ["topic=-", ["tokyo"]],
+  ["topic=ai&format=online", ["ai"]],
+  ["format=hybrid", ["berlin"]],
+  ["country=RS&country=DE", ["nis", "berlin"]],
+  ["country=-", ["ai"]],
+  ["city=Ni%C5%A1", ["nis"]],
+  ["price=free", ["ai"]],
+  ["organizer=Ant", ["berlin"]],
+  ["source=dev-events", ["berlin"]],
+  ["where=online", ["ai", "berlin"]],
+  ["where=region", ["nis"]],
+  ["where=europe", ["nis", "berlin"]],
+])("filters by %s", (search, ids) => {
+  expect(found(search)).toEqual(ids);
+});
+
+test.each([
+  ["ai", ["ai", "berlin"]],
+  ["rus", ["nis"]],
+  ["nis", ["nis"]],
+  ["serbia", ["nis"]],
+  ["cloud berlin", ["berlin"]],
+  ["tain", []],
+])("finds words that start with %s", (text, ids) => {
+  expect(found(`text=${text}`)).toEqual(ids);
+});
+
+test.each([
+  ["from=2027-01-01&to=2027-01-31", ["nis", "ai"]],
+  ["from=2027-02-03", ["berlin"]],
+  ["to=2026-12-31", ["tokyo"]],
+  ["when=today", []],
+  ["when=week", ["tokyo"]],
+  ["when=month", ["tokyo", "nis", "ai"]],
+])("keeps the days of %s", (search, ids) => {
+  expect(found(search)).toEqual(ids);
+});
+
+test("the day of an event with an hour is the visitor's", () => {
+  const late = event("late", { startsAt: "2026-12-25T23:30:00-05:00" });
+  expect(found("when=today", [late])).toEqual([]);
+  expect(listOf([late], parseQuery(new URLSearchParams("when=today")), { ...clock, zone: "America/New_York" })).toHaveLength(1);
+});
+
+test.each([
+  ["title", ["berlin", "ai", "nis", "tokyo"]],
+  ["kind", ["nis", "tokyo", "ai", "berlin"]],
+  ["topic", ["ai", "berlin", "nis", "tokyo"]],
+  ["format", ["berlin", "tokyo", "nis", "ai"]],
+  ["place", ["berlin", "tokyo", "nis", "ai"]],
+  ["organizer", ["berlin", "ai", "tokyo", "nis"]],
+  ["source", ["berlin", "tokyo", "nis", "ai"]],
+])("sorts by %s, what is not stated last", (column, ids) => {
+  expect(found(`sort=${column}`)).toEqual(ids);
+});
+
+test("sorts the other way round too, what is not stated still last", () => {
+  expect(found("sort=organizer&dir=desc")).toEqual(["ai", "berlin", "tokyo", "nis"]);
+});
+
+test("gives each filter its values, counted as if it were not set", () => {
+  const query: Query = { ...defaultQuery, selected: { country: ["RS"], kind: [] } as Query["selected"] };
+  expect(facetOptions(events, query, clock, "country")).toEqual([
+    { value: "DE", label: "Germany", count: 1 },
+    { value: "JP", label: "Japan", count: 1 },
+    { value: "RS", label: "Serbia", count: 1 },
+    { value: "-", label: "Not stated", count: 1 },
+  ]);
+  expect(facetOptions(events, query, clock, "format")).toEqual([{ value: "in-person", label: "In person", count: 1 }]);
+});
+
+test("a chosen value stays in its filter when nothing matches it", () => {
+  const query = parseQuery(new URLSearchParams("city=Paris"));
+  expect(facetOptions(events, query, clock, "city").find(({ value }) => value === "Paris")).toEqual({
+    value: "Paris",
+    label: "Paris",
+    count: 0,
+  });
+});
+
+test("cuts the list into pages, and a page that is not there is the last one", () => {
+  const list = Array.from({ length: 60 }, (_, i) => event(String(i)));
+  expect(pageOf(list, { ...defaultQuery, page: 2 })).toMatchObject({ page: 2, pages: 3, total: 60, from: 26, to: 50 });
+  expect(pageOf(list, { ...defaultQuery, page: 9, size: 50 })).toMatchObject({ page: 2, pages: 2, from: 51, to: 60 });
+  expect(pageOf([], defaultQuery)).toMatchObject({ page: 1, pages: 1, total: 0, from: 0, to: 0 });
+});
+
+test.each([
+  [{ startsAt: "2027-03-10" }, "10 Mar 2027"],
+  [{ startsAt: "2027-03-10", endsAt: "2027-03-12" }, "10 – 12 Mar 2027"],
+  [{ startsAt: "2027-03-10T17:00:00Z" }, "10 Mar 2027, 18:00"],
+  [{ startsAt: "2027-03-10T17:00:00Z", endsAt: "2027-03-10T19:00:00Z" }, "10 Mar 2027, 18:00"],
+  [{ startsAt: "2027-12-31", endsAt: "2028-01-02" }, "31 Dec 2027 – 2 Jan 2028"],
+])("says when in the visitor's zone: %o", (times, text) => {
+  expect(whenText(event("a", times), "Europe/Belgrade")).toBe(text);
+});

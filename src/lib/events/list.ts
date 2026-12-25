@@ -1,0 +1,205 @@
+// The filters, the order and the pages of the list. All in the browser.
+import { countryName, formatNames, kindNames, labelOf, priceNames, sourceName } from "./labels";
+import { notStated, type Column, type Facet, type Query } from "./query";
+import { topics } from "./topics";
+import type { MergedEvent } from "./types";
+
+/** The visitor's day and time zone. */
+export interface Clock {
+  today: string;
+  zone: string;
+}
+
+/** Serbia and its neighbours. */
+const region = new Set(["RS", "BA", "HR", "ME", "MK", "SI", "AL", "BG", "RO", "HU"]);
+const europe = new Set(
+  `AD AL AT AX BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK
+  MT NL NO PL PT RO RS RU SE SI SJ SK SM UA VA`.split(/\s+/),
+);
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+/** The day and the hour of a moment in a zone. */
+function at(time: string, zone: string): { day: string; hour: string } {
+  let format = formats.get(zone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-CA", {
+      timeZone: zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    formats.set(zone, format);
+  }
+  const part = Object.fromEntries(format.formatToParts(new Date(time)).map(({ type, value }) => [type, value]));
+  return { day: `${part.year}-${part.month}-${part.day}`, hour: `${part.hour}:${part.minute}` };
+}
+
+const hasHour = (time: string) => time.length > 10;
+/** A day without an hour is the same day everywhere. */
+const localDay = (time: string, zone: string) => (hasHour(time) ? at(time, zone).day : time);
+
+export const dayOf = (moment: Date, zone: string) => at(moment.toISOString(), zone).day;
+
+const addDays = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+function written(day: string, { withMonth = true, withYear = true } = {}): string {
+  const [year, , date] = day.split("-");
+  const name = withMonth ? ` ${month.format(new Date(`${day}T00:00:00Z`))}` : "";
+  return `${Number(date)}${name}${withYear ? ` ${year}` : ""}`;
+}
+
+export function whenText(event: MergedEvent, zone: string): string {
+  const first = localDay(event.startsAt, zone);
+  const last = event.endsAt ? localDay(event.endsAt, zone) : first;
+  if (first === last) {
+    return hasHour(event.startsAt) ? `${written(first)}, ${at(event.startsAt, zone).hour}` : written(first);
+  }
+  const sameYear = first.slice(0, 4) === last.slice(0, 4);
+  const sameMonth = first.slice(0, 7) === last.slice(0, 7);
+  return `${written(first, { withMonth: !sameMonth, withYear: !sameYear })} – ${written(last)}`;
+}
+
+/** The place as it is shown, or `null`. */
+export function placeText({ city, country, format }: MergedEvent): string | null {
+  const place = [city, country && countryName(country)].filter(Boolean).join(", ");
+  return place || (format === "online" ? "Online" : null);
+}
+
+export function valuesOf(event: MergedEvent, facet: Facet): string[] {
+  if (facet === "topic") return event.topics ?? [notStated];
+  if (facet === "source") return [event.sourceId, ...event.alsoIn];
+  return [event[facet] ?? notStated];
+}
+
+/** Without accents and in small letters, one space before every word. */
+const wordsOf = (text: string) =>
+  ` ${text
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .join(" ")} `;
+
+const searched = new WeakMap<MergedEvent, string>();
+function textOf(event: MergedEvent): string {
+  let text = searched.get(event);
+  if (text === undefined) {
+    text = wordsOf(
+      [
+        event.title,
+        event.description,
+        event.organizer,
+        event.venue,
+        event.city,
+        event.country && countryName(event.country),
+        ...(event.topics ?? []).map((topic) => topics[topic]),
+      ].join(" "),
+    );
+    searched.set(event, text);
+  }
+  return text;
+}
+
+function matcher(query: Query, clock: Clock, skip?: Facet): (event: MergedEvent) => boolean {
+  // Each word starts a word of the event, so "ai" does not find "maintain".
+  const wanted = wordsOf(query.text).trim().split(" ").filter(Boolean);
+  const chosen = (Object.entries(query.selected) as [Facet, string[]][])
+    .filter(([facet, values]) => facet !== skip && values.length > 0)
+    .map(([facet, values]) => [facet, new Set(values)] as const);
+  const days = { today: 0, week: 6, month: 29 } as const;
+  const from = query.from ?? (query.when ? clock.today : null);
+  const to = query.to ?? (query.when ? addDays(clock.today, days[query.when]) : null);
+
+  return (event) => {
+    // It belongs to none of the topics.
+    if (event.topics?.length === 0) return false;
+    const first = localDay(event.startsAt, clock.zone);
+    const last = event.endsAt ? localDay(event.endsAt, clock.zone) : first;
+    if (query.past !== last < clock.today) return false;
+    if (from && last < from) return false;
+    if (to && first > to) return false;
+    if (query.kind && event.kind !== query.kind) return false;
+    if (query.where === "online" && event.format !== "online" && event.format !== "hybrid") return false;
+    if (query.where === "region" && !region.has(event.country ?? "")) return false;
+    if (query.where === "europe" && !europe.has(event.country ?? "")) return false;
+    if (chosen.some(([facet, values]) => !valuesOf(event, facet).some((value) => values.has(value)))) return false;
+    return wanted.every((word) => textOf(event).includes(word.length > 1 ? ` ${word}` : ` ${word} `));
+  };
+}
+
+/** What a column is sorted by, or `null` when it is not stated. */
+function keyOf(event: MergedEvent, column: Column, zone: string): string | null {
+  if (column === "date") {
+    if (!hasHour(event.startsAt)) return event.startsAt;
+    const { day, hour } = at(event.startsAt, zone);
+    return `${day} ${hour}`;
+  }
+  if (column === "title") return event.title;
+  if (column === "kind") return kindNames[event.kind];
+  if (column === "topic") return event.topics?.[0] ? topics[event.topics[0]] : null;
+  if (column === "format") return event.format === "unknown" ? null : formatNames[event.format];
+  if (column === "place") {
+    return event.country || event.city ? `${event.country ? countryName(event.country) : ""} ${event.city ?? ""}` : null;
+  }
+  if (column === "organizer") return event.organizer;
+  if (column === "source") return sourceName(event.sourceId);
+  return event.price === "unknown" ? null : priceNames[event.price];
+}
+
+const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+/** What the filters leave, in the order of the query. */
+export function listOf(events: readonly MergedEvent[], query: Query, clock: Clock): MergedEvent[] {
+  const direction = query.descending ? -1 : 1;
+  const compare = query.sort === "date" ? (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0) : collator.compare;
+  return events
+    .filter(matcher(query, clock))
+    .map((event) => ({ event, key: keyOf(event, query.sort, clock.zone), date: keyOf(event, "date", clock.zone)! }))
+    .sort((a, b) => {
+      // What is not stated is last, in both directions.
+      if (a.key === null || b.key === null) {
+        if (a.key !== b.key) return a.key === null ? 1 : -1;
+      } else {
+        const order = compare(a.key, b.key);
+        if (order) return order * direction;
+      }
+      // Then the soonest first, or for past events the latest.
+      const byDate = a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+      return byDate * (query.past ? -1 : 1) || (a.event.id < b.event.id ? -1 : 1);
+    })
+    .map(({ event }) => event);
+}
+
+export interface Option {
+  value: string;
+  label: string;
+  count: number;
+}
+
+/** The values of a filter, each with how many events it would give with the other filters. */
+export function facetOptions(events: readonly MergedEvent[], query: Query, clock: Clock, facet: Facet): Option[] {
+  const counts = new Map<string, number>((query.selected[facet] ?? []).map((value) => [value, 0]));
+  for (const event of events.filter(matcher(query, clock, facet))) {
+    for (const value of new Set(valuesOf(event, facet))) counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([value, count]) => ({ value, label: labelOf(facet, value), count }))
+    .sort(
+      (a, b) =>
+        Number(a.value === notStated) - Number(b.value === notStated) || collator.compare(a.label, b.label),
+    );
+}
+
+export function pageOf<T>(found: readonly T[], query: Query) {
+  const pages = Math.max(1, Math.ceil(found.length / query.size));
+  const page = Math.min(query.page, pages);
+  const start = (page - 1) * query.size;
+  const items = found.slice(start, start + query.size);
+  return { items, page, pages, total: found.length, from: items.length ? start + 1 : 0, to: start + items.length };
+}

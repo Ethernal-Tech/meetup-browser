@@ -10,6 +10,7 @@ export const AT_ONCE = 60;
 export const MOST_QUESTIONS = 20;
 /** The free plan allows only some questions a minute. */
 const PAUSE_MS = 5_000;
+/** After too many questions in a minute, or when Google is overloaded. */
 const AFTER_LIMIT_MS = 60_000;
 const MOST_FAILURES = 3;
 /** For all questions of one refresh. Google can be slow, and the job that asks is cut off later. */
@@ -129,7 +130,7 @@ export async function sortTopics(
     problems.push(`question ${asked}: ${answer.ok ? "the answer has another shape" : answer.detail}`);
     if (!answer.ok && (answer.reason === "key" || answer.reason === "used-up")) break;
     if (++failures === MOST_FAILURES) break;
-    if (!answer.ok && answer.reason === "limit") wait = AFTER_LIMIT_MS;
+    if (!answer.ok && (answer.reason === "limit" || answer.reason === "busy")) wait = AFTER_LIMIT_MS;
   }
   return { found, asked, problems };
 }
