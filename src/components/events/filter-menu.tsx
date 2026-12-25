@@ -1,21 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { Option } from "@/lib/events/list";
+// The controls of a filter, as they stand in the menu of a column and in the panel.
+import { useId, useState } from "react";
+import { facetNames, periodNames } from "@/lib/events/labels";
+import { facetOptions, placeOptions, type Option } from "@/lib/events/list";
+import { periods, type Facet, type Query } from "@/lib/events/query";
+import type { Filtering, Part } from "./filter-groups";
 
 /** More than these are too many to scroll, so one types. */
 const mostShown = 100;
 
-/** Moves a menu to the left when it would end beyond the screen. */
-function keepOnScreen(menu: HTMLDivElement | null) {
-  if (!menu) return;
-  menu.style.left = "0px";
-  const beyond = menu.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
-  if (beyond > 0) menu.style.left = `${-beyond}px`;
-}
-
-/** A button that opens the values of one filter. */
-export function FilterMenu({
+/** A box for each value, with how many events it gives. */
+function Choices({
   name,
   options,
   chosen,
@@ -27,80 +23,127 @@ export function FilterMenu({
   onChange: (values: string[]) => void;
 }) {
   const [typed, setTyped] = useState("");
-  const [open, setOpen] = useState(false);
-  const menu = useRef<HTMLDetailsElement>(null);
-
-  // A press elsewhere closes it, on something that takes no focus too.
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent) => {
-      if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false;
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
+  // What was chosen when the list was opened comes first, so that it can be taken off. A row does
+  // not jump away from under the one who ticks it.
+  const [first] = useState(chosen);
   const matching = options.filter(({ label }) => label.toLowerCase().includes(typed.trim().toLowerCase()));
-  // The chosen ones first, so that they can be taken off.
   const shown = [...matching]
-    .sort((a, b) => Number(chosen.includes(b.value)) - Number(chosen.includes(a.value)))
+    .sort((a, b) => Number(first.includes(b.value)) - Number(first.includes(a.value)))
     .slice(0, mostShown);
 
   return (
-    <details
-      ref={menu}
-      // Only one is open at a time.
-      name="filter"
-      className="relative"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.currentTarget.open = false;
-        event.currentTarget.querySelector("summary")?.focus();
-      }}
-      onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-      }}
-    >
-      <summary className={`chip ${chosen.length ? "chip-on" : ""}`}>
-        {name}
-        {chosen.length > 0 && ` (${chosen.length})`}
-        <span aria-hidden>▾</span>
-      </summary>
-      {open && (
-        <div className="menu" ref={keepOnScreen}>
-          {options.length > 10 && (
+    <div className="flex flex-col gap-2">
+      {options.length > 10 && (
+        <input
+          type="search"
+          className="field w-full"
+          aria-label={`Find in ${name.toLowerCase()}`}
+          placeholder="Type to find"
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+        />
+      )}
+      <fieldset className="max-h-72 overflow-y-auto">
+        <legend className="text-sm text-muted">{name}</legend>
+        {shown.map(({ value, label, count }) => (
+          <label key={value} className="flex min-h-9 cursor-pointer items-center gap-2 px-1 hover:bg-quiet">
             <input
-              type="search"
-              className="field w-full"
-              aria-label={`Find in ${name.toLowerCase()}`}
-              placeholder="Type to find"
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
+              type="checkbox"
+              className="size-4 shrink-0 accent-link"
+              checked={chosen.includes(value)}
+              onChange={(event) =>
+                onChange(event.target.checked ? [...chosen, value] : chosen.filter((one) => one !== value))
+              }
             />
-          )}
-          <fieldset className="max-h-72 overflow-y-auto">
-            <legend className="sr-only">{name}</legend>
-            {shown.map(({ value, label, count }) => (
-              <label key={value} className="flex min-h-9 cursor-pointer items-center gap-2 px-1 hover:bg-quiet">
-                <input
-                  type="checkbox"
-                  className="size-4 shrink-0 accent-link"
-                  checked={chosen.includes(value)}
-                  onChange={(event) =>
-                    onChange(event.target.checked ? [...chosen, value] : chosen.filter((one) => one !== value))
-                  }
-                />
-                <span className="min-w-0 flex-1 break-words">{label}</span>
-                <span className="text-sm text-muted">{count}</span>
-              </label>
-            ))}
-          </fieldset>
-          {matching.length === 0 && <p className="text-muted">Nothing found.</p>}
-          {matching.length > mostShown && (
-            <p className="text-sm text-muted">{matching.length - mostShown} more: type to find them.</p>
-          )}
+            <span className="min-w-0 flex-1 break-words">{label}</span>
+            <span className="text-sm text-muted">{count}</span>
+          </label>
+        ))}
+      </fieldset>
+      {matching.length === 0 && <p className="text-muted">Nothing found.</p>}
+      {matching.length > mostShown && (
+        <p className="text-sm text-muted">{matching.length - mostShown} more: type to find them.</p>
+      )}
+    </div>
+  );
+}
+
+/** Upcoming or past, a quick period, or a range of days. */
+function Time({ query, change }: Filtering) {
+  const radios = useId();
+  // The other list has its own natural order.
+  const showPast = (past: boolean) => change({ past, when: null, sort: "date", descending: past });
+  return (
+    <div className="flex flex-col gap-2">
+      <fieldset className="flex flex-wrap gap-x-4">
+        <legend className="sr-only">Which events</legend>
+        {[false, true].map((past) => (
+          <label key={String(past)} className="flex min-h-9 cursor-pointer items-center gap-2">
+            <input
+              type="radio"
+              name={radios}
+              className="size-4 accent-link"
+              checked={query.past === past}
+              onChange={() => showPast(past)}
+            />
+            {past ? "Past" : "Upcoming"}
+          </label>
+        ))}
+      </fieldset>
+      {/* The quick periods count from today, so the past has none. */}
+      {!query.past && (
+        <div className="flex flex-wrap gap-2">
+          {periods.map((when) => (
+            <button
+              key={when}
+              type="button"
+              className={`chip ${query.when === when ? "chip-on" : ""}`}
+              aria-pressed={query.when === when}
+              onClick={() => change({ when: query.when === when ? null : when, from: null, to: null })}
+            >
+              {periodNames[when]}
+            </button>
+          ))}
         </div>
       )}
-    </details>
+      {(["from", "to"] as const).map((end) => (
+        <label key={end} className="flex items-center justify-between gap-2">
+          {end === "from" ? "From" : "To"}
+          <input
+            type="date"
+            className="field"
+            value={query[end] ?? ""}
+            onChange={(event) => change({ [end]: event.target.value || null, when: null }, query[end] !== null)}
+          />
+        </label>
+      ))}
+      {query.from && query.to && query.to < query.from && <p role="alert">&quot;To&quot; is before &quot;From&quot;.</p>}
+    </div>
+  );
+}
+
+/** One part of the menu of a column. */
+export function FilterPart({ part, filtering }: { part: Part; filtering: Filtering }) {
+  const { events, query, clock, change } = filtering;
+
+  if (part === "time") return <Time {...filtering} />;
+  if (part === "places") {
+    return (
+      <Choices
+        name="Quick places"
+        options={placeOptions(events, query, clock)}
+        chosen={query.where}
+        onChange={(where) => change({ where: where as Query["where"] })}
+      />
+    );
+  }
+  const facet: Facet = part;
+  return (
+    <Choices
+      name={facetNames[facet]}
+      options={facetOptions(events, query, clock, facet)}
+      chosen={query.selected[facet] ?? []}
+      onChange={(values) => change({ selected: { ...query.selected, [facet]: values } })}
+    />
   );
 }

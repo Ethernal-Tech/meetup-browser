@@ -3,7 +3,7 @@
 Browse meetups and conferences on software, AI, blockchain, security, marketing, sales and startups,
 and ask AI about them with your own Gemini key.
 
-The list has a tab for meetups and one for conferences, filters with counts, search, sorting and pages.
+The list has a tab for meetups and one for conferences, filters with counts in the column headers (in one panel on narrower screens), search, sorting and pages.
 What it shows stands in the address, so that it can be shared. Times are in the visitor's zone.
 
 **It is being built.** The chatbot is not there yet.

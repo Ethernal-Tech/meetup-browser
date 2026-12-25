@@ -250,3 +250,23 @@ test("takes off one value of a filter, a period or an end at a time", () => {
   const to = removals(events, parseQuery(new URLSearchParams("to=2026-12-20")), clock);
   expect(to.map(({ label, count }) => [label, count])).toEqual([["To: 20 Dec 2026", 4]]);
 });
+
+test("counts many values of one filter as if each were taken off alone", () => {
+  const many = Array.from({ length: 600 }, (_, i) =>
+    event(String(i), {
+      topics: i % 3 ? ["ai"] : ["cloud", "security"],
+      country: i % 4 ? "RS" : "DE",
+      format: i % 5 ? "in-person" : "online",
+      city: `c${i % 120}`,
+    }),
+  );
+  const values = (name: string, prefix = "") => Array.from({ length: 100 }, (_, i) => `${name}=${prefix}${i}`);
+  const query = parseQuery(
+    new URLSearchParams(
+      ["topic=ai", "topic=cloud", "country=DE", "country=JP", "where=online", "where=europe", ...values("city", "c")].join("&"),
+    ),
+  );
+  const ways = removals(many, query, clock);
+  expect(ways).toHaveLength(106);
+  for (const { next, count } of ways) expect(count).toBe(listOf(many, { ...query, ...next }, clock).length);
+});
