@@ -36,7 +36,8 @@ const keywords: Record<Exclude<TopicId, DomainTopicId>, RegExp> = {
 const shortForAi = /(?<![\p{L}\p{N}])AI(?![\p{L}\p{N}])/u;
 
 // These give no topic. An event that has one only is not believed to be about nothing when most of a
-// batch gets no topic, so a word too many costs one question more.
+// batch gets no topic, and is asked about again. A broad word can so cost that question at every
+// refresh, within the day's limit, which is the price of the guard.
 const domains = words(
   "fintech|payments?|banking|finance|health|healthcare|medtech|medical|energy|renewables?|solar|climate|environment(?:al)?|sustainability|industry|industrial|manufacturing|compliance|regulation|regulatory|gdpr|ai act|supply[- ]chain|logistics|traceability|digital identity|e-?government|eidas|govtech",
 );
