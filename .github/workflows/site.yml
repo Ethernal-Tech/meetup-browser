@@ -152,8 +152,9 @@ jobs:
           test -f "$file"
           test ! -L "$file"
           test "$(stat -c %s "$file")" -lt 2000000
-          jq -e 'type == "object" and all(keys[]; test("^[a-z0-9-]{1,60}$"))
-            and all(.[]; type == "array" and length <= 3 and all(.[]; type == "string" and test("^[a-z-]{1,20}$")))' "$file" > /dev/null
+          # All values of the file at once, so that nothing can stand beside the one that is checked.
+          jq -es 'length == 1 and (.[0] | type == "object" and all(keys[]; test("^[a-z0-9-]{1,60}$"))
+            and all(.[]; type == "array" and length <= 3 and all(.[]; type == "string" and test("^[a-z-]{1,20}$"))))' "$file" > /dev/null
           cp "$file" scripts/topics.json
       - run: |
           date -u +%Y-%m-%d > scripts/last-refresh.txt
