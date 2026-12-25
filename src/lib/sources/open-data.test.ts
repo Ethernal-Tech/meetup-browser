@@ -288,7 +288,7 @@ test("the long name of a series is cleaned once, however many conferences it has
 
 test.each([
   ["an alias, which the lists do not use", "- &a x\n- *a\n"],
-  ["a file far larger than the list is", `# ${"a".repeat(3_000_000)}\n- title: A\n`],
+  ["a file far larger than the list is", `# ${"a".repeat(5_000_000)}\n- title: A\n`],
   ["a line full of faults", `[${",".repeat(200_000)}`],
 ])("refuses %s, at once", (_, yaml) => {
   const began = Date.now();

@@ -1,7 +1,7 @@
 import { parse } from "yaml";
 
 /** The real lists are far shorter. A longer file is a mistake or an attack, and slow to take apart. */
-const longest = 3_000_000;
+const longest = 5_000_000;
 
 /** The list that a YAML file of a source holds. Every value in it is a text. */
 export function yamlList<Row>(text: string): Row[] {
