@@ -155,8 +155,19 @@ describe("text", () => {
     },
   );
 
+  test("nor in a row of joiners, or in characters without a meaning", () => {
+    const { description } = made({ description: `Hello${"\u200d\u200c\ufe0f".repeat(90)}` });
+    expect(description).toBe("Hello\u200d");
+    expect(made({ description: "Hello\ue041\u{40041}" }).description).toBe("Hello");
+  });
+
+  test("emoji made of several stay whole", () => {
+    expect(made({ title: "Hack ❤️‍🔥 👩‍💻 🏳️‍🌈 1️⃣" }).title).toBe("Hack ❤️‍🔥 👩‍💻 🏳️‍🌈 1️⃣");
+  });
+
   test("half of an emoji does not stay", () => {
-    expect(() => encodeURIComponent(made({ title: "\ud83c AI" }).title)).not.toThrow();
+    expect(made({ title: "\ud83c AI" }).title).toBe("AI");
+    expect(problems({ title: "\ud83c" })).toEqual(["title: is missing"]);
   });
 
   test("a huge text is refused before it is read", () => {

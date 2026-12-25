@@ -78,12 +78,14 @@ function text(value: unknown): string | null {
   return visible(value) || null;
 }
 
-/** Without what one cannot see, which could carry text that only the chatbot reads. */
+/**
+ * Without what one cannot see, which could carry text that only the chatbot reads. Two characters
+ * that join letters and emoji stay, and one that gives emoji their colour, but no row of them.
+ */
 function visible(value: string): string {
   const seen = value
-    .toWellFormed()
-    // Two of these join letters and emoji, and one gives emoji their colour.
-    .replace(/(?![\s\u200c\u200d\ufe0f])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu, "")
+    .replace(/(?![\s\u200c\u200d\ufe0f])[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu, "")
+    .replace(/(?<=[\u200c\u200d])[\u200c\u200d\ufe0f]+|(?<=\ufe0f)\ufe0f+/g, "")
     .replace(/\s+/g, " ")
     .trim();
   return /[\p{L}\p{N}\p{P}\p{S}]/u.test(seen) ? seen : "";
