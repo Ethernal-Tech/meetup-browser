@@ -1,8 +1,8 @@
 // GitHub Pages sends no headers of ours, so the security policy goes into each page. Of the scripts
 // that stand in a page, only those that the build wrote may run, by their hashes.
-import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { hashesOf } from "./policy-hashes.mjs";
 
 const out = path.join(import.meta.dirname, "../out");
 const files = (await readdir(out, { recursive: true })).filter((file) => file.endsWith(".html"));
@@ -10,9 +10,7 @@ const files = (await readdir(out, { recursive: true })).filter((file) => file.en
 for (const name of files) {
   const file = path.join(out, name);
   const html = await readFile(file, "utf8");
-  const inline = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
-    .filter(([, attributes]) => !/\ssrc=/.test(attributes))
-    .map(([, , text]) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`);
+  const inline = hashesOf(html, name);
   const policy = [
     "default-src 'self'",
     `script-src 'self' ${[...new Set(inline)].join(" ")}`,

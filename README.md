@@ -3,7 +3,10 @@
 Browse meetups and conferences on software, AI, blockchain, security, marketing, sales and startups,
 and ask AI about them with your own Gemini key.
 
-**It is being built.** So far there is the frame of the page, without events.
+The list has a tab for meetups and one for conferences, filters with counts, search, sorting and pages.
+What it shows stands in the address, so that it can be shared. Times are in the visitor's zone.
+
+**It is being built.** The chatbot is not there yet.
 
 There is no server: the page is only files on GitHub Pages. It is made like
 [Grants Assistant](https://github.com/Ethernal-Tech/grants-assistant).

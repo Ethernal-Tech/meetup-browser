@@ -83,6 +83,12 @@ test("waits longer after a limit, and stops after three failures in a row", asyn
   expect(google.pauses).toEqual([60_000, 60_000]);
 });
 
+test("waits longer also when Google is busy", async () => {
+  const google = fake({ ok: false, reason: "busy", detail: "HTTP 503, service_unavailable" });
+  await sortTopics("key", many(AT_ONCE * 9), google);
+  expect(google.pauses).toEqual([60_000, 60_000]);
+});
+
 test("an answer between failures starts the count again", async () => {
   const no: Answer = { ok: false, reason: "failed", detail: "timed out" };
   const google = fake(no, no, answered([1, ["ai"]]), no, no, no);

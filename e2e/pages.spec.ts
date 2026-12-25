@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { serveEvents } from "./support/events";
+
+test.beforeEach(({ page }) => serveEvents(page));
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(`the first page opens without errors, ${colorScheme}`, async ({ page }) => {
