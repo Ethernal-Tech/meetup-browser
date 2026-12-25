@@ -1,4 +1,6 @@
-// Reads every source at its real address.
+// Reads every source at its real address, and our own list from the repository.
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { quoted } from "../src/lib/events/new-event";
 import { sourceIds, type SourceId } from "../src/lib/sources/catalog";
 import { readCcfddl } from "../src/lib/sources/ccfddl";
@@ -10,6 +12,7 @@ import { readEthereum } from "../src/lib/sources/ethereum";
 import { feedItems, readEuAgencies, type FeedItem } from "../src/lib/sources/eu-agencies";
 import type { Reading } from "../src/lib/sources/gather";
 import { readLinuxFoundation } from "../src/lib/sources/linux-foundation";
+import { readLocal } from "../src/lib/sources/local";
 import { readOwasp } from "../src/lib/sources/owasp";
 import { readRobotics } from "../src/lib/sources/robotics";
 import { filesOfTar } from "../src/lib/sources/tar";
@@ -124,7 +127,10 @@ async function readEu(get: Get): Promise<Reading> {
   return { events: reading.events, problems: [...problems, ...reading.problems], partial };
 }
 
-const readers: Record<SourceId, (get: Get, now: Date) => Promise<Reading>> = {
+const ourList = path.join(import.meta.dirname, "../data/local-events.json");
+
+const readers: Record<SourceId, (get: Get, now: Date, list: string) => Promise<Reading>> = {
+  local: async (_get, _now, list) => readLocal(await readFile(list, "utf8")),
   "linux-foundation": async (get) =>
     readLinuxFoundation(String(await get("https://events.linuxfoundation.org/wp-json/lfevents/v1/events"))),
   owasp: async (get) =>
@@ -187,13 +193,14 @@ const readers: Record<SourceId, (get: Get, now: Date) => Promise<Reading>> = {
 export async function readSources(
   now: Date,
   get: Get = politeGet(),
+  list = ourList,
 ): Promise<Record<SourceId, Reading | Error>> {
   const read = await Promise.all(
     sourceIds.map(async (id) => {
       try {
-        const reading = await readers[id](get, now);
-        // Every source always has some, so it must have changed its form.
-        if (reading.events.length === 0) throw new Error("it has no usable events");
+        const reading = await readers[id](get, now, list);
+        // Every source of others always has some, so it must have changed its form. Ours may be empty.
+        if (reading.events.length === 0 && id !== "local") throw new Error("it has no usable events");
         return [id, reading] as const;
       } catch (error) {
         return [id, error instanceof Error ? error : new Error("unknown")] as const;

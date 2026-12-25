@@ -1,3 +1,6 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import type { Reading } from "../src/lib/sources/gather";
 import { readSources } from "./read-sources";
@@ -225,5 +228,29 @@ describe("the EU agencies", () => {
     expect(reading.partial).toBe(true);
     expect(reading.events).toHaveLength(4);
     expect(reading.problems).toHaveLength(4);
+  });
+});
+
+describe("our own list", () => {
+  const none = async (): Promise<Buffer> => {
+    throw new Error("HTTP 500 of another");
+  };
+  const listOf = async (text: string) => {
+    const file = path.join(await mkdtemp(path.join(os.tmpdir(), "local-")), "list.json");
+    await writeFile(file, text);
+    return (await readSources(now, none, file)).local;
+  };
+
+  test("is read from the repository, without the network", async () => {
+    const found = (await readSources(now, none)).local as Reading;
+    expect(found.problems).toEqual([]);
+  });
+
+  test("our list may be empty", async () => {
+    expect(await listOf("[]")).toEqual({ events: [], problems: [] });
+  });
+
+  test("a broken file is a failure", async () => {
+    expect(await listOf("[")).toBeInstanceOf(Error);
   });
 });

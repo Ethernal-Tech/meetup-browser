@@ -206,3 +206,42 @@ test("when no source can be read the run fails and says why", () => {
     /No source could be read[\s\S]*owasp: kept the old events: "HTTP 500"/,
   );
 });
+
+const ours = (id: string, startsAt: string, rest: Partial<ListedEvent> = {}) =>
+  event(id, startsAt, { sourceId: "local", ...rest });
+
+test("our list is the truth: what is not in it any more is gone", () => {
+  const before = [ours("gone", "2027-01-10"), ours("over", "2026-12-01"), ours("a", "2027-01-11"), ours("b", "2027-01-12")];
+  const result = kept({ local: before }, { local: reading(before[2]!), "confs-tech": reading(other) });
+  expect(ids(result.kept.local)).toEqual(["a"]);
+  expect(result.notes).toEqual([]);
+});
+
+test("an emptied list keeps no old entry", () => {
+  const result = kept({ local: [ours("a", "2027-01-11")] }, { "confs-tech": reading(other) });
+  expect(result.kept.local).toEqual([]);
+  expect(ids(result.upcoming)).toEqual(["other"]);
+});
+
+test("our list alone is not a refresh", () => {
+  const failed = Object.fromEntries(
+    sourceIds.filter((id) => id !== "local").map((id) => [id, new Error("HTTP 500")]),
+  );
+  expect(() => kept({}, { ...failed, local: reading(ours("a", "2027-01-11")) })).toThrow(
+    "No source could be read",
+  );
+});
+
+test("our own word counts first", () => {
+  const same = { title: "Belgrade Summit", city: "Belgrade", country: "RS" };
+  const result = kept(
+    {},
+    {
+      "confs-tech": reading(event("theirs", "2027-01-10", { ...same, sourceId: "confs-tech" })),
+      local: reading(ours("mine", "2027-01-10", same)),
+    },
+  );
+  expect(result.upcoming.map(({ id, url, alsoIn }) => [id, url, alsoIn])).toEqual([
+    ["mine", "https://example.com/mine", ["confs-tech"]],
+  ]);
+});

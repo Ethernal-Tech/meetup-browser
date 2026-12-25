@@ -1,5 +1,11 @@
 /** Where the events come from, and what their licences ask us to show. See docs/sources.md. */
 export const sources = {
+  // First, so that our own word counts before that of others.
+  local: {
+    name: "Our own list",
+    url: "https://github.com/Ethernal-Tech/meetup-browser/blob/main/data/local-events.json",
+    licence: null,
+  },
   "linux-foundation": {
     name: "Linux Foundation Events",
     url: "https://events.linuxfoundation.org/",
