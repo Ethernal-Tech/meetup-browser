@@ -315,3 +315,11 @@ test("a day typed over is still one step back", async ({ page }) => {
   await expect(page).toHaveURL(/meetup-browser\/$/);
   await expect(titles(page)).toHaveText(all);
 });
+
+test("a digit too many in a year does not break the page", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("From", { exact: true }).fill("20267-01-01");
+  await expect(page.getByRole("button", { name: "Remove From: 20267-01-01" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear all filters" }).click();
+  await expect(titles(page)).toHaveText(all);
+});

@@ -50,7 +50,10 @@ const addDays = (day: string, days: number) =>
 const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
 export function written(day: string, { withMonth = true, withYear = true } = {}): string {
   const [year, , date] = day.split("-");
-  const name = withMonth ? ` ${month.format(new Date(`${day}T00:00:00Z`))}` : "";
+  const moment = new Date(`${day}T00:00:00Z`);
+  // A date field takes a year of six digits, which is no day that can be written.
+  if (Number.isNaN(moment.getTime())) return day;
+  const name = withMonth ? ` ${month.format(moment)}` : "";
   return `${Number(date)}${name}${withYear ? ` ${year}` : ""}`;
 }
 
