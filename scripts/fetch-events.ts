@@ -1,13 +1,17 @@
 // Reads every source and writes the files of the events. It fails without touching them when there
 // is nothing to show, so that the last ones stay.
 import path from "node:path";
+import { sortTopics } from "../src/lib/ai/sort";
 import { combine } from "./combine";
 import { readSources } from "./read-sources";
+import { readTopics, toSort, withTopics, writeTopics } from "./topics";
 import { readKept, writeEvents, writeKept } from "./write-events";
 
 const root = path.join(import.meta.dirname, "..");
 /** Outside public/, so that it is not published. The GitHub Action caches it. */
 const keptFile = path.join(root, ".data/readings.json");
+/** In the repository, so that every event is sorted only once. */
+const topicsFile = path.join(import.meta.dirname, "topics.json");
 
 const now = new Date();
 const { kept: before, problem } = await readKept(keptFile);
@@ -20,12 +24,33 @@ for (const note of [...(problem ? [problem] : []), ...notes]) console.log(`${war
 for (const [id, reading] of Object.entries(readings)) {
   if (reading instanceof Error) continue;
   console.log(`${id}: ${reading.events.length} read, ${reading.problems.length} problems`);
+  // Such as which page could not be read. What a source wrote in them is quoted.
+  for (const problem of reading.problems.slice(0, 5)) console.log(`  ${problem}`);
 }
 
-await writeEvents(path.join(root, "public/data"), { upcoming, past }, now);
+const remembered = await readTopics(topicsFile);
+/** Optional. A free key is enough. */
+const key = process.env.GEMINI_API_KEY;
+if (key) {
+  const { found, asked, problems } = await sortTopics(key, toSort(upcoming, past, remembered));
+  Object.assign(remembered, found);
+  for (const problem of problems) console.log(`${warning}${problem}`);
+  console.log(`${Object.keys(found).length} events sorted by ${asked} questions`);
+}
+
+await writeEvents(
+  path.join(root, "public/data"),
+  { upcoming: withTopics(upcoming, remembered), past: withTopics(past, remembered) },
+  now,
+);
+if (key) {
+  const ids = Object.values(kept).flatMap((events) => events.map(({ id }) => id));
+  await writeTopics(topicsFile, remembered, new Set(ids));
+}
 // After the events: if this fails, the next refresh only compares with older ones.
 await writeKept(keptFile, kept);
 console.log(
-  `${upcoming.length} events to come and ${past.length} over, ` +
+  `${toSort(upcoming, past, remembered).length} events not sorted by the AI. ` +
+    `${upcoming.length} events to come and ${past.length} over, ` +
     `${[...upcoming, ...past].filter(({ alsoIn }) => alsoIn.length > 0).length} listed by more than one source`,
 );
