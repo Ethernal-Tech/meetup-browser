@@ -1,4 +1,5 @@
 // Reads every source at its real address.
+import { quoted } from "../src/lib/events/new-event";
 import { sourceIds, type SourceId } from "../src/lib/sources/catalog";
 import { readCcfddl } from "../src/lib/sources/ccfddl";
 import { readConfsTech } from "../src/lib/sources/confs-tech";
@@ -6,6 +7,7 @@ import { readDevEvents } from "../src/lib/sources/dev-events";
 import { readDatabio } from "../src/lib/sources/databio";
 import { readDevelopersEvents } from "../src/lib/sources/developers-events";
 import { readEthereum } from "../src/lib/sources/ethereum";
+import { feedItems, readEuAgencies, type FeedItem } from "../src/lib/sources/eu-agencies";
 import type { Reading } from "../src/lib/sources/gather";
 import { readLinuxFoundation } from "../src/lib/sources/linux-foundation";
 import { readOwasp } from "../src/lib/sources/owasp";
@@ -37,6 +39,58 @@ async function yearly(
     problems: [...failed.map((year) => `the list of ${year} cannot be read`), ...reading.problems],
     partial: failed.length > 0 || reading.partial === true,
   };
+}
+
+const euFeeds = [
+  "https://cinea.ec.europa.eu/node/4/rss_en",
+  "https://eic.ec.europa.eu/node/4/rss_en",
+  "https://energy.ec.europa.eu/node/4/rss_en",
+  "https://www.clean-hydrogen.europa.eu/node/4/rss_en",
+];
+/** Of one feed. Each event is a page to read. */
+const mostItems = 30;
+
+/** A feed is text of others, so only a page of the Union is asked for. */
+function pageOfTheUnion(link: string): string | null {
+  const url = URL.parse(link);
+  return url?.protocol === "https:" && url.hostname.endsWith(".europa.eu") && !url.username && !url.password
+    ? url.href
+    : null;
+}
+
+async function readEu(get: Get): Promise<Reading> {
+  const problems: string[] = [];
+  let partial = false;
+  const feeds = await Promise.allSettled(euFeeds.map((address) => get(address)));
+  const items = feeds.flatMap((feed, i) => {
+    const host = new URL(euFeeds[i]!).hostname;
+    if (feed.status === "rejected") {
+      problems.push(`the feed of ${host} cannot be read`);
+      partial = true;
+      return [];
+    }
+    const listed = feedItems(String(feed.value));
+    if (listed.length > mostItems) {
+      problems.push(`the feed of ${host} has more than ${mostItems} events`);
+      partial = true;
+    }
+    return listed.slice(0, mostItems).flatMap((item): FeedItem[] => {
+      const link = pageOfTheUnion(item.link);
+      if (link) return [{ ...item, link }];
+      problems.push(`a link that is not followed: ${quoted(item.link)}`);
+      return [];
+    });
+  });
+  const pages = await Promise.allSettled(items.map(({ link }) => get(link)));
+  const found = items.flatMap((item, i) => {
+    const page = pages[i]!;
+    if (page.status === "fulfilled") return [{ ...item, page: String(page.value) }];
+    problems.push(`a page cannot be read: ${quoted(item.link)}`);
+    partial = true;
+    return [];
+  });
+  const reading = readEuAgencies(found);
+  return { events: reading.events, problems: [...problems, ...reading.problems], partial };
 }
 
 const readers: Record<SourceId, (get: Get, now: Date) => Promise<Reading>> = {
@@ -95,6 +149,7 @@ const readers: Record<SourceId, (get: Get, now: Date) => Promise<Reading>> = {
         ),
       ),
     ),
+  "eu-agencies": readEu,
 };
 
 /** An `Error` stands for a source that could not be read at all. */

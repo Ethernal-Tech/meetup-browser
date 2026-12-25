@@ -47,6 +47,11 @@ export const sources = {
     url: "https://github.com/ethereum/ethereum-org-website",
     licence: { name: "MIT", url: "https://github.com/ethereum/ethereum-org-website/blob/dev/LICENSE" },
   },
+  "eu-agencies": {
+    name: "European Commission agencies",
+    url: "https://commission.europa.eu/",
+    licence: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
+  },
 } as const satisfies Record<
   string,
   { name: string; url: string; licence: { name: string; url: string } | null }
@@ -65,4 +70,5 @@ export const heldUntilSorted: ReadonlySet<SourceId> = new Set([
   "databio",
   "robotics",
   "ethereum",
+  "eu-agencies",
 ]);

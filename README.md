@@ -39,8 +39,9 @@ One event that several sources list is shown once, and names all of them. A sour
 read, or suddenly lists less than half of what it did, keeps its earlier events. An event that is over
 stays for twelve months, also when it is no longer listed, unless it lasts longer than a month.
 
-An event that only ccfddl, conferences.databio.org, the robotics list or ethereum.org lists is shown
-once the AI has given it a topic. Without `GEMINI_API_KEY` those events stay hidden.
+An event that only ccfddl, conferences.databio.org, the robotics list, ethereum.org or the agencies
+of the European Commission list is shown once the AI has given it a topic. Without `GEMINI_API_KEY`
+those events stay hidden.
 
 ## Topics
 

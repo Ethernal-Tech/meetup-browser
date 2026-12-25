@@ -88,3 +88,11 @@ test("new sources wait for their topics", () => {
     ["robotics"],
   ]);
 });
+
+test("an EU event waits for its topics", () => {
+  const eu = (id: string) => ({ ...event(id, "DevOps day"), sourceId: "eu-agencies" }) as MergedEvent;
+  expect(withTopics([eu("a"), eu("b")], { b: ["energy"] }).map(({ topics }) => topics)).toEqual([
+    [],
+    ["energy"],
+  ]);
+});
