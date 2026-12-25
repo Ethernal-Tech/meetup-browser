@@ -19,6 +19,12 @@ export interface Combined {
 /** The latest time on Earth: a day is over only when it is over there too. */
 const lastZone = 12 * 3_600_000;
 
+/**
+ * An event that lasts longer goes as soon as its source drops it. Else spam that ends in 2099 would
+ * stay, although its source took it down.
+ */
+const longestDays = 31;
+
 /** Throws when no source can be read or nothing is left to show, so that the last files stay. */
 export function combine(
   before: Partial<Kept>,
@@ -29,7 +35,10 @@ export function combine(
   // The same day a year ago.
   const oldest = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
   const toCome = (event: ListedEvent) => lastDay(event) >= today;
-  const notStarted = (event: ListedEvent) => firstDay(event) > today;
+  // Unlike the end, the start is near when the day begins in UTC.
+  const notStarted = (event: ListedEvent) => firstDay(event) > now.toISOString().slice(0, 10);
+  const short = (event: ListedEvent) =>
+    Date.parse(lastDay(event)) - Date.parse(firstDay(event)) <= longestDays * 86_400_000;
   const notes: string[] = [];
 
   const kept = {} as Kept;
@@ -57,7 +66,9 @@ export function combine(
       const known = new Set(listed.flatMap((event) => [event.id, sameAs(event)]));
       const stay = old.filter(
         (event) =>
-          (partial || !notStarted(event)) && !known.has(event.id) && !known.has(sameAs(event)),
+          (partial || (!notStarted(event) && short(event))) &&
+          !known.has(event.id) &&
+          !known.has(sameAs(event)),
       );
       events = [...listed, ...stay];
     }

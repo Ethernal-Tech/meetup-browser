@@ -161,6 +161,20 @@ test("an event that has started stays, also when it is no longer listed", () => 
   expect(ids(result.upcoming)).toEqual(["running", "today", "b"]);
 });
 
+test("an event of the day of the night run has started", () => {
+  const night = new Date("2026-12-25T03:23:00Z");
+  const before = [event("a", "2026-12-25")];
+  const result = combine({ owasp: before }, readings({ owasp: reading(event("b", "2027-01-11")) }), night);
+  expect(ids(result.upcoming)).toEqual(["a", "b"]);
+});
+
+test("an event of more than a month goes as soon as its source drops it", () => {
+  const month = event("month", "2026-12-01", { endsAt: "2027-01-01" });
+  const endless = event("spam", "2026-12-01", { endsAt: "2099-01-01" });
+  const result = kept({ owasp: [month, endless] }, { owasp: reading(event("b", "2027-01-11")) });
+  expect(ids(result.upcoming)).toEqual(["month", "b"]);
+});
+
 test("a day is over only when it is over everywhere", () => {
   const events = reading(event("a", "2026-12-24"), event("b", "2027-01-11"));
   const early = combine({}, readings({ owasp: events }), new Date("2026-12-25T03:23:00Z"));

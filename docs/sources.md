@@ -18,6 +18,13 @@ One site gets at most one request in a second. `npm run sources:check` shows wha
 | [dev.events](https://dev.events/) | No terms found. `robots.txt` allows its lists to be read. The owner of this project accepted the risk on 25 December 2026 | Take only facts: name, day, place and address. Never its descriptions. Name the source, and stop when asked |
 | Our own list, still to be made | Facts that we write down ourselves, with a link | Check them by hand |
 
+## A risk that is accepted
+
+When two sources list an event with the same title near the same day, and neither names another place,
+it is shown once, with the link of the source that counts first. An entry that someone adds to such a
+list under the title of a real event could so replace its link. The lists are reviewed by their
+owners, and most online events have no place that could tell them apart.
+
 ## Only with permission
 
 | Source | What stands in the way |

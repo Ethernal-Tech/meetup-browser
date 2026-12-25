@@ -39,11 +39,44 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
 
-  build:
+  # A job of its own, because it restores a cache, and what is published is built without one.
+  data:
     needs: check
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # What was read before: a source that fails keeps its events, and past events stay.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .data
+          key: readings-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: readings-
+      - run: npm ci --ignore-scripts
+      # When there is nothing to show, the run fails and the old site stays.
+      - run: npm run data
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .data
+          key: readings-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: events
+          path: public/data
+          retention-days: 1
+
+  build:
+    needs: data
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       pages: read
@@ -57,18 +90,10 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      # What was read before: a source that fails keeps its events, and past events stay.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: .data
-          key: readings-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: readings-
-      # When there is nothing to show, the run fails and the old site stays.
-      - run: npm run data
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .data
-          key: readings-${{ github.run_id }}-${{ github.run_attempt }}
+          name: events
+          path: public/data
       - id: pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - run: npm run build
