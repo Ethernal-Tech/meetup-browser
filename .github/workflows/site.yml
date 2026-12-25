@@ -145,17 +145,24 @@ jobs:
         with:
           name: topics
           path: ${{ runner.temp }}/topics
-      # It comes from a job that runs code of others, so only topics by the ids of events get in.
+      # It comes from a job that runs code of others, so only known topics by the ids of events get in.
       - run: |
           file="$RUNNER_TEMP/topics/topics.json"
           # Each on its own line: in a chain with "&&", a test that fails would not stop the step.
           test -f "$file"
           test ! -L "$file"
           test "$(stat -c %s "$file")" -lt 2000000
+          # The topics of src/lib/events/topics.ts. The refresh refuses a file with any other.
+          known="software ai ai-coding blockchain security cloud design robotics
+            fintech health energy climate industry compliance supply-chain identity
+            marketing sales startups leadership networking"
           # All values of the file at once, so that nothing can stand beside the one that is checked.
-          jq -es 'length == 1 and (.[0] | type == "object" and all(keys[]; test("^[a-z0-9-]{1,60}$"))
-            and all(.[]; type == "array" and length <= 4 and all(.[]; type == "string" and test("^[a-z-]{1,20}$"))))' "$file" > /dev/null
-          cp "$file" scripts/topics.json
+          jq -es --arg known "$known" '[$known | scan("[a-z-]+")] as $ids
+            | length == 1 and (.[0] | type == "object" and all(keys[]; test("^[a-z0-9-]{1,60}$"))
+            and all(.[]; type == "array" and length <= 4 and all(.[]; . as $topic | any($ids[]; . == $topic))))' "$file" > /dev/null
+          # What was checked is written, not the file itself, which can hold more than jq reads of it.
+          jq -rs '.[0] | "{\n" + ([to_entries | sort_by(.key)[] | "  \(.key | tojson): \(.value | tojson)"] | join(",\n")) + "\n}"' \
+            "$file" > scripts/topics.json
       - run: |
           date -u +%Y-%m-%d > scripts/last-refresh.txt
           git config user.name "github-actions[bot]"

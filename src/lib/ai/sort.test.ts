@@ -136,3 +136,14 @@ test("says that a domain needs a digital angle, and asks for four topics at most
   expect(prompt).toContain("one to four topics");
   expect(prompt).toContain('Domain:\n- "fintech": Fintech');
 });
+
+test("an event about a domain is asked about again too, though its words give no topic", async () => {
+  const none = [1, 2, 3, 4].map((n): [number, string[]] => [n, []]);
+  const google = fake(answered(...none, [5, ["ai"]], [6, ["ai"]]));
+  const events = many(6);
+  events[0] = event(0, { title: "Future of Fintech 2027" });
+  events[1] = event(1, { title: "Green energy summit" });
+  events[2] = event(2, { title: "Digital identity forum" });
+  const { found } = await sortTopics("key", events, google);
+  expect(Object.keys(found)).toEqual(["owasp-3", "owasp-4", "owasp-5"]);
+});

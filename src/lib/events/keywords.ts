@@ -35,6 +35,15 @@ const keywords: Record<Exclude<TopicId, DomainTopicId>, RegExp> = {
 /** Only in capitals: "ai" is a word of French and Italian. */
 const shortForAi = /(?<![\p{L}\p{N}])AI(?![\p{L}\p{N}])/u;
 
+// These give no topic. An event that has one only is not believed to be about nothing when most of a
+// batch gets no topic, so a word too many costs one question more.
+const domains = words(
+  "fintech|payments?|banking|finance|health|healthcare|medtech|medical|energy|renewables?|solar|climate|environment(?:al)?|sustainability|industry|industrial|manufacturing|compliance|regulation|regulatory|gdpr|ai act|supply[- ]chain|logistics|traceability|digital identity|e-?government|eidas|govtech",
+);
+
+export const namesADomain = (title: string, description: string | null): boolean =>
+  domains.test(`${title}\n${description ?? ""}`);
+
 export function keywordTopics(title: string, description: string | null): TopicId[] {
   const text = `${title}\n${description ?? ""}`;
   return (Object.keys(keywords) as (keyof typeof keywords)[]).filter(

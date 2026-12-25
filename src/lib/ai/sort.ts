@@ -1,5 +1,5 @@
 // Names the topics of new events, for the refresh. It runs on GitHub, never in the browser.
-import { keywordTopics } from "../events/keywords";
+import { keywordTopics, namesADomain } from "../events/keywords";
 import { topicGroups, topics, type TopicId } from "../events/topics";
 import type { ListedEvent } from "../events/types";
 import { askGemini, type Answer, type Question } from "./gemini";
@@ -89,7 +89,10 @@ function read(data: unknown, events: ListedEvent[]): Map<string, TopicId[]> | nu
   const empty = [...found.values()].filter((named) => named.length === 0).length;
   if (found.size < 6 || empty <= found.size / 2) return found;
   for (const event of events) {
-    const signs = event.topics?.length || keywordTopics(event.title, event.description).length;
+    const signs =
+      event.topics?.length ||
+      keywordTopics(event.title, event.description).length ||
+      namesADomain(event.title, event.description);
     if (signs && found.get(event.id)?.length === 0) found.delete(event.id);
   }
   return found;
