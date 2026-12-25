@@ -311,6 +311,12 @@ test("two quick places add up, and each is taken off on its own", async ({ page 
   await expect(page).toHaveURL(/\?where=online$/);
 });
 
+test("says nothing of events without a country when they are asked for", async ({ page }) => {
+  await open(page, "?where=region&country=-");
+  await expect(page.getByRole("button", { name: "Remove Where: Serbia & region" })).toBeVisible();
+  await expect(page.getByText("Serbia & region is Serbia")).toBeHidden();
+});
+
 test("says which countries the region is", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Serbia & region", exact: true }).click();
