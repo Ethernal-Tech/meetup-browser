@@ -169,6 +169,20 @@ describe("the EU agencies", () => {
     expect(reading.problems).toEqual(["the feed of cinea.ec.europa.eu names no event"]);
   });
 
+  test("events come in the order of the feeds, whichever page answers first", async () => {
+    const found = await readSources(now, async (url) => {
+      const host = new URL(url).hostname;
+      if (url.endsWith("/rss_en")) return Buffer.from(feed(`https://${host}/a_en`));
+      if (!host.endsWith("europa.eu")) throw new Error("HTTP 500");
+      if (host.startsWith("cinea")) await new Promise((resolve) => setTimeout(resolve, 20));
+      return Buffer.from(page);
+    });
+    const reading = found["eu-agencies"] as Reading;
+    expect(reading.events.map(({ url }) => new URL(url).hostname)).toEqual(
+      feeds.map((address) => new URL(address).hostname),
+    );
+  });
+
   test("a page is asked for once, however often it is named", async () => {
     const one = "https://eic.ec.europa.eu/events/one_en";
     const { pages } = await read(() => [one, one]);

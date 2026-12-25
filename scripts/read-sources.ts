@@ -96,7 +96,7 @@ async function readEu(get: Get): Promise<Reading> {
     sites.set(hostname, (sites.get(hostname) ?? new Map()).set(item.link, item));
   }
   const until = Date.now() + longestReading;
-  const found: (FeedItem & { page: string })[] = [];
+  const read = new Map<string, string>();
   await Promise.all(
     [...sites].map(async ([host, pages]) => {
       let left = pages.size;
@@ -104,12 +104,20 @@ async function readEu(get: Get): Promise<Reading> {
         if (Date.now() >= until) break;
         left -= 1;
         try {
-          found.push({ ...item, page: String(await get(item.link, small)) });
+          read.set(item.link, String(await get(item.link, small)));
         } catch {
           missed(`a page cannot be read: ${quoted(item.link)}`);
         }
       }
       if (left > 0) missed(`${left} pages of ${host} were not read in time`);
+    }),
+  );
+  // In the order of the feeds, not in the one in which the sites answered: of two events with the same
+  // title and day, the first one is the one that is merged.
+  const found = [...sites.values()].flatMap((pages) =>
+    [...pages.values()].flatMap((item) => {
+      const page = read.get(item.link);
+      return page === undefined ? [] : [{ ...item, page }];
     }),
   );
   const reading = readEuAgencies(found);
