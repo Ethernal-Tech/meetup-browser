@@ -1,7 +1,4 @@
-/**
- * ISO 3166-1. Browsers know their names, but also take regions and former countries for one. XK is not
- * in the standard, so a reader that meets it leaves the country out and keeps the city.
- */
+/** ISO 3166-1. Browsers know their names, but also take regions and former countries for one. */
 export const countries: ReadonlySet<string> = new Set(
   `AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY
   BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK

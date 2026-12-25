@@ -179,8 +179,9 @@ const languageNames = new Intl.DisplayNames("en", { type: "language", fallback: 
 
 function readCountry(value: string | null): string | null {
   if (value === null) return null;
-  // Many write UK, which is not in the standard.
-  const code = value.toUpperCase() === "UK" ? "GB" : value.toUpperCase();
+  // Many write UK, which is not in the standard. Neither is XK, for Kosovo, which counts as Serbia here.
+  const written = value.toUpperCase();
+  const code = { UK: "GB", XK: "RS" }[written] ?? written;
   if (!countries.has(code)) throw new Error(`${quoted(value)} is not the code of a country`);
   return code;
 }

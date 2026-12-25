@@ -202,6 +202,7 @@ describe("place and language", () => {
   test("codes are written in one way", () => {
     expect(made({ country: "rs", language: "SR" })).toMatchObject({ country: "RS", language: "sr" });
     expect(made({ country: "UK" }).country).toBe("GB");
+    expect(made({ country: "xk" }).country).toBe("RS");
     expect(made({ language: "en-US" }).language).toBe("en");
     expect(made({ language: "sr-Latn-RS" }).language).toBe("sr");
     expect(made({ language: "iw" }).language).toBe("he");
