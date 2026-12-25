@@ -20,7 +20,7 @@ test("one site is asked once a second, and another one does not wait for it", as
   const calls = answers(() => new Response("ok"));
   const start = Date.now();
   const get = politeGet();
-  const all = Promise.all(["https://a.dev/1", "https://a.dev/2", "https://a.dev/3", "https://b.dev/1"].map(get));
+  const all = Promise.all(["https://a.dev/1", "https://a.dev/2", "https://a.dev/3", "https://b.dev/1"].map((url) => get(url)));
   await vi.runAllTimersAsync();
   await all;
   const after = Object.fromEntries(calls.map(({ url, at }) => [url, at - start]));
@@ -58,4 +58,15 @@ test("an endless answer is an error", async () => {
     new ReadableStream({ pull: (controller) => controller.enqueue(new Uint8Array(100)) });
   answers(() => new Response(endless()));
   await expect(politeGet({ largest: 1000 })("https://a.dev/1")).rejects.toThrow("too large");
+});
+
+test("one answer may be given a lower limit", async () => {
+  answers(() => new Response("x".repeat(100)));
+  const get = politeGet();
+  const [small, large] = [get("https://a.dev/1", { largest: 10 }), get("https://b.dev/1")];
+  const settled = Promise.allSettled([small, large]);
+  await vi.runAllTimersAsync();
+  await settled;
+  await expect(small).rejects.toThrow("too large");
+  expect((await large).length).toBe(100);
 });

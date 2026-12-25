@@ -20,6 +20,7 @@ One site gets at most one request in a second. `npm run sources:check` shows wha
 | [conferences.databio.org](https://conferences.databio.org/) | The data is [CC BY 4.0](https://github.com/databio/conferences/blob/main/LICENSE-data), and the site asks to be read through its API | Credit the source, link the licence, say that we changed the form |
 | [Awesome Robotics Conferences](https://github.com/torydebra/AwesomeRoboticsConferencesAndSchoolsList) | GPL-3.0 | Credit the source and link the licence. The list as we change it keeps the licence |
 | [ethereum.org events](https://github.com/ethereum/ethereum-org-website) | The repository has the MIT licence. It is read from there only, never from the website, whose terms forbid robots | Keep the copyright and permission notice |
+| [European Commission agencies](https://commission.europa.eu/legal-notice_en): CINEA, the European Innovation Council, DG Energy and Clean Hydrogen | Their feeds and event pages. The legal notice licenses the content of the EU under CC BY 4.0 | Credit the source, link the licence, say that we shortened the text. No images. At most 30 pages of each feed, one a second for each site |
 | Our own list, still to be made | Facts that we write down ourselves, with a link | Check them by hand |
 
 ## A risk that is accepted

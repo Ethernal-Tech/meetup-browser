@@ -1,4 +1,5 @@
 // Reads every source at its real address.
+import { quoted } from "../src/lib/events/new-event";
 import { sourceIds, type SourceId } from "../src/lib/sources/catalog";
 import { readCcfddl } from "../src/lib/sources/ccfddl";
 import { readConfsTech } from "../src/lib/sources/confs-tech";
@@ -6,6 +7,7 @@ import { readDevEvents } from "../src/lib/sources/dev-events";
 import { readDatabio } from "../src/lib/sources/databio";
 import { readDevelopersEvents } from "../src/lib/sources/developers-events";
 import { readEthereum } from "../src/lib/sources/ethereum";
+import { feedItems, readEuAgencies, type FeedItem } from "../src/lib/sources/eu-agencies";
 import type { Reading } from "../src/lib/sources/gather";
 import { readLinuxFoundation } from "../src/lib/sources/linux-foundation";
 import { readOwasp } from "../src/lib/sources/owasp";
@@ -37,6 +39,89 @@ async function yearly(
     problems: [...failed.map((year) => `the list of ${year} cannot be read`), ...reading.problems],
     partial: failed.length > 0 || reading.partial === true,
   };
+}
+
+const euFeeds = [
+  "https://cinea.ec.europa.eu/node/4/rss_en",
+  "https://eic.ec.europa.eu/node/4/rss_en",
+  "https://energy.ec.europa.eu/node/4/rss_en",
+  "https://www.clean-hydrogen.europa.eu/node/4/rss_en",
+];
+/** Of one feed. Each event is a page to read. */
+const mostItems = 30;
+/** Their feeds and pages are far smaller, and all pages of a refresh are kept at once. */
+const small = { largest: 1_000_000 };
+/** For all pages. A link may lead to a page that sends a byte now and then, and others wait for this. */
+const longestReading = 5 * 60_000;
+
+/** A feed is text of others, so only a page of the Union is asked for. */
+function pageOfTheUnion(link: string): string | null {
+  const url = URL.parse(link);
+  return url?.protocol === "https:" && url.hostname.endsWith(".europa.eu") && !url.username && !url.password
+    ? url.href
+    : null;
+}
+
+async function readEu(get: Get): Promise<Reading> {
+  const problems: string[] = [];
+  let partial = false;
+  /** Something was not read, so what is missing may well still be there. */
+  const missed = (problem: string) => {
+    problems.push(problem);
+    partial = true;
+  };
+  const feeds = await Promise.allSettled(euFeeds.map((address) => get(address, small)));
+  const items = feeds.flatMap((feed, i) => {
+    const host = new URL(euFeeds[i]!).hostname;
+    if (feed.status === "rejected") {
+      missed(`the feed of ${host} cannot be read`);
+      return [];
+    }
+    const listed = feedItems(String(feed.value), mostItems + 1);
+    // Such as a page that says the site is away.
+    if (listed.length === 0) missed(`the feed of ${host} names no event`);
+    if (listed.length > mostItems) missed(`the feed of ${host} has more than ${mostItems} events`);
+    return listed.slice(0, mostItems).flatMap((item): FeedItem[] => {
+      const link = pageOfTheUnion(item.link);
+      if (link) return [{ ...item, link }];
+      problems.push(`a link that is not followed: ${quoted(item.link)}`);
+      return [];
+    });
+  });
+
+  // Each page once, and those of one site in turn.
+  const sites = new Map<string, Map<string, FeedItem>>();
+  for (const item of items) {
+    const { hostname } = new URL(item.link);
+    sites.set(hostname, (sites.get(hostname) ?? new Map()).set(item.link, item));
+  }
+  const until = Date.now() + longestReading;
+  const read = new Map<string, string>();
+  await Promise.all(
+    [...sites].map(async ([host, pages]) => {
+      let left = pages.size;
+      for (const item of pages.values()) {
+        if (Date.now() >= until) break;
+        left -= 1;
+        try {
+          read.set(item.link, String(await get(item.link, small)));
+        } catch {
+          missed(`a page cannot be read: ${quoted(item.link)}`);
+        }
+      }
+      if (left > 0) missed(`${left} pages of ${host} were not read in time`);
+    }),
+  );
+  // In the order of the feeds, not in the one in which the sites answered: of two events with the same
+  // title and day, the first one is the one that is merged.
+  const found = [...sites.values()].flatMap((pages) =>
+    [...pages.values()].flatMap((item) => {
+      const page = read.get(item.link);
+      return page === undefined ? [] : [{ ...item, page }];
+    }),
+  );
+  const reading = readEuAgencies(found);
+  return { events: reading.events, problems: [...problems, ...reading.problems], partial };
 }
 
 const readers: Record<SourceId, (get: Get, now: Date) => Promise<Reading>> = {
@@ -95,6 +180,7 @@ const readers: Record<SourceId, (get: Get, now: Date) => Promise<Reading>> = {
         ),
       ),
     ),
+  "eu-agencies": readEu,
 };
 
 /** An `Error` stands for a source that could not be read at all. */
