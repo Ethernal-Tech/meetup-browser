@@ -2,9 +2,6 @@
 out
 next-env.d.ts
 *.tsbuildinfo
-# Made by "npm run data"
-public/data
-public/data.new
 node_modules
 test-results
 playwright-report

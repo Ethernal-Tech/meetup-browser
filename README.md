@@ -1,3 +1,36 @@
 # Meetup Browser
 
-Browse tech, marketing, sales and startup meetups and conferences, and ask AI about them.
+Browse meetups and conferences on software, AI, blockchain, security, marketing, sales and startups,
+and ask AI about them with your own Gemini key.
+
+**It is being built.** So far there is the frame of the page, without events.
+
+There is no server: the page is only files on GitHub Pages. It is made like
+[Grants Assistant](https://github.com/Ethernal-Tech/grants-assistant).
+
+## Run it on your computer
+
+You need Node.js 22.
+
+```bash
+npm ci
+npm run dev    # http://localhost:3100
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Tests of the logic. They never use the network. |
+| `npm run e2e` | Tests in a real browser. First: `npx playwright install chromium`. |
+| `npm run typecheck`, `npm run lint` | Checks of the code. |
+| `npm run build` | Writes the site to `out/`. Set `NEXT_PUBLIC_SITE_URL` to its address, and `NEXT_PUBLIC_BASE_PATH=/name` when it is not at the root of that. |
+
+`.github/workflows/site.yml` checks every pull request, and publishes `main`. For that, GitHub Pages
+must be on in the settings of the repository, with "GitHub Actions" as its source.
+
+## Sources
+
+[docs/sources.md](docs/sources.md) says which sources may be read, and why.
+
+## Licence
+
+[MIT](LICENSE) for the code. The Ethernal name and logo are not part of it.

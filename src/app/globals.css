@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f7f5fb, #060507);
+  --surface: light-dark(#ffffff, #17131d);
+  --quiet: light-dark(#e2dcee, #2a2236);
+  --ink: light-dark(#120c1b, #ffffff);
+  --muted: light-dark(#514a5e, #b9b2c4);
+  --line: light-dark(#aaa2b8, #433a51);
+  --link: light-dark(#5b2fa9, #f5c451);
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-quiet: var(--quiet);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-link: var(--link);
+  --font-sans: var(--font-geologica), sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--page);
+    color: var(--ink);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 3px;
+  }
+}
+
+/* The few largest words of a page. */
+.giant {
+  /* Also not too large for a low screen. */
+  font-size: clamp(2.5rem, min(6cqi, 10dvh), 6rem);
+  font-variation-settings: "SHRP" 100;
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 0.98;
+}
+
+@layer components {
+  /* Everything one can press looks like this. */
+  .btn {
+    display: inline-flex;
+    min-height: 2.75rem;
+    max-width: 100%;
+    align-items: center;
+    gap: 0.5rem;
+    border: 1px solid var(--ink);
+    background: transparent;
+    padding: 0.5rem 1.125rem;
+    color: var(--ink);
+    font-weight: 500;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    transition:
+      background-color 120ms,
+      border-color 120ms;
+
+    &:hover {
+      background: var(--ink);
+      color: var(--page);
+    }
+  }
+
+  /* The one main action of a part. */
+  .btn-primary {
+    border-color: var(--link);
+    background: var(--link);
+    color: var(--page);
+    font-weight: 650;
+
+    &:hover {
+      border-color: var(--ink);
+      background: var(--ink);
+    }
+  }
+}
