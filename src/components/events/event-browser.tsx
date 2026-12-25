@@ -70,7 +70,8 @@ export function EventBrowser() {
       <Filters filtering={filtering} priced={priced} found={waiting ? null : found.length} focusCount={focusCount} />
 
       <div id="events" className="flex flex-wrap items-center justify-between gap-2 scroll-mt-4">
-        <div className="flex flex-wrap items-center gap-x-4">
+        {/* As high without the button as with it, so that nothing below moves when it comes back. */}
+        <div className="flex min-h-10 flex-wrap items-center gap-x-4">
           {/* Always here, so that the focus has where to go. */}
           <p ref={count} role="status" tabIndex={-1} className="font-semibold">
             {waiting

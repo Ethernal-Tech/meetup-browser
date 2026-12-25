@@ -696,3 +696,23 @@ test("the panel opens with its groups closed, each saying what is chosen in it",
   await page.getByRole("radio", { name: "Past" }).check();
   await expect(section(page, "When")).toHaveAccessibleName("When: Past");
 });
+
+test("an open menu does not jump when the past events arrive", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await serveEvents(page);
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/data/past.json", async (route) => {
+    await answered;
+    await route.fallback();
+  });
+  await page.goto("./");
+  await menu(page, "When");
+  const radio = page.getByRole("radio", { name: "Past" });
+  await radio.check();
+  await expect(count(page)).toHaveText("Loading events…");
+  const at = (await radio.boundingBox())!.y;
+  answer();
+  await expect(titles(page)).toHaveText(["Old talk"]);
+  expect((await radio.boundingBox())!.y).toBe(at);
+});
