@@ -1,11 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { countryName, facetNames, labelOf, periodNames, placeNames } from "@/lib/events/labels";
-import { facetOptions, regionCountries, written, type Clock } from "@/lib/events/list";
-import { defaultQuery, facets, notStated, periods, places, type Facet, type Query } from "@/lib/events/query";
-import type { MergedEvent } from "@/lib/events/types";
-import { FilterMenu } from "./filter-menu";
+// What stands above the table: the tabs, the search, two shortcuts and what is chosen. Below the
+// width of the column headers, the button that opens the panel too.
+import { useState } from "react";
+import { flushSync } from "react-dom";
+import { countryName } from "@/lib/events/labels";
+import { chosenFilters, regionCountries } from "@/lib/events/list";
+import { clearedQuery, listChange, notStated } from "@/lib/events/query";
+import type { Filtering } from "./filter-groups";
+import { FilterPanel } from "./filter-panel";
 
 const kinds = [
   [null, "All"],
@@ -14,53 +17,36 @@ const kinds = [
 ] as const;
 
 export function Filters({
-  events,
-  query,
-  clock,
-  change,
+  filtering,
+  priced,
+  found,
+  focusCount,
 }: {
-  events: MergedEvent[];
-  query: Query;
-  clock: Clock;
-  /** `replace` keeps one entry in the history for a whole word or day. */
-  change: (next: Partial<Query>, replace?: boolean) => void;
+  filtering: Filtering;
+  priced: boolean;
+  found: number | null;
+  /** What was pressed goes away, so the focus moves to how many events there are now. */
+  focusCount: () => void;
 }) {
+  const { query, change } = filtering;
   const [shown, setShown] = useState(false);
-  const select = (facet: Facet, values: string[]) => change({ selected: { ...query.selected, [facet]: values } });
-  const search = useRef<HTMLInputElement>(null);
-  const toggle = (place: Query["where"][number]) =>
-    change({
-      where: query.where.includes(place) ? query.where.filter((one) => one !== place) : [...query.where, place],
-    });
 
-  // What is chosen in the part that a narrow screen folds away: a chip for each, so that it is seen.
+  // A chip for each choice. The tabs and the search show their own.
   const chips = [
-    ...facets.flatMap((facet) =>
-      (query.selected[facet] ?? []).map((value) => ({
-        text: `${facetNames[facet]}: ${labelOf(facet, value)}`,
-        remove: () => select(facet, query.selected[facet]!.filter((one) => one !== value)),
-      })),
-    ),
-    ...query.where.map((chosen) => ({
-      text: `Where: ${placeNames[chosen]}`,
-      remove: () => toggle(chosen),
-    })),
-    ...(query.when
-      ? [{ text: `When: ${periodNames[query.when]}`, remove: () => change({ when: null }) }]
-      : []),
-    ...(query.from ? [{ text: `From: ${written(query.from)}`, remove: () => change({ from: null }) }] : []),
-    ...(query.to ? [{ text: `To: ${written(query.to)}`, remove: () => change({ to: null }) }] : []),
-    ...(query.past ? [{ text: "Past events", remove: () => showPast(false) }] : []),
+    ...chosenFilters(query).filter(({ of }) => of !== "kind" && of !== "text"),
+    ...(query.past ? [{ label: "Past events", next: listChange(false) }] : []),
   ];
-  // The other list has its own natural order.
-  function showPast(past: boolean) {
-    change({ past, when: null, sort: "date", descending: past });
-  }
   const filtered = chips.length > 0 || query.kind || query.text;
+  // What is above the count goes first, then the focus moves to where the count now is.
+  const clear = () => {
+    flushSync(() => change(clearedQuery(query)));
+    focusCount();
+  };
+  const region = query.where.includes("region");
 
   return (
     <search className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <div role="group" aria-label="Kind of event" className="flex">
           {kinds.map(([kind, name]) => (
             <button
@@ -75,7 +61,6 @@ export function Filters({
           ))}
         </div>
         <input
-          ref={search}
           type="search"
           className="field min-w-0 flex-1 basis-64"
           aria-label="Search events"
@@ -84,126 +69,89 @@ export function Filters({
           value={query.text}
           onChange={(event) => change({ text: event.target.value }, query.text !== "")}
         />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={`chip ${region ? "chip-on" : ""}`}
+            aria-pressed={region}
+            onClick={() =>
+              change({ where: region ? query.where.filter((one) => one !== "region") : [...query.where, "region"] })
+            }
+          >
+            Serbia &amp; region
+          </button>
+          {/* It counts from today, so the past has none. */}
+          {!query.past && (
+            <button
+              type="button"
+              className={`chip ${query.when === "month" ? "chip-on" : ""}`}
+              aria-pressed={query.when === "month"}
+              onClick={() => change({ when: query.when === "month" ? null : "month", from: null, to: null })}
+            >
+              Next 30 days
+            </button>
+          )}
+        </div>
         <button
           type="button"
-          className="btn lg:hidden"
+          className="btn xl:hidden"
           aria-expanded={shown}
           aria-controls="filters"
           onClick={() => setShown(!shown)}
         >
           Filters{chips.length > 0 && ` (${chips.length})`}
+          <span aria-hidden>{shown ? "▴" : "▾"}</span>
         </button>
       </div>
 
-      <div id="filters" className={`${shown ? "flex" : "hidden"} flex-col gap-3 lg:flex`}>
-        <div className="flex flex-wrap items-center gap-2">
-          {places.map((where) => (
-            <button
-              key={where}
-              type="button"
-              className={`chip ${query.where.includes(where) ? "chip-on" : ""}`}
-              aria-pressed={query.where.includes(where)}
-              onClick={() => toggle(where)}
-            >
-              {placeNames[where]}
-            </button>
-          ))}
-          <span className="mx-1 hidden h-6 border-l border-line sm:block" />
-          {!query.past &&
-            periods.map((when) => (
-              <button
-                key={when}
-                type="button"
-                className={`chip ${query.when === when ? "chip-on" : ""}`}
-                aria-pressed={query.when === when}
-                onClick={() => change({ when: query.when === when ? null : when, from: null, to: null })}
-              >
-                {periodNames[when]}
-              </button>
-            ))}
-          <label className="flex items-center gap-2">
-            From
-            <input
-              type="date"
-              className="field"
-              value={query.from ?? ""}
-              onChange={(event) => change({ from: event.target.value || null, when: null }, query.from !== null)}
-            />
-          </label>
-          <label className="flex items-center gap-2">
-            To
-            <input
-              type="date"
-              className="field"
-              value={query.to ?? ""}
-              onChange={(event) => change({ to: event.target.value || null, when: null }, query.to !== null)}
-            />
-          </label>
-          <label className="flex min-h-10 cursor-pointer items-center gap-2 pl-2">
-            <input
-              type="checkbox"
-              className="size-4 accent-link"
-              checked={query.past}
-              onChange={(event) => showPast(event.target.checked)}
-            />
-            Past events
-          </label>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {facets.map((facet) => {
-            const options = facetOptions(events, query, clock, facet);
-            const values = query.selected[facet] ?? [];
-            // With one value there is nothing to choose.
-            if (options.length < 2 && values.length === 0) return null;
-            return (
-              <FilterMenu
-                key={facet}
-                name={facetNames[facet]}
-                options={options}
-                chosen={values}
-                onChange={(next) => select(facet, next)}
-              />
-            );
-          })}
-        </div>
+      <div id="filters" className="empty:hidden xl:hidden">
+        {shown && (
+          <FilterPanel
+            filtering={filtering}
+            priced={priced}
+            found={found}
+            show={() => {
+              flushSync(() => setShown(false));
+              focusCount();
+            }}
+            clear={() => {
+              flushSync(() => setShown(false));
+              clear();
+            }}
+          />
+        )}
       </div>
 
       {filtered && (
         <div className="flex flex-wrap items-center gap-2">
-          {chips.map(({ text, remove }) => (
+          {chips.map(({ label, next, ...chip }) => (
             <button
-              key={text}
+              // An address can name one thing twice, under two spellings.
+              key={"of" in chip ? `${chip.of} ${chip.value}` : label}
               type="button"
               data-chip
               className="chip chip-on max-w-full"
-              aria-label={`Remove ${text}`}
+              aria-label={`Remove ${label}`}
               onClick={(event) => {
-                // The chip goes, so the focus moves on: to the next one, else to the search.
-                const next = event.currentTarget.nextElementSibling;
-                if (next instanceof HTMLElement && next.hasAttribute("data-chip")) next.focus();
-                else search.current?.focus();
-                remove();
+                // The chip goes, so the focus moves on: to another one, else to the count.
+                const { nextElementSibling, previousElementSibling } = event.currentTarget;
+                const other = [nextElementSibling, previousElementSibling].find((one) => one?.hasAttribute("data-chip"));
+                if (other instanceof HTMLElement) other.focus();
+                else focusCount();
+                change(next);
               }}
             >
-              <span className="truncate">{text}</span>
+              <span className="truncate">{label}</span>
               <span aria-hidden>✕</span>
             </button>
           ))}
-          <button
-            type="button"
-            className="min-h-10 cursor-pointer text-link underline"
-            onClick={() => {
-              search.current?.focus();
-              change({ ...defaultQuery, size: query.size });
-            }}
-          >
+          <button type="button" className="min-h-10 cursor-pointer text-link underline" onClick={clear}>
             Clear all filters
           </button>
         </div>
       )}
 
-      {query.where.includes("region") && !query.where.includes("online") && !query.selected.country?.includes(notStated) && (
+      {region && !query.where.includes("online") && !query.selected.country?.includes(notStated) && (
         <p className="text-sm text-muted">
           Serbia &amp; region is {regionCountries.map(countryName).join(", ")}. Events without a country, such as most
           online ones, are not included.

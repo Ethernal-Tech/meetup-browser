@@ -81,9 +81,12 @@
       background-color 120ms,
       border-color 120ms;
 
-    &:hover {
-      background: var(--ink);
-      color: var(--page);
+    /* A tap leaves a hover behind, which would look like a chosen thing. */
+    @media (hover: hover) {
+      &:hover {
+        background: var(--ink);
+        color: var(--page);
+      }
     }
   }
 
@@ -155,9 +158,36 @@
     width: min(20rem, 85vw);
     flex-direction: column;
     gap: 0.5rem;
+    max-height: 70dvh;
+    overflow-y: auto;
     border: 1px solid var(--ink);
     background: var(--surface);
     padding: 0.5rem;
+    text-align: left;
+  }
+
+  /* The button of a column header that opens its filters. */
+  .column-filter {
+    display: inline-flex;
+    min-height: 2rem;
+    min-width: 1.75rem;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &:hover {
+      border-color: var(--ink);
+    }
+  }
+
+  .column-filter-on {
+    border-color: var(--link);
+    color: var(--link);
   }
 
   /* The one main action of a part. */
@@ -167,9 +197,11 @@
     color: var(--page);
     font-weight: 650;
 
-    &:hover {
-      border-color: var(--ink);
-      background: var(--ink);
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--ink);
+        background: var(--ink);
+      }
     }
   }
 }

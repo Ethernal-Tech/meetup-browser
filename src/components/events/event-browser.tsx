@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { dayOf, listOf, pageOf, written, type Clock } from "@/lib/events/list";
-import { notStated, pageSizes, type Query } from "@/lib/events/query";
+import { useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { dayOf, listOf, pageOf, removals, written, type Clock } from "@/lib/events/list";
+import { clearedQuery, dateProblem, listChange, notStated, pageSizes, type Query } from "@/lib/events/query";
 import { EventTable } from "./event-table";
+import { eventsCount } from "./filter-groups";
 import { Filters } from "./filters";
 import { useEvents } from "./use-events";
 import { useQuery } from "./use-query";
@@ -27,6 +29,17 @@ export function EventBrowser() {
   }, [upcoming, past, query.past]);
   const found = useMemo(() => (events && clock ? listOf(events, query, clock) : null), [events, query, clock]);
   const priced = useMemo(() => events?.some((event) => event.price !== "unknown") ?? false, [events]);
+  // Said once, for as long as no source says any of the three.
+  const bare = useMemo(
+    () => !events?.some((event) => event.venue || event.startsAt.length > 10 || event.price !== "unknown"),
+    [events],
+  );
+  // Counted only for a list with nothing in it.
+  const ways = useMemo(
+    () => (events && clock && found?.length === 0 ? removals(events, query, clock) : []),
+    [events, clock, found, query],
+  );
+  const count = useRef<HTMLParagraphElement>(null);
 
   // A choice of topics leaves out the events that have none yet, which the visitor cannot know.
   const topics = query.selected.topic;
@@ -46,97 +59,170 @@ export function EventBrowser() {
     document.getElementById("events")?.scrollIntoView();
   };
   const hours = found.some((event) => event.startsAt.length > 10);
+  const filtering = { events, query, clock, change };
+  const focusCount = () => count.current?.focus();
+  const problem = dateProblem(query, clock.today);
+  // Which of the two lists is shown is said with the count, for the other one is not in sight.
+  const which = query.past ? "past" : "upcoming";
 
   return (
     <div className="flex flex-col gap-4">
-      <Filters events={events} query={query} clock={clock} change={change} />
+      <Filters filtering={filtering} priced={priced} found={waiting ? null : found.length} focusCount={focusCount} />
 
-      {waiting ? (
-        past.state === "failed" ? (
-          <Failed retry={retryPast}>
-            <button type="button" className="btn" onClick={() => change({ past: false, sort: "date", descending: false })}>
-              Show upcoming events
+      <div id="events" className="flex flex-wrap items-center justify-between gap-2 scroll-mt-4">
+        {/* As high without the button as with it, so that nothing below moves when it comes back. */}
+        <div className="flex min-h-10 flex-wrap items-center gap-x-4">
+          {/* Always here, so that the focus has where to go. */}
+          <p ref={count} role="status" tabIndex={-1} className="font-semibold">
+            {waiting
+              ? past.state !== "failed" && "Loading events…"
+              : page.total === 0
+                ? `No ${which} events`
+                : `${page.from}–${page.to} of ${page.total} ${which} ${page.total === 1 ? "event" : "events"}`}
+          </p>
+          {/* A range that ended offers the past below, with its reason. */}
+          {!waiting && problem !== "past-dates" && (
+            <button
+              type="button"
+              className="min-h-10 cursor-pointer text-link underline"
+              onClick={() => {
+                focusCount();
+                change(listChange(!query.past));
+              }}
+            >
+              {query.past ? "Show upcoming events" : "Show past events"}
             </button>
-          </Failed>
-        ) : (
-          <p role="status">Loading events…</p>
-        )
-      ) : (
-        <>
-          <div id="events" className="flex flex-wrap items-center justify-between gap-2 scroll-mt-4">
-            <p role="status" className="font-semibold">
-              {page.total === 0 ? "No events" : `${page.from}–${page.to} of ${page.total} events`}
-            </p>
-            <p className="text-sm text-muted">
-              {hours && `Times are in your zone (${clock.zone}). `}Updated{" "}
-              {written(dayOf(new Date(upcoming.readAt), clock.zone))}.
-            </p>
-          </div>
+          )}
+        </div>
+        {!waiting && (
+          <p className="text-sm text-muted">
+            {bare && page.total > 0 && <span>Venue, start time and price are on each event&apos;s page. </span>}
+            {hours && `Times are in your zone (${clock.zone}). `}Updated{" "}
+            {written(dayOf(new Date(upcoming.readAt), clock.zone))}.
+          </p>
+        )}
+      </div>
 
-          {unsorted > 0 && (
-            <p className="flex flex-wrap items-center gap-3 border border-line px-3 py-2">
-              {unsorted === 1 ? "1 event" : `${unsorted} events`} with no topic yet {unsorted === 1 ? "is" : "are"}{" "}
-              hidden.
+      {waiting && past.state === "failed" && (
+        <Failed retry={retryPast}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              focusCount();
+              change(listChange(false));
+            }}
+          >
+            Show upcoming events
+          </button>
+        </Failed>
+      )}
+
+      {problem === "to-before-from" && <p>&quot;To&quot; is before &quot;From&quot;.</p>}
+      {problem === "past-dates" && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p>These days are over. Past events are a separate list.</p>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              focusCount();
+              change(listChange(true));
+            }}
+          >
+            Show past events
+          </button>
+        </div>
+      )}
+
+      {!waiting && unsorted > 0 && (
+        <p className="flex flex-wrap items-center gap-3 border border-line px-3 py-2">
+          {unsorted === 1 ? "1 event" : `${unsorted} events`} with no topic yet {unsorted === 1 ? "is" : "are"} hidden.
+          <button
+            type="button"
+            className="chip"
+            onClick={() => {
+              focusCount();
+              change({ selected: { ...query.selected, topic: [...topics!, notStated] } });
+            }}
+          >
+            Include {unsorted === 1 ? "it" : "them"}
+          </button>
+        </p>
+      )}
+
+      {/* The headers stay with nothing under them, so that their filters can be taken off. */}
+      <EventTable events={waiting ? [] : page.items} filtering={filtering} priced={priced} />
+
+      {!waiting && page.total === 0 && (
+        <div data-testid="no-result" className="flex flex-col items-start gap-3 border border-line p-6">
+          <p className="[overflow-wrap:anywhere]">
+            {query.text ? `Nothing matches “${query.text}” with these filters.` : "Nothing matches these filters."}
+          </p>
+          <div className="flex max-w-full flex-wrap gap-2">
+            {ways.map(({ of, value, label, next, count: gives }) => (
               <button
+                key={`${of} ${value}`}
                 type="button"
-                className="chip"
-                onClick={() => change({ selected: { ...query.selected, topic: [...topics!, notStated] } })}
+                className="chip max-w-full"
+                onClick={() => {
+                  focusCount();
+                  change(next);
+                }}
               >
-                Include {unsorted === 1 ? "it" : "them"}
+                <span className="min-w-0 text-left [overflow-wrap:anywhere]">
+                  Remove {label} ({eventsCount(gives)})
+                </span>
               </button>
-            </p>
+            ))}
+          </div>
+          {(ways.length > 0 || query.past) && (
+            <button
+              type="button"
+              className="min-h-10 cursor-pointer text-link underline"
+              onClick={() => {
+                flushSync(() => change(clearedQuery(query)));
+                focusCount();
+              }}
+            >
+              Clear all filters
+            </button>
           )}
+        </div>
+      )}
 
-          {page.total === 0 ? (
-            <div className="flex flex-wrap items-center gap-4 border border-line p-6">
-              {query.text ? (
-                <>
-                  <p className="[overflow-wrap:anywhere]">Nothing matches “{query.text}” with these filters.</p>
-                  <button type="button" className="btn" onClick={() => change({ text: "" })}>
-                    Clear search
-                  </button>
-                </>
-              ) : (
-                <p>Nothing matches these filters.</p>
-              )}
-            </div>
-          ) : (
-            <>
-              <EventTable events={page.items} query={query} clock={clock} priced={priced} change={change} />
-              <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3">
-                <label className="flex items-center gap-2">
-                  Per page
-                  <select
-                    className="field"
-                    value={query.size}
-                    onChange={(event) => change({ size: Number(event.target.value) as Query["size"] })}
-                  >
-                    {pageSizes.map((size) => (
-                      <option key={size}>{size}</option>
-                    ))}
-                  </select>
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" className="chip" disabled={page.page === 1} onClick={() => turn(1)}>
-                    First
-                  </button>
-                  <button type="button" className="chip" disabled={page.page === 1} onClick={() => turn(page.page - 1)}>
-                    Previous
-                  </button>
-                  <span className="px-1">
-                    Page {page.page} of {page.pages}
-                  </span>
-                  <button type="button" className="chip" disabled={page.page === page.pages} onClick={() => turn(page.page + 1)}>
-                    Next
-                  </button>
-                  <button type="button" className="chip" disabled={page.page === page.pages} onClick={() => turn(page.pages)}>
-                    Last
-                  </button>
-                </div>
-              </nav>
-            </>
-          )}
-        </>
+      {!waiting && page.total > 0 && (
+        <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3">
+          <label className="flex items-center gap-2">
+            Per page
+            <select
+              className="field"
+              value={query.size}
+              onChange={(event) => change({ size: Number(event.target.value) as Query["size"] })}
+            >
+              {pageSizes.map((size) => (
+                <option key={size}>{size}</option>
+              ))}
+            </select>
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="chip" disabled={page.page === 1} onClick={() => turn(1)}>
+              First
+            </button>
+            <button type="button" className="chip" disabled={page.page === 1} onClick={() => turn(page.page - 1)}>
+              Previous
+            </button>
+            <span className="px-1">
+              Page {page.page} of {page.pages}
+            </span>
+            <button type="button" className="chip" disabled={page.page === page.pages} onClick={() => turn(page.page + 1)}>
+              Next
+            </button>
+            <button type="button" className="chip" disabled={page.page === page.pages} onClick={() => turn(page.pages)}>
+              Last
+            </button>
+          </div>
+        </nav>
       )}
     </div>
   );

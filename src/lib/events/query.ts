@@ -56,6 +56,9 @@ export const defaultQuery: Query = {
 /** The latest of the past events are the ones that one looks for. */
 export const descendingByDefault = (sort: Sort, past: boolean) => past && sort === "date";
 
+/** What going to the past events, or back, changes: the other list has its own natural order. */
+export const listChange = (past: boolean): Partial<Query> => ({ past, when: null, sort: "date", descending: past });
+
 const oneOf = <T extends string>(allowed: readonly T[], value: string | null): T | null =>
   allowed.find((one) => one === value) ?? null;
 

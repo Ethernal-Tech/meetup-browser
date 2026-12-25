@@ -236,27 +236,81 @@ export function placeOptions(events: readonly MergedEvent[], query: Query, clock
   return places.map((place) => ({ value: place, label: placeNames[place], count: found.filter(isIn[place]).length }));
 }
 
-/** Each chosen filter, with what takes it off and how many events that would give. */
-export function removals(events: readonly MergedEvent[], query: Query, clock: Clock) {
-  const ways: { label: string; next: Partial<Query> }[] = [];
-  const add = (label: string, next: Partial<Query>) => ways.push({ label, next });
+export interface Chosen {
+  of: "kind" | "text" | Facet | "where" | "when" | "from" | "to";
+  value: string;
+  label: string;
+  /** What takes it off. */
+  next: Partial<Query>;
+}
 
-  if (query.kind) add(`Type: ${kindNames[query.kind]}`, { kind: null });
-  if (query.text) add(`Search: “${query.text}”`, { text: "" });
+/** Each choice that narrows the list. */
+export function chosenFilters(query: Query): Chosen[] {
+  const chosen: Chosen[] = [];
+  const add = (of: Chosen["of"], value: string, label: string, next: Partial<Query>) =>
+    chosen.push({ of, value, label, next });
+
+  if (query.kind) add("kind", query.kind, `Type: ${kindNames[query.kind]}`, { kind: null });
+  if (query.text) add("text", query.text, `Search: “${query.text}”`, { text: "" });
   for (const facet of facets) {
     const name = facet === "country" ? "Place" : facetNames[facet];
     for (const value of query.selected[facet] ?? []) {
       const rest = query.selected[facet]!.filter((one) => one !== value);
-      add(`${name}: ${labelOf(facet, value)}`, { selected: { ...query.selected, [facet]: rest } });
+      add(facet, value, `${name}: ${labelOf(facet, value)}`, { selected: { ...query.selected, [facet]: rest } });
     }
   }
-  for (const place of query.where) add(`Place: ${placeNames[place]}`, { where: query.where.filter((one) => one !== place) });
-  if (query.when) add(`When: ${periodNames[query.when]}`, { when: null });
-  if (query.from) add(`From: ${written(query.from)}`, { from: null });
-  if (query.to) add(`To: ${written(query.to)}`, { to: null });
+  for (const place of query.where) {
+    add("where", place, `Place: ${placeNames[place]}`, { where: query.where.filter((one) => one !== place) });
+  }
+  if (query.when) add("when", query.when, `When: ${periodNames[query.when]}`, { when: null });
+  if (query.from) add("from", query.from, `From: ${written(query.from)}`, { from: null });
+  if (query.to) add("to", query.to, `To: ${written(query.to)}`, { to: null });
+  return chosen;
+}
 
-  // Only counted: an address can name hundreds of values, and sorting for each would be felt.
-  return ways.map((way) => ({ ...way, count: events.filter(matcher({ ...query, ...way.next }, clock)).length }));
+/** The filter that a choice belongs to. The quick places and the countries are one. */
+function filterOf({ of }: Chosen): Facet | null {
+  if (of === "where" || of === "country") return "country";
+  return (facets as readonly string[]).includes(of) ? (of as Facet) : null;
+}
+
+/**
+ * Each chosen filter, with what takes it off and how many events that would give. An address can name
+ * hundreds of values, so the values of one filter are counted in one pass over the events.
+ */
+export function removals(events: readonly MergedEvent[], query: Query, clock: Clock) {
+  const chosen = chosenFilters(query);
+  const keyOf = (of: string, value: string) => `${of} ${value}`;
+  const counted = new Map<string, number>();
+
+  for (const filter of new Set(chosen.map(filterOf))) {
+    const together = chosen.filter((one) => filterOf(one) === filter);
+    if (!filter || together.length < 2) continue;
+    // Values of one filter add up: without one of them, what matched only that one is gone.
+    let any = 0;
+    const only = new Map<string, number>();
+    const values = new Set(query.selected[filter]);
+    for (const event of events.filter(matcher(query, clock, filter))) {
+      const hits = [...new Set(valuesOf(event, filter))]
+        .filter((value) => values.has(value))
+        .map((value) => keyOf(filter, value));
+      if (filter === "country") {
+        for (const place of query.where) if (isIn[place](event)) hits.push(keyOf("where", place));
+      }
+      if (hits.length > 0) any++;
+      if (hits.length === 1) only.set(hits[0]!, (only.get(hits[0]!) ?? 0) + 1);
+    }
+    for (const { of, value } of together) counted.set(keyOf(of, value), any - (only.get(keyOf(of, value)) ?? 0));
+  }
+
+  return chosen.map(({ of, value, label, next }) => ({
+    of,
+    value,
+    label,
+    next,
+    // Only counted: sorting for each would be felt.
+    count: counted.get(keyOf(of, value)) ?? events.filter(matcher({ ...query, ...next }, clock)).length,
+  }));
 }
 
 export function pageOf<T>(found: readonly T[], query: Query) {
