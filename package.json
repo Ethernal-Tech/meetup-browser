@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "e2e": "playwright test",
+    "data": "jiti scripts/fetch-events.ts",
     "sources:check": "jiti scripts/check-sources.ts"
   },
   "engines": {

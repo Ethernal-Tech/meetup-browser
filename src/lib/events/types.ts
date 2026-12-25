@@ -1,3 +1,4 @@
+import type { sources } from "../sources/catalog";
 import type { TopicId } from "./topics";
 
 export const eventKinds = ["meetup", "conference"] as const;
@@ -43,6 +44,21 @@ export interface ListedEvent {
   url: string;
   /** Where we read it */
   sourceId: string;
+}
+
+/** An event as it is published, once for all the sources that list it. */
+export interface MergedEvent extends ListedEvent {
+  /** The other sources that list it. Their licences ask to be named too. */
+  alsoIn: string[];
+}
+
+/** A file of events that the page loads. */
+export interface EventList {
+  /** When the sources were last read */
+  readAt: string;
+  /** Whom to credit, and under which licence */
+  sources: typeof sources;
+  events: MergedEvent[];
 }
 
 type AlwaysKnown = "kind" | "title" | "startsAt" | "url" | "sourceId";

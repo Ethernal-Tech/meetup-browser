@@ -23,12 +23,18 @@ npm run dev    # http://localhost:3100
 | `npm run e2e` | Tests in a real browser. First: `npx playwright install chromium`. |
 | `npm run typecheck`, `npm run lint` | Checks of the code. |
 | `npm run sources:check` | Reads every source and shows what it gives today. It changes nothing. |
+| `npm run data` | Reads every source and writes `public/data/events.json` and `past.json`. |
 | `npm run build` | Writes the site to `out/`. Set `NEXT_PUBLIC_SITE_URL` to its address, and `NEXT_PUBLIC_BASE_PATH=/name` when it is not at the root of that. |
 
-`.github/workflows/site.yml` checks every pull request, and publishes `main`. For that, GitHub Pages
+`.github/workflows/site.yml` checks every pull request, publishes `main`, and reads the sources anew
+every day. For that, GitHub Pages
 must be on in the settings of the repository, with "GitHub Actions" as its source.
 
 ## Sources
+
+One event that several sources list is shown once, and names all of them. A source that cannot be
+read, or suddenly lists less than half of what it did, keeps its earlier events. An event that is over
+stays for twelve months, also when it is no longer listed, unless it lasts longer than a month.
 
 [docs/sources.md](docs/sources.md) says which sources may be read, and why.
 

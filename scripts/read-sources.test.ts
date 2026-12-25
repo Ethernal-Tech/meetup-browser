@@ -20,10 +20,22 @@ test("a source that fails does not stop the others, and a page that fails is nam
   const meetups = read["dev-events"];
   if (meetups instanceof Error) throw meetups;
   expect(meetups.events).toHaveLength(8);
+  expect(meetups.partial).toBe(true);
   expect(meetups.problems).toEqual([
     "the page of HR has no events or cannot be read",
     "the page of ME has no events or cannot be read",
   ]);
+});
+
+test("a page without events does not make the reading a part", async () => {
+  const read = await readSources(now, async (url) => {
+    const country = /meetups\/EU\/(..)$/.exec(url)?.[1];
+    if (!country) throw new Error("HTTP 500");
+    return Buffer.from(country === "ME" ? "<html>" : meetup(country));
+  });
+  const meetups = read["dev-events"];
+  if (meetups instanceof Error) throw meetups;
+  expect(meetups.partial).toBe(false);
 });
 
 test("a source of which nothing can be used has failed", async () => {

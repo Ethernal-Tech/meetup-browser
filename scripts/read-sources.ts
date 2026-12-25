@@ -44,6 +44,8 @@ const readers: Record<SourceId, (get: Get, now: Date) => Promise<Reading>> = {
     return {
       events,
       problems: [...missing.map((code) => `the page of ${code} has no events or cannot be read`), ...problems],
+      // A page that answers without events is a country where nothing is on.
+      partial: pages.some((page) => page.status === "rejected"),
     };
   },
 };
