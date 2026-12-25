@@ -44,7 +44,8 @@ jobs:
     needs: check
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The sources, then the pages of dev.events and the sorting, each with a limit of its own.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,7 +66,9 @@ jobs:
         env:
           # A free key that sorts new events into topics. Not after a push, when nothing is remembered.
           GEMINI_API_KEY: ${{ github.event_name != 'push' && secrets.GEMINI_API_KEY || '' }}
+      # Also after a failure: what was read of the pages took minutes.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() }}
         with:
           path: .data
           key: readings-${{ github.run_id }}-${{ github.run_attempt }}
