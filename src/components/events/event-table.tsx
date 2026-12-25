@@ -132,10 +132,10 @@ export function EventTable({
                     onClick={() => change(sorted(query, column))}
                   >
                     {columnNames[column]}
-                    {/* No room is kept for it, so that each funnel stands by its own word. */}
-                    {query.sort === column && <span aria-hidden>{query.descending ? "↓" : "↑"}</span>}
                   </button>
                   {partsOf(column) && <ColumnMenu column={column} filtering={filtering} />}
+                  {/* Last, so that it comes and goes without moving the funnel and its menu. */}
+                  {query.sort === column && <span aria-hidden>{query.descending ? "↓" : "↑"}</span>}
                 </div>
               </th>
             ))}

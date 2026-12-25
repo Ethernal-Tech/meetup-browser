@@ -584,7 +584,7 @@ test("an empty result leads with its ways out", async ({ page }) => {
   await expect(count(page)).toHaveText("No events");
   await expect(page.getByLabel("Sort by")).toBeHidden();
   await expect(page.getByText("Venue, start time and price")).toBeHidden();
-  // The way that brings events comes first.
+  // In the order of the choices, the search before the filters.
   await expect(page.getByRole("button", { name: /^Remove .*events?\)$/ }).first()).toHaveText(
     "Remove Search: “nothing-like-this” (2 events)",
   );
@@ -618,4 +618,15 @@ test.describe("on a touch screen", () => {
     await button.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
     await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   });
+});
+
+test("sorting from a menu does not move its button", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page);
+  await menu(page, "Source");
+  const funnel = page.getByLabel("Filter and sort Source");
+  const at = (await funnel.boundingBox())!.x;
+  await page.locator(".menu").getByRole("button", { name: "Z–A" }).click();
+  await expect(page.getByRole("columnheader", { name: "Source" })).toHaveAttribute("aria-sort", "descending");
+  expect((await funnel.boundingBox())!.x).toBe(at);
 });
