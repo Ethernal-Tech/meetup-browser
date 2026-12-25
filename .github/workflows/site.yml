@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Reads the sources anew every day.
+  schedule:
+    - cron: "23 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -40,7 +43,7 @@ jobs:
     needs: check
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
       pages: read
@@ -54,6 +57,18 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      # What was read before: a source that fails keeps its events, and past events stay.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .data
+          key: readings-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: readings-
+      # When there is nothing to show, the run fails and the old site stays.
+      - run: npm run data
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .data
+          key: readings-${{ github.run_id }}-${{ github.run_attempt }}
       - id: pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - run: npm run build

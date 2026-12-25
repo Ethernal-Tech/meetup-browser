@@ -5,6 +5,9 @@ next-env.d.ts
 node_modules
 test-results
 playwright-report
+# The events, written by `npm run data`
+.data
+public/data
 # Keys and settings of one person
 .env
 .env.*

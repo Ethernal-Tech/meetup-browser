@@ -1,0 +1,148 @@
+import { expect, test } from "vitest";
+import type { ListedEvent } from "../src/lib/events/types";
+import { sourceIds, type SourceId } from "../src/lib/sources/catalog";
+import type { Reading } from "../src/lib/sources/gather";
+import { combine, type Kept } from "./combine";
+
+const now = new Date("2026-12-25T09:00:00Z");
+
+function event(id: string, startsAt: string, rest: Partial<ListedEvent> = {}): ListedEvent {
+  return {
+    id,
+    kind: "conference",
+    title: `Event ${id}`,
+    description: null,
+    startsAt,
+    endsAt: null,
+    timezone: null,
+    format: "unknown",
+    city: null,
+    country: null,
+    venue: null,
+    topics: null,
+    language: null,
+    organizer: null,
+    provider: null,
+    price: "unknown",
+    url: `https://example.com/${id}`,
+    sourceId: "owasp",
+    ...rest,
+  };
+}
+
+const reading = (...events: ListedEvent[]): Reading => ({ events, problems: [] });
+
+/** Every source gives nothing new, except those named. */
+function readings(named: Partial<Record<SourceId, Reading | Error>>) {
+  return Object.fromEntries(sourceIds.map((id) => [id, named[id] ?? reading()])) as Record<
+    SourceId,
+    Reading | Error
+  >;
+}
+
+const ids = (events: { id: string }[]) => events.map(({ id }) => id);
+const kept = (before: Partial<Kept>, named: Partial<Record<SourceId, Reading | Error>>) =>
+  combine(before, readings(named), now);
+
+/** Keeps the list of everything from being empty, which is refused. */
+const other = event("other", "2027-06-01", { sourceId: "confs-tech" });
+
+test("a new reading takes the place of what a source listed before", () => {
+  const result = kept(
+    { owasp: [event("a", "2027-01-10"), event("b", "2027-01-11")] },
+    { owasp: reading(event("b", "2027-01-12"), event("c", "2027-01-13")) },
+  );
+  expect(result.upcoming.map(({ id, startsAt }) => [id, startsAt])).toEqual([
+    ["b", "2027-01-12"],
+    ["c", "2027-01-13"],
+  ]);
+  expect(ids(result.kept.owasp)).toEqual(["b", "c"]);
+  expect(result.notes).toEqual([]);
+});
+
+test("a source that fails keeps its events, and the log says so", () => {
+  const result = kept(
+    { owasp: [event("a", "2027-01-10")] },
+    { owasp: new Error("HTTP 500\n::error::"), "confs-tech": reading(other) },
+  );
+  expect(ids(result.upcoming)).toEqual(["a", "other"]);
+  expect(result.notes).toEqual([`owasp: kept the old events: "HTTP 500 ::error::"`]);
+});
+
+test("fewer than half of the events to come are not trusted", () => {
+  const before = [1, 2, 3, 4].map((n) => event(`e${n}`, `2027-01-0${n}`));
+  const result = kept({ owasp: before }, { owasp: reading(before[0]!) });
+  expect(ids(result.upcoming)).toEqual(["e1", "e2", "e3", "e4"]);
+  expect(result.notes).toEqual(["owasp: kept the old events: it lists 1 to come, before it had 4"]);
+});
+
+test("half of the events to come are enough", () => {
+  const before = [1, 2, 3, 4].map((n) => event(`e${n}`, `2027-01-0${n}`));
+  const result = kept({ owasp: before }, { owasp: reading(before[0]!, before[1]!) });
+  expect(ids(result.upcoming)).toEqual(["e1", "e2"]);
+});
+
+test("events that have passed since do not count against a new reading", () => {
+  const before = [
+    event("old1", "2026-12-01"),
+    event("old2", "2026-12-02"),
+    event("old3", "2026-12-03"),
+    event("a", "2027-01-10"),
+  ];
+  const result = kept({ owasp: before }, { owasp: reading(event("b", "2027-01-11")) });
+  expect(ids(result.upcoming)).toEqual(["b"]);
+  expect(result.notes).toEqual([]);
+});
+
+test("an event that has ended stays for twelve months, also when it is no longer listed", () => {
+  const result = kept(
+    {
+      owasp: [
+        event("too-old", "2025-12-24"),
+        event("a-year", "2025-12-25"),
+        event("yesterday", "2026-12-24"),
+        event("gone", "2027-01-05"),
+      ],
+    },
+    { owasp: reading(event("new", "2027-01-10"), event("listed-old", "2025-01-01")) },
+  );
+  expect(ids(result.past)).toEqual(["a-year", "yesterday"]);
+  expect(ids(result.upcoming)).toEqual(["new"]);
+});
+
+test("an event that lasts until today is still to come", () => {
+  const result = kept(
+    {},
+    { owasp: reading(event("a", "2026-12-23", { endsAt: "2026-12-25" })) },
+  );
+  expect(ids(result.upcoming)).toEqual(["a"]);
+  expect(result.past).toEqual([]);
+});
+
+test("an ended event that is listed again under another id is not doubled", () => {
+  const before = event("a", "2026-12-01", { title: "Summit", url: "https://example.com/summit" });
+  const result = kept(
+    { owasp: [before] },
+    { owasp: reading({ ...before, id: "b" }, event("c", "2027-01-10")) },
+  );
+  expect(ids(result.past)).toEqual(["b"]);
+});
+
+test("the same event of two sources is listed once", () => {
+  const url = "https://example.com/summit";
+  const result = kept(
+    {},
+    {
+      owasp: reading(event("a", "2027-01-10", { url })),
+      "confs-tech": reading(event("b", "2027-01-10", { url, sourceId: "confs-tech" })),
+    },
+  );
+  expect(ids(result.upcoming)).toEqual(["a"]);
+  expect(result.upcoming[0]!.alsoIn).toEqual(["confs-tech"]);
+  // Each source keeps its own, so that the next reading can be compared with it.
+  expect(ids(result.kept["confs-tech"])).toEqual(["b"]);
+});
+
+test("a list with nothing to come is refused, so that the old one stays", () => {
+  expect(() => kept({}, { owasp: new Error("HTTP 500") })).toThrow("no event to come");
+});
