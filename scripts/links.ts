@@ -82,8 +82,10 @@ export async function directLinks(
   now: () => number = Date.now,
 ): Promise<{ events: ListedEvent[]; links: Links; problems: string[] }> {
   const started = now();
+  // A time still to come would never grow old.
+  const remembered = Object.fromEntries(Object.entries(before).filter(([, { at }]) => at <= started));
   const links: Links = Object.fromEntries(
-    Object.entries(before).filter(([, { at }]) => started - at < forgetAfter),
+    Object.entries(remembered).filter(([, { at }]) => started - at < forgetAfter),
   );
   /** Read in this run without an address. */
   const nowhere: string[] = [];
@@ -96,7 +98,7 @@ export async function directLinks(
 
   // One after another, which also keeps the pause between two of them.
   for (const event of events) {
-    const entry = before[event.id];
+    const entry = remembered[event.id];
     let url = entry?.url ? direct(entry.url) : null;
     const recent = entry?.url === null && started - entry.at < retryAfter;
     if (url) links[event.id] = { url, at: started };

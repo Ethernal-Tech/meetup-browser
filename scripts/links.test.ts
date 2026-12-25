@@ -168,6 +168,14 @@ test("what is remembered of events that are no longer listed is dropped after a 
   expect((await run([], links, answers(""), at + 31 * day)).links).toEqual({});
 });
 
+test("what is remembered from a time still to come is left out", async () => {
+  const listed = event("a");
+  const get = answers(page(meetup));
+  const { events } = await run([listed], { [listed.id]: { url: null, at: at + 365 * day } }, get);
+  expect(events[0]).toMatchObject({ url: meetup });
+  expect((await run([], { other: { url: meetup, at: at + day } }, answers(""))).links).toEqual({});
+});
+
 test("a remembered file that is missing, broken or odd is left out", async () => {
   const folder = await mkdtemp(path.join(tmpdir(), "links-"));
   const file = path.join(folder, "links.json");
