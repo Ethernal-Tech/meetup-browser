@@ -304,6 +304,8 @@ export function removals(events: readonly MergedEvent[], query: Query, clock: Cl
   }
 
   return chosen.map(({ of, value, label, next }) => ({
+    of,
+    value,
     label,
     next,
     // Only counted: sorting for each would be felt.

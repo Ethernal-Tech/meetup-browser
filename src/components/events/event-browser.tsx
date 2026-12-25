@@ -77,7 +77,7 @@ export function EventBrowser() {
         </p>
         {!waiting && (
           <p className="text-sm text-muted">
-            {bare && <span>Venue, start time and price are on each event&apos;s page. </span>}
+            {bare && page.total > 0 && <span>Venue, start time and price are on each event&apos;s page. </span>}
             {hours && `Times are in your zone (${clock.zone}). `}Updated{" "}
             {written(dayOf(new Date(upcoming.readAt), clock.zone))}.
           </p>
@@ -86,7 +86,14 @@ export function EventBrowser() {
 
       {waiting && past.state === "failed" && (
         <Failed retry={retryPast}>
-          <button type="button" className="btn" onClick={() => change({ past: false, sort: "date", descending: false })}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              focusCount();
+              change({ past: false, sort: "date", descending: false });
+            }}
+          >
             Show upcoming events
           </button>
         </Failed>
@@ -94,13 +101,19 @@ export function EventBrowser() {
 
       {problem === "to-before-from" && <p>&quot;To&quot; is before &quot;From&quot;.</p>}
       {problem === "past-dates" && (
-        <button
-          type="button"
-          className="btn self-start"
-          onClick={() => change({ past: true, when: null, sort: "date", descending: true })}
-        >
-          Show past events
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <p>These days are over. Past events are a separate list.</p>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              focusCount();
+              change({ past: true, when: null, sort: "date", descending: true });
+            }}
+          >
+            Show past events
+          </button>
+        </div>
       )}
 
       {!waiting && unsorted > 0 && (
@@ -109,7 +122,10 @@ export function EventBrowser() {
           <button
             type="button"
             className="chip"
-            onClick={() => change({ selected: { ...query.selected, topic: [...topics!, notStated] } })}
+            onClick={() => {
+              focusCount();
+              change({ selected: { ...query.selected, topic: [...topics!, notStated] } });
+            }}
           >
             Include {unsorted === 1 ? "it" : "them"}
           </button>
@@ -125,9 +141,9 @@ export function EventBrowser() {
             {query.text ? `Nothing matches “${query.text}” with these filters.` : "Nothing matches these filters."}
           </p>
           <div className="flex max-w-full flex-wrap gap-2">
-            {ways.map(({ label, next, count: gives }) => (
+            {ways.map(({ of, value, label, next, count: gives }) => (
               <button
-                key={label}
+                key={`${of} ${value}`}
                 type="button"
                 className="chip max-w-full"
                 onClick={() => {

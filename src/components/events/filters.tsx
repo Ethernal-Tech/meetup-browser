@@ -3,6 +3,7 @@
 // What stands above the table: the tabs, the search, two shortcuts and what is chosen. Below the
 // width of the column headers, the button that opens the panel too.
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { countryName } from "@/lib/events/labels";
 import { chosenFilters, regionCountries } from "@/lib/events/list";
 import { clearedQuery, notStated } from "@/lib/events/query";
@@ -36,9 +37,10 @@ export function Filters({
     ...(query.past ? [{ label: "Past events", next: { past: false, sort: "date" as const, descending: false } }] : []),
   ];
   const filtered = chips.length > 0 || query.kind || query.text;
+  // What is above the count goes first, then the focus moves to where the count now is.
   const clear = () => {
+    flushSync(() => change(clearedQuery(query)));
     focusCount();
-    change(clearedQuery(query));
   };
   const region = query.where.includes("region");
 
@@ -109,11 +111,11 @@ export function Filters({
             priced={priced}
             found={found}
             show={() => {
-              setShown(false);
+              flushSync(() => setShown(false));
               focusCount();
             }}
             clear={() => {
-              setShown(false);
+              flushSync(() => setShown(false));
               clear();
             }}
           />
@@ -122,9 +124,10 @@ export function Filters({
 
       {filtered && (
         <div className="flex flex-wrap items-center gap-2">
-          {chips.map(({ label, next }) => (
+          {chips.map(({ label, next, ...chip }) => (
             <button
-              key={label}
+              // An address can name one thing twice, under two spellings.
+              key={"of" in chip ? `${chip.of} ${chip.value}` : label}
               type="button"
               data-chip
               className="chip chip-on max-w-full"

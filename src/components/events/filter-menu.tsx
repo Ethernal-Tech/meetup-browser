@@ -4,11 +4,17 @@
 import { useId, useState } from "react";
 import { facetNames, periodNames } from "@/lib/events/labels";
 import { facetOptions, placeOptions, type Option } from "@/lib/events/list";
-import { periods, type Facet, type Query } from "@/lib/events/query";
+import { dateProblem, periods, type Facet, type Query } from "@/lib/events/query";
 import type { Filtering, Part } from "./filter-groups";
 
 /** More than these are too many to scroll, so one types. */
 const mostShown = 100;
+
+const findWords: Record<string, string> = {
+  Topic: "Find a topic",
+  Country: "Find a country",
+  Language: "Find a language",
+};
 
 /** A box for each value, with how many events it gives. */
 function Choices({
@@ -32,19 +38,20 @@ function Choices({
     .slice(0, mostShown);
 
   return (
-    <div className="flex flex-col gap-2">
+    <fieldset>
+      <legend className="text-sm text-muted">{name}</legend>
       {options.length > 10 && (
         <input
           type="search"
-          className="field w-full"
+          className="field mb-2 w-full"
           aria-label={`Find in ${name.toLowerCase()}`}
-          placeholder="Type to find"
+          placeholder={name in findWords ? findWords[name] : "Type to find"}
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
         />
       )}
-      <fieldset className="max-h-72 overflow-y-auto">
-        <legend className="text-sm text-muted">{name}</legend>
+      {/* A menu scrolls as a whole; only the panel gives a long list a box of its own. */}
+      <div className="max-h-72 overflow-y-auto [.menu_&]:max-h-none [.menu_&]:overflow-visible">
         {shown.map(({ value, label, count }) => (
           <label key={value} className="flex min-h-9 cursor-pointer items-center gap-2 px-1 hover:bg-quiet">
             <input
@@ -59,17 +66,21 @@ function Choices({
             <span className="text-sm text-muted">{count}</span>
           </label>
         ))}
-      </fieldset>
-      {matching.length === 0 && <p className="text-muted">Nothing found.</p>}
+      </div>
+      {matching.length === 0 && (
+        <p className="text-muted">
+          {name === "Country" ? "No such country. For a city, use the search at the top." : "Nothing found."}
+        </p>
+      )}
       {matching.length > mostShown && (
         <p className="text-sm text-muted">{matching.length - mostShown} more: type to find them.</p>
       )}
-    </div>
+    </fieldset>
   );
 }
 
 /** Upcoming or past, a quick period, or a range of days. */
-function Time({ query, change }: Filtering) {
+function Time({ query, clock, change }: Filtering) {
   const radios = useId();
   // The other list has its own natural order.
   const showPast = (past: boolean) => change({ past, when: null, sort: "date", descending: past });
@@ -117,7 +128,7 @@ function Time({ query, change }: Filtering) {
           />
         </label>
       ))}
-      {query.from && query.to && query.to < query.from && <p role="alert">&quot;To&quot; is before &quot;From&quot;.</p>}
+      {dateProblem(query, clock.today) === "to-before-from" && <p role="alert">&quot;To&quot; is before &quot;From&quot;.</p>}
     </div>
   );
 }

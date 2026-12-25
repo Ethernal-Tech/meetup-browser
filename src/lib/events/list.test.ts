@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
+import { filterGroups } from "../../components/events/filter-groups";
 import { labelOf } from "./labels";
 import { facetOptions, listOf, onNow, pageOf, placeOptions, removals, whenText } from "./list";
-import { defaultQuery, parseQuery, type Query } from "./query";
+import { defaultQuery, menuFacets, parseQuery, type Query } from "./query";
 import { topics } from "./topics";
 import type { MergedEvent } from "./types";
 
@@ -269,4 +270,9 @@ test("counts many values of one filter as if each were taken off alone", () => {
   const ways = removals(many, query, clock);
   expect(ways).toHaveLength(106);
   for (const { next, count } of ways) expect(count).toBe(listOf(many, { ...query, ...next }, clock).length);
+});
+
+test("the menus offer each filter that is offered, once", () => {
+  const inMenus = filterGroups.flatMap(({ parts }) => parts).filter((part) => part !== "time" && part !== "places");
+  expect([...inMenus].sort()).toEqual([...menuFacets].sort());
 });

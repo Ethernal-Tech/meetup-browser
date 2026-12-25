@@ -270,6 +270,7 @@ test("says how many unsorted events a topic hides, and shows them when asked", a
   await page.reload();
   await expect(page.getByText("1 event with no topic yet is hidden")).toBeVisible();
   await page.getByRole("button", { name: "Include it" }).click();
+  await expect(count(page)).toBeFocused();
   await expect(titles(page)).toHaveText(["Model builders", "Unsorted talk", "Cloud summit"]);
 });
 
@@ -398,6 +399,20 @@ test("the table starts high", async ({ page }) => {
   await expect(page.getByLabel("Sort by")).toBeHidden();
 });
 
+test("the count is on the screen when the panel closes over a long list", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const many = Array.from({ length: 40 }, (_, i) => event(`Talk ${i}`, { startsAt: day(i + 1), topics: ["ai"] }));
+  await serveEvents(page, many, []);
+  await page.goto("./");
+  const button = page.getByRole("button", { name: /^Filters/ });
+  for (const name of ["Show 40 events", "Clear"]) {
+    await button.click();
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(count(page)).toBeFocused();
+    await expect(count(page)).toBeInViewport();
+  }
+});
+
 test("the panel on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
@@ -454,8 +469,10 @@ test("clearing moves the focus to the count", async ({ page }) => {
 
 test("a To before today offers the past", async ({ page }) => {
   await open(page, `?to=${day(-5)}`);
+  await expect(page.getByText("These days are over.")).toBeVisible();
   await page.getByRole("button", { name: "Show past events" }).click();
   await expect(titles(page)).toHaveText(["Old talk"]);
+  await expect(count(page)).toBeFocused();
 });
 
 test("a card has three lines", async ({ page }) => {
@@ -512,4 +529,93 @@ test("two searches in four actions", async ({ page }) => {
   await page.getByRole("searchbox", { name: "Search events" }).fill("germany");
   await choose(page, "Topics", "Topic", "Cybersecurity");
   await expect(titles(page)).toHaveText(["Secure Berlin"]);
+});
+
+const manyCountries = ["RS", "DE", "JP", "FR", "IT", "ES", "PL", "CZ", "AT", "CH", "NL", "BE"].map((country, i) =>
+  event(`Talk ${country}`, { startsAt: day(i + 1), country, city: "Town", format: "in-person", topics: ["ai"] }),
+);
+
+test("a menu stays under the pointer while one ticks", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const many = Array.from({ length: 40 }, (_, i) =>
+    event(`Talk ${i}`, { startsAt: day(i + 1), country: "RS", topics: i % 2 ? ["ai"] : ["software"] }),
+  );
+  await serveEvents(page, [...many, event("Unsorted", { country: "RS" })], []);
+  await page.goto("./");
+  await menu(page, "Topics");
+  const ticked = box(page, "Topic", "AI & data");
+  const before = (await ticked.boundingBox())!.y;
+  await ticked.check();
+  // Chips and a notice came in above the table.
+  await expect(chipOf(page, "Topic: AI & data")).toBeVisible();
+  await expect.poll(async () => Math.abs((await ticked.boundingBox())!.y - before)).toBeLessThan(2);
+  // Taking it off again takes the chips and the notice away.
+  await ticked.uncheck();
+  await expect(chipOf(page, "Topic: AI & data")).toHaveCount(0);
+  await expect.poll(async () => Math.abs((await ticked.boundingBox())!.y - before)).toBeLessThan(2);
+
+  // Opened with the chips already there, the page has nowhere to scroll back to.
+  await page.goto("./?topic=ai");
+  await menu(page, "Topics");
+  const at = (await ticked.boundingBox())!.y;
+  await ticked.uncheck();
+  await expect(chipOf(page, "Topic: AI & data")).toHaveCount(0);
+  await expect.poll(async () => Math.abs((await ticked.boundingBox())!.y - at)).toBeLessThan(2);
+});
+
+test("a menu has its filters first, one scroll, and says what its box finds", async ({ page }) => {
+  await serveEvents(page, manyCountries, []);
+  await page.goto("./");
+  await menu(page, "Place");
+  const places = (await page.getByRole("group", { name: "Quick places" }).boundingBox())!.y;
+  expect(places).toBeLessThan((await page.getByRole("group", { name: "Sort", exact: true }).boundingBox())!.y);
+  const scrollers = await page.locator(".menu").evaluate(
+    (menu) => [...menu.querySelectorAll("*")].filter((el) => getComputedStyle(el).overflowY === "auto").length,
+  );
+  expect(scrollers).toBe(0);
+  await page.getByPlaceholder("Find a country").fill("Belgrade");
+  await expect(page.getByText("No such country. For a city, use the search at the top.")).toBeVisible();
+});
+
+test("an empty result leads with its ways out", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await serveEvents(page);
+  await page.goto("./?text=nothing-like-this&topic=ai");
+  await expect(count(page)).toHaveText("No events");
+  await expect(page.getByLabel("Sort by")).toBeHidden();
+  await expect(page.getByText("Venue, start time and price")).toBeHidden();
+  // The way that brings events comes first.
+  await expect(page.getByRole("button", { name: /^Remove .*events?\)$/ }).first()).toHaveText(
+    "Remove Search: “nothing-like-this” (2 events)",
+  );
+});
+
+test("two chips of one name are each taken off", async ({ page }) => {
+  await open(page, "?country=Europe&where=europe");
+  const chips = chipOf(page, "Place: Europe");
+  await expect(chips).toHaveCount(2);
+  await chips.first().click();
+  await expect(chips).toHaveCount(1);
+});
+
+test("an active header icon differs by its shape", async ({ page }) => {
+  await open(page);
+  const icon = page.getByLabel("Filter and sort Topics").locator("path");
+  await expect(icon).toHaveAttribute("fill", "none");
+  await choose(page, "Topics", "Topic", "AI & data");
+  await expect(icon).toHaveAttribute("fill", "currentColor");
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("a tapped button does not stay filled", async ({ page }) => {
+    await open(page);
+    const button = page.getByRole("button", { name: /^Filters/ });
+    // A tap leaves the button under a pointer that such a screen cannot move away.
+    await button.hover();
+    expect(await button.evaluate((el) => el.matches(":hover"))).toBe(true);
+    await button.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+    await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  });
 });

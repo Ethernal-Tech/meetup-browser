@@ -89,7 +89,8 @@ export function EventTable({
 
   return (
     <>
-      <label className="flex flex-wrap items-center gap-2 xl:hidden">
+      {/* Nothing to put in order without events. */}
+      <label className={`flex-wrap items-center gap-2 xl:hidden ${events.length > 0 ? "flex" : "hidden"}`}>
         Sort by
         <select
           className="field max-w-full min-w-0"
@@ -131,9 +132,8 @@ export function EventTable({
                     onClick={() => change(sorted(query, column))}
                   >
                     {columnNames[column]}
-                    <span aria-hidden className="w-3">
-                      {query.sort === column ? (query.descending ? "↓" : "↑") : ""}
-                    </span>
+                    {/* No room is kept for it, so that each funnel stands by its own word. */}
+                    {query.sort === column && <span aria-hidden>{query.descending ? "↓" : "↑"}</span>}
                   </button>
                   {partsOf(column) && <ColumnMenu column={column} filtering={filtering} />}
                 </div>
