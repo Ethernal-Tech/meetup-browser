@@ -64,6 +64,11 @@ test("what the source says is kept", () => {
 });
 
 describe("id", () => {
+  // Another way to make it would change the id of every stored event.
+  test("is always made in the same way", () => {
+    expect(made().id).toBe("sample-7b409f932d2c");
+  });
+
   test("stays when the title, the date and the address change", () => {
     const moved = { title: "New title", startsAt: "2027-02-01", url: "https://example.com/new" };
     expect(made(moved).id).toBe(made().id);
@@ -81,9 +86,20 @@ describe("time", () => {
     expect([event.startsAt, event.endsAt]).toEqual(["2027-03-01", "2027-03-03"]);
   });
 
-  test("an hour is kept in UTC", () => {
-    const event = made({ startsAt: "2027-01-14T18:00:00+01:00", endsAt: "2027-01-14T20:30:00.000+01:00" });
-    expect([event.startsAt, event.endsAt]).toEqual(["2027-01-14T17:00:00Z", "2027-01-14T19:30:00Z"]);
+  test("an hour keeps the day and the offset of the place", () => {
+    const event = made({ startsAt: "2027-01-14T00:30+02:00", endsAt: "2027-01-14T02:30:00.000+02:00" });
+    expect([event.startsAt, event.endsAt]).toEqual(["2027-01-14T00:30:00+02:00", "2027-01-14T02:30:00+02:00"]);
+  });
+
+  test("the start and the end are compared as moments, also with different offsets", () => {
+    const startsAt = "2027-01-14T18:00:00+01:00";
+    expect(made({ startsAt, endsAt: "2027-01-14T17:30:00Z" }).endsAt).toBe("2027-01-14T17:30:00Z");
+    expect(problems({ startsAt, endsAt: "2027-01-14T18:30:00+02:00" })).toHaveLength(1);
+  });
+
+  test("a time zone is written in one way", () => {
+    expect(made({ timezone: "Europe/Kyiv" }).timezone).toBe("Europe/Kyiv");
+    expect(made({ timezone: "Etc/UTC" }).timezone).toBe("UTC");
   });
 
   test("an event may end when it starts", () => {
@@ -95,10 +111,16 @@ describe("time", () => {
     ["a day that does not exist", { startsAt: "2027-02-30" }, "startsAt"],
     ["an hour on a day that does not exist", { startsAt: "2027-02-30T10:00:00Z" }, "startsAt"],
     ["an hour that does not exist", { startsAt: "2027-02-20T25:00:00Z" }, "startsAt"],
+    ["the hour 24", { startsAt: "2027-02-20T24:00:00Z" }, "startsAt"],
+    ["a year that must be a mistake", { startsAt: "0027-02-20" }, "startsAt"],
+    ["an offset that does not exist", { startsAt: "2027-02-20T10:00:00+99:00" }, "startsAt"],
     ["words", { startsAt: "next Friday" }, "startsAt"],
     ["an end before the start", { endsAt: "2027-01-14T16:59:59Z" }, "endsAt"],
     ["an end that is a day when the start has an hour", { endsAt: "2027-01-15" }, "endsAt"],
     ["a time zone that does not exist", { timezone: "Europe/Novi_Sad" }, "timezone"],
+    ["an offset as a time zone", { timezone: "+01:00" }, "timezone"],
+    ["a short name as a time zone", { timezone: "CET" }, "timezone"],
+    ["a time zone in small letters", { timezone: "europe/belgrade" }, "timezone"],
   ])("refuses %s", (_, changes, field) => {
     expect(problems(changes)).toEqual([expect.stringMatching(new RegExp(`^${field}: `))]);
   });
@@ -112,6 +134,19 @@ describe("text", () => {
 
   test("empty text is unknown", () => {
     expect(made({ description: " \n ", venue: "" })).toMatchObject({ description: null, venue: null });
+  });
+
+  test("characters that one cannot see are left out, but emoji stay whole", () => {
+    expect(made({ title: "AI\u200b \u202emeetup\u0000 👩‍💻" }).title).toBe("AI meetup 👩‍💻");
+    expect(problems({ title: "\u200b" })).toEqual([expect.stringMatching(/^title: /)]);
+  });
+
+  test("a long title or name is cut too", () => {
+    const { title, venue } = made({ title: "word ".repeat(200), venue: "word ".repeat(200) });
+    for (const value of [title, venue]) {
+      expect(value).toMatch(/word…$/);
+      expect(value!.length).toBeLessThanOrEqual(200);
+    }
   });
 
   test("a long description is cut between words", () => {
@@ -134,11 +169,17 @@ describe("place and language", () => {
   test("codes are written in one way", () => {
     expect(made({ country: "rs", language: "SR" })).toMatchObject({ country: "RS", language: "sr" });
     expect(made({ country: "UK" }).country).toBe("GB");
+    expect(made({ language: "en-US" }).language).toBe("en");
+    expect(made({ language: "sr-Latn-RS" }).language).toBe("sr");
+    expect(made({ language: "iw" }).language).toBe("he");
   });
 
   test.each([
     ["the name of a country", { country: "Serbia" }, "country"],
     ["a country that does not exist", { country: "QX" }, "country"],
+    ["a region that is not a country", { country: "EU" }, "country"],
+    ["an unknown region", { country: "ZZ" }, "country"],
+    ["a country that is no more", { country: "SU" }, "country"],
     ["the name of a language", { language: "Serbian" }, "language"],
     ["a language that does not exist", { language: "qx" }, "language"],
   ])("refuses %s", (_, changes, field) => {
@@ -165,8 +206,20 @@ test.each([
   ["a source id with other characters", { sourceId: "My source" }, "sourceId"],
   ["an address that runs a script", { url: "javascript:alert(1)" }, "url"],
   ["an address without a site", { url: "/events/1" }, "url"],
+  ["an address that leads into our own site", { url: "https:events/1" }, "url"],
+  ["an address with a name and a password", { url: "https://luma.com:x@example.com/" }, "url"],
+  ["a field with a typing mistake", { citty: "Belgrade" }, "citty"],
+  ["an id of its own", { id: "sample-1" }, "id"],
 ])("refuses %s", (_, changes, field) => {
   expect(problems(changes)).toEqual([expect.stringMatching(new RegExp(`^${field}: `))]);
+});
+
+test("an address is stored as browsers read it", () => {
+  expect(made({ url: 'HTTPS://Example.com/a b"><b>' }).url).toBe("https://example.com/a%20b%22%3E%3Cb%3E");
+});
+
+test.each([[null], [undefined], ["text"], [["a", "list"]]])("refuses %j in place of an event", (entry) => {
+  expect(newEvent(entry as unknown as EventDraft)).toEqual({ ok: false, problems: ["is not an event"] });
 });
 
 test("every problem is named at once", () => {

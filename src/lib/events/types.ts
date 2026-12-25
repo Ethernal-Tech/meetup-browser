@@ -14,13 +14,16 @@ export interface ListedEvent {
   id: string;
   kind: EventKind;
   title: string;
-  /** Plain text, a short excerpt */
+  /** A short excerpt, plain text. A reader whose source has HTML turns it into text first. */
   description: string | null;
-  /** YYYY-MM-DD when only the day is known, else YYYY-MM-DDTHH:MM:SSZ */
+  /**
+   * YYYY-MM-DD when only the day is known, else YYYY-MM-DDTHH:MM:SS with the offset of the source, so
+   * that the day at the place is not lost. Compare hours with Date.parse, not as text.
+   */
   startsAt: string;
   /** In the form of `startsAt`. A day is the last day of the event, not the one after it. */
   endsAt: string | null;
-  /** Of the place where it is held, such as Europe/Belgrade */
+  /** Of the place where it is held, such as Europe/Belgrade, or UTC */
   timezone: string | null;
   format: EventFormat;
   city: string | null;
