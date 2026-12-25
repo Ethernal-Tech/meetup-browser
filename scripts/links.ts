@@ -5,7 +5,10 @@ import type { ListedEvent } from "../src/lib/events/types";
 import { plainText, providerOf } from "../src/lib/sources/gather";
 import type { Get } from "./get";
 
-/** What is remembered of the page of an event: where it leads, or that it led nowhere, and since when. */
+/**
+ * What is remembered of the page of an event: where it leads, and when the event was last listed, or
+ * that it led nowhere, and when it was read.
+ */
 export type Links = Record<string, { url: string | null; at: number }>;
 
 /** The sites that refuse the frame and have nearly all of these events. */
@@ -96,7 +99,8 @@ export async function directLinks(
     const entry = before[event.id];
     let url = entry?.url ? direct(entry.url) : null;
     const recent = entry?.url === null && started - entry.at < retryAfter;
-    if (entry && (url || recent)) links[event.id] = entry;
+    if (url) links[event.id] = { url, at: started };
+    else if (recent) links[event.id] = entry;
     else if (isEventPage(event.url) && inARow < mostFailures) {
       if (asked === mostPages || now() - started >= mostTime) waiting += 1;
       else {
@@ -105,7 +109,8 @@ export async function directLinks(
           url = visitOf(String(await get(event.url)));
           inARow = 0;
           if (url) found += 1;
-          else nowhere.push(event.id);
+          // A page that is read again after a week says nothing new about their form.
+          else if (!entry) nowhere.push(event.id);
         } catch {
           failed += 1;
           inARow += 1;

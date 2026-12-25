@@ -142,6 +142,26 @@ test("pages that give no address at all are told of, and not remembered", async 
   expect(get).toHaveBeenCalledTimes(25);
 });
 
+test("pages that are read again and still give nothing are no sign of changed pages", async () => {
+  const listed = [event("found"), ...many(25)];
+  const get = vi.fn(async (url: string) => Buffer.from(url.endsWith("found") ? page(meetup) : framed));
+  const first = await directLinks(listed, {}, get, () => at);
+  const later = await directLinks(listed, first.links, get, () => at + 8 * day);
+  expect(later.problems).toEqual([]);
+  get.mockClear();
+  await directLinks(listed, later.links, get, () => at + 9 * day);
+  expect(get).not.toHaveBeenCalled();
+});
+
+test("the month counts from the last time the event was listed", async () => {
+  const listed = event("a");
+  const first = await run([listed], {}, answers(page(meetup)));
+  const later = await run([listed], first.links, answers(""), at + 100 * day);
+  // Missing from one list, such as when the page of its country cannot be read.
+  const missed = await run([], later.links, answers(""), at + 101 * day);
+  expect(missed.links).toEqual({ [listed.id]: { url: meetup, at: at + 100 * day } });
+});
+
 test("what is remembered of events that are no longer listed is dropped after a month", async () => {
   const links: Links = { "dev-events-000000000001": { url: meetup, at } };
   expect((await run([], links, answers(""), at + 29 * day)).links).toEqual(links);
