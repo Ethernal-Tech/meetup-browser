@@ -65,10 +65,11 @@ export function readCcfddl(yaml: string, fromYear: number): Reading {
   const rows = rowsOf<Series>(yamlList(yaml)).flatMap((series) => {
     if (!Array.isArray(series?.confs)) return [];
     // Once for a series, not for each of its conferences: a long text would be cleaned thousands of times.
-    const about = { name: cut(series.title), description: cut(series.description), sub: series.sub };
+    const hint = typeof series.sub === "string" && Object.hasOwn(hints, series.sub) ? hints[series.sub]! : null;
+    const about = { name: cut(series.title), description: cut(series.description), hint };
     return rowsOf<Conference>(series.confs).map((conference) => ({ ...about, conference }));
   });
-  return gather(rows, ({ name, description, sub, conference }, warn) => {
+  return gather(rows, ({ name, description, hint, conference }, warn) => {
     const { id, year, link, date, place } = conference;
     if (noDay(date)) return null;
     const said = (value: unknown) => (typeof value === "string" ? value : "");
@@ -82,7 +83,6 @@ export function readCcfddl(yaml: string, fromYear: number): Reading {
       return null;
     }
     const days = typeof date === "string" ? daysOf(date) : null;
-    const hint = Object.hasOwn(hints, sub ?? "") ? hints[sub!]! : null;
     return {
       key: id || `${name} ${year}`,
       sourceId: "ccfddl",

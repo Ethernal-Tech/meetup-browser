@@ -240,8 +240,8 @@ test("a hostile list is read quietly", () => {
   const began = Date.now();
   const manyKeys = `- {${Array.from({ length: 50_000 }, (_, i) => `k${i}: 1`).join(", ")}}`;
   expect(readCcfddl(manyKeys, 2026).events).toEqual([]);
-  // A key that is a list makes the parser warn.
-  expect(readCcfddl("- ? [a, b]\n  : c\n", 2026).events).toEqual([]);
+  // A key that is a list would make the parser warn, and can make it take hours.
+  expect(() => readCcfddl("- ? [a, b]\n  : c\n", 2026)).toThrow();
   expect(() => readCcfddl("{", 2026)).toThrow();
   expect(() => readCcfddl("title: A", 2026)).toThrow("not a list");
   expect(Date.now() - began).toBeLessThan(5_000);
@@ -288,8 +288,9 @@ test("the long name of a series is cleaned once, however many conferences it has
 
 test.each([
   ["an alias, which the lists do not use", "- &a x\n- *a\n"],
-  ["a file far larger than the list is", `# ${"a".repeat(5_000_000)}\n- title: A\n`],
+  ["a file far larger than the list is", `# ${"a".repeat(2_000_000)}\n- title: A\n`],
   ["a line full of faults", `[${",".repeat(200_000)}`],
+  ["keys that are lists beside many anchors", `- [${"&a x, ".repeat(100_000)}x]\n- {${"[]: x, ".repeat(100_000)}}\n`],
 ])("refuses %s, at once", (_, yaml) => {
   const began = Date.now();
   expect(() => readCcfddl(yaml, 2026)).toThrow();
@@ -301,4 +302,16 @@ test("a row that is nothing is named", () => {
   for (const reading of [readDatabio([rows]), readRobotics([rows]), readEthereum(rows)]) {
     expect(reading.problems).toEqual(["row 1 cannot be read", "row 2 cannot be read"]);
   }
+});
+
+test("the topic of a series is worked out once, and only from a text", () => {
+  const confs = Array.from(
+    { length: 5_000 },
+    (_, i) => `  - {year: 2027, id: a${i}, link: 'https://a.example/${i}', date: 'March 5, 2027'}`,
+  ).join("\n");
+  const began = Date.now();
+  const { events } = readCcfddl(`- title: A\n  sub: [AI, ${"a,".repeat(200_000)}a]\n  confs:\n${confs}\n`, 2026);
+  expect(events).toHaveLength(5_000);
+  expect(Date.now() - began).toBeLessThan(5_000);
+  expect(ccfddl({}, "[AI]").events[0]!.topics).toBeNull();
 });

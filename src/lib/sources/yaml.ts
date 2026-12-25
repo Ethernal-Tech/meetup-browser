@@ -1,7 +1,10 @@
 import { parse } from "yaml";
 
-/** The real lists are far shorter. A longer file is a mistake or an attack, and slow to take apart. */
-const longest = 5_000_000;
+/**
+ * The longest of the real lists has 715,000 characters. A far longer file is a mistake or an attack,
+ * and one full of faults takes gigabytes of memory.
+ */
+const longest = 2_000_000;
 
 /** The list that a YAML file of a source holds. Every value in it is a text. */
 export function yamlList<Row>(text: string): Row[] {
@@ -17,6 +20,8 @@ export function yamlList<Row>(text: string): Row[] {
     prettyErrors: false,
     // Each one is looked for among all before it. The lists use none.
     maxAliasCount: 0,
+    // For a key that is a list, it goes through all anchors before it, which can take hours.
+    stringKeys: true,
   });
   if (!Array.isArray(read)) throw new Error("the answer is not a list");
   return read as Row[];
