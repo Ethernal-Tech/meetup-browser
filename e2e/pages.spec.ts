@@ -14,7 +14,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
     await page.goto("./");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Meetups and conferences");
-    const logo = page.getByAltText("Ethernal");
+    const logo = page.getByRole("img", { name: "Ethernal" });
     await expect(logo).toHaveJSProperty("complete", true);
     expect(await logo.evaluate((image: HTMLImageElement) => image.currentSrc)).toContain(
       colorScheme === "dark" ? "logo-light.svg" : "logo-dark.svg",

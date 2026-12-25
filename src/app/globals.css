@@ -13,6 +13,40 @@
   --link: light-dark(#5b2fa9, #f5c451);
 }
 
+/* A chosen theme, whatever the system says. public/theme.js and the switch in the header set it. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* The logo with dark ink stands on a light page, the one with light ink on a dark page. */
+.logo-light {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    .logo-light {
+      display: block;
+    }
+    .logo-dark {
+      display: none;
+    }
+  }
+}
+
+:root[data-theme="dark"] {
+  .logo-light {
+    display: block;
+  }
+  .logo-dark {
+    display: none;
+  }
+}
+
 @theme inline {
   --color-page: var(--page);
   --color-surface: var(--surface);
