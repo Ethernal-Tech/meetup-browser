@@ -280,12 +280,12 @@ for (const width of [390, 1024, 1280]) {
 
 test("says what an event is, where its link goes and that it is on now", async ({ page }) => {
   await serveEvents(page, [
-    event("Long hackathon", { startsAt: day(-3), endsAt: day(3), description: "Build things together.", provider: "Luma", language: "sr" }),
+    event("Long hackathon", { startsAt: day(-3), endsAt: day(3), description: "Build things together.", organizer: "AI Guild", provider: "Luma", language: "sr" }),
   ], []);
   await page.goto("./");
   const row = page.locator("tbody tr");
   await expect(row).toContainText("Build things together.");
-  await expect(row).toContainText("Page on Luma · Serbian");
+  await expect(row).toContainText("AI Guild · Page on Luma · Serbian");
   await expect(row).toContainText("On now");
   await expect(row.getByRole("link")).toHaveAccessibleName("Long hackathon (opens in a new tab)");
   // No event says a price, so there is no column of dashes.
@@ -297,6 +297,18 @@ test("sorts by language from the list of choices, on a wide screen too", async (
   await open(page);
   await page.getByLabel("Sort by").selectOption("language");
   await expect(titles(page)).toHaveText(["Model builders", "Cloud summit", "Rust evening", "Security days"]);
+});
+
+test("two quick places add up, and each is taken off on its own", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Serbia & region", exact: true }).click();
+  await page.getByRole("button", { name: "Online or hybrid", exact: true }).click();
+  await expect(titles(page)).toHaveText(["Rust evening", "Model builders", "Cloud summit"]);
+  // Online events are listed now, so nothing says that they are not.
+  await expect(page.getByText("Serbia & region is Serbia")).toBeHidden();
+  await page.getByRole("button", { name: "Remove Where: Serbia & region" }).click();
+  await expect(titles(page)).toHaveText(["Model builders", "Cloud summit"]);
+  await expect(page).toHaveURL(/\?where=online$/);
 });
 
 test("says which countries the region is", async ({ page }) => {
