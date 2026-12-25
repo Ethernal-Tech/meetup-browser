@@ -148,7 +148,10 @@ jobs:
       # It comes from a job that runs code of others, so only topics by the ids of events get in.
       - run: |
           file="$RUNNER_TEMP/topics/topics.json"
-          test -f "$file" && test ! -L "$file" && test "$(stat -c %s "$file")" -lt 2000000
+          # Each on its own line: in a chain with "&&", a test that fails would not stop the step.
+          test -f "$file"
+          test ! -L "$file"
+          test "$(stat -c %s "$file")" -lt 2000000
           jq -e 'type == "object" and all(keys[]; test("^[a-z0-9-]{1,60}$"))
             and all(.[]; type == "array" and length <= 3 and all(.[]; type == "string" and test("^[a-z-]{1,20}$")))' "$file" > /dev/null
           cp "$file" scripts/topics.json
