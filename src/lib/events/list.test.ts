@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { labelOf } from "./labels";
-import { facetOptions, listOf, onNow, pageOf, whenText } from "./list";
+import { facetOptions, listOf, onNow, pageOf, placeOptions, removals, whenText } from "./list";
 import { defaultQuery, parseQuery, type Query } from "./query";
+import { topics } from "./topics";
 import type { MergedEvent } from "./types";
 
 const clock = { today: "2026-12-25", zone: "Europe/Belgrade" };
@@ -60,7 +61,7 @@ test.each([
   ["topic=ai&format=online", ["ai"]],
   ["format=hybrid", ["berlin"]],
   ["country=RS&country=DE", ["nis", "berlin"]],
-  ["country=-", ["ai"]],
+  ["country=-", []],
   ["city=Ni%C5%A1", ["nis"]],
   ["price=free", ["ai"]],
   ["organizer=Ant", ["berlin"]],
@@ -106,20 +107,18 @@ test.each([
   ["topic", ["ai", "berlin", "nis", "tokyo"]],
   ["format", ["berlin", "tokyo", "nis", "ai"]],
   ["place", ["berlin", "tokyo", "nis", "ai"]],
-  ["organizer", ["berlin", "ai", "tokyo", "nis"]],
   ["source", ["berlin", "tokyo", "nis", "ai"]],
 ])("sorts by %s, what is not stated last", (column, ids) => {
   expect(found(`sort=${column}`)).toEqual(ids);
 });
 
-test("sorts by language and by the site of the event's page", () => {
+test("sorts by language", () => {
   const list = [
     event("a", { language: "sr", provider: "Meetup" }),
     event("b", { language: "en", provider: null }),
     event("c", { language: null, provider: "Luma" }),
   ];
   expect(found("sort=language", list)).toEqual(["b", "a", "c"]);
-  expect(found("sort=provider", list)).toEqual(["c", "a", "b"]);
 });
 
 test.each(["constructor", "__proto__", "toString"])("a value from the address is only a word: %s", (value) => {
@@ -132,7 +131,7 @@ test("an event without a site of registration has its own", () => {
 });
 
 test("sorts the other way round too, what is not stated still last", () => {
-  expect(found("sort=organizer&dir=desc")).toEqual(["ai", "berlin", "tokyo", "nis"]);
+  expect(found("sort=language&dir=desc", [event("a", { language: "en" }), event("b"), event("c", { language: "sr" })])).toEqual(["c", "a", "b"]);
 });
 
 test("gives each filter its values, counted as if it were not set", () => {
@@ -141,9 +140,13 @@ test("gives each filter its values, counted as if it were not set", () => {
     { value: "DE", label: "Germany", count: 1 },
     { value: "JP", label: "Japan", count: 1 },
     { value: "RS", label: "Serbia", count: 1 },
-    { value: "-", label: "Not stated", count: 1 },
   ]);
-  expect(facetOptions(events, query, clock, "format")).toEqual([{ value: "in-person", label: "In person", count: 1 }]);
+  expect(facetOptions(events, query, clock, "format")).toEqual([
+    { value: "hybrid", label: "Hybrid", count: 0 },
+    { value: "in-person", label: "In person", count: 1 },
+    { value: "unknown", label: "Not stated", count: 0 },
+    { value: "online", label: "Online", count: 0 },
+  ]);
 });
 
 test("a chosen value stays in its filter when nothing matches it", () => {
@@ -180,4 +183,70 @@ test.each([
   ["2027-03-09", null, false],
 ])("from %s to %s is on now, on 10 March: %s", (startsAt, endsAt, expected) => {
   expect(onNow(event("a", { startsAt, endsAt }), { today: "2027-03-10", zone: "UTC" })).toBe(expected);
+});
+
+test("places add up", () => {
+  expect(found("where=online&country=DE")).toEqual(["ai", "berlin"]);
+  expect(found("where=online&country=JP")).toEqual(["tokyo", "ai", "berlin"]);
+  expect(found("where=online&where=region")).toEqual(["nis", "ai", "berlin"]);
+  expect(found("where=region&country=JP&kind=conference")).toEqual(["nis"]);
+});
+
+test("every topic and format is listed", () => {
+  const offered = facetOptions(events, defaultQuery, clock, "topic");
+  expect(offered.map(({ value }) => value)).toEqual(expect.arrayContaining(Object.keys(topics)));
+  expect(offered.find(({ value }) => value === "sales")).toEqual({ value: "sales", label: "Sales", count: 0 });
+  expect(facetOptions([], defaultQuery, clock, "format")).toHaveLength(4);
+});
+
+test("counts each place as if no place were chosen", () => {
+  const query = parseQuery(new URLSearchParams("where=region&country=JP"));
+  expect(placeOptions(events, query, clock)).toEqual([
+    { value: "online", label: "Online or hybrid", count: 2 },
+    { value: "region", label: "Serbia & region", count: 1 },
+    { value: "europe", label: "Europe", count: 2 },
+  ]);
+  expect(facetOptions(events, query, clock, "country").map(({ value, count }) => [value, count])).toEqual([
+    ["DE", 1],
+    ["JP", 1],
+    ["RS", 1],
+  ]);
+});
+
+test("online is not an unknown country", () => {
+  const list = [event("web", { format: "online" }), event("hall", { format: "in-person" })];
+  expect(facetOptions(list, defaultQuery, clock, "country")).toEqual([{ value: "-", label: "Not stated", count: 1 }]);
+  expect(found("country=-", list)).toEqual(["hall"]);
+});
+
+test("says what each filter hides", () => {
+  const query = parseQuery(new URLSearchParams("kind=meetup&text=zzz&topic=cloud&where=europe&from=2027-01-01"));
+  expect(listOf(events, query, clock)).toEqual([]);
+  const ways = removals(events, query, clock);
+  expect(ways.map(({ label, count }) => [label, count])).toEqual([
+    ["Type: Meetup", 0],
+    ["Search: “zzz”", 1],
+    ["Topic: Cloud & DevOps", 0],
+    ["Place: Europe", 0],
+    ["From: 1 Jan 2027", 0],
+  ]);
+  expect(ways[1]!.next).toEqual({ text: "" });
+});
+
+test("says that an event has no topic yet", () => {
+  expect(labelOf("topic", "-")).toBe("No topic yet");
+});
+
+test("takes off one value of a filter, a period or an end at a time", () => {
+  const query = parseQuery(new URLSearchParams("topic=cloud&topic=ai&country=DE&when=month"));
+  const ways = removals(events, query, clock);
+  expect(ways.map(({ label, count }) => [label, count])).toEqual([
+    ["Topic: Cloud & DevOps", 0],
+    ["Topic: AI & data", 0],
+    ["Place: Germany", 1],
+    ["When: Next 30 days", 1],
+  ]);
+  expect(ways[0]!.next).toEqual({ selected: { ...query.selected, topic: ["ai"] } });
+  const to = removals(events, parseQuery(new URLSearchParams("to=2026-12-20")), clock);
+  expect(to.map(({ label, count }) => [label, count])).toEqual([["To: 20 Dec 2026", 4]]);
 });

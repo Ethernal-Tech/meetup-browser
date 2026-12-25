@@ -116,7 +116,7 @@ test("sorts by a click on a column, and turns round on the next", async ({ page 
   await expect(titles(page)).toHaveText(["Security days", "Rust evening", "Model builders", "Cloud summit"]);
   await expect(page).toHaveURL(/sort=title&dir=desc/);
   // Each column can sort.
-  for (const name of ["When", "Type", "Topics", "Format", "Place", "Organizer", "Source", "Price"]) {
+  for (const name of ["When", "Type", "Topics", "Format", "Place", "Source", "Price"]) {
     await page.getByRole("columnheader", { name }).getByRole("button").click();
     await expect(page.getByRole("columnheader", { name })).toHaveAttribute("aria-sort", "ascending");
     await expect(titles(page)).toHaveCount(4);
@@ -223,10 +223,10 @@ test("says how many unsorted events a topic hides, and shows them when asked", a
   await open(page);
   await choose(page, "Topic", "AI & data");
   await expect(titles(page)).toHaveCount(2);
-  await expect(page.getByText("1 event not sorted by topic yet is hidden")).toBeHidden();
+  await expect(page.getByText("1 event with no topic yet is hidden")).toBeHidden();
   await serveEvents(page, [...upcoming, event("Unsorted talk")]);
   await page.reload();
-  await expect(page.getByText("1 event not sorted by topic yet is hidden")).toBeVisible();
+  await expect(page.getByText("1 event with no topic yet is hidden")).toBeVisible();
   await page.getByRole("button", { name: "Include it" }).click();
   await expect(titles(page)).toHaveText(["Model builders", "Unsorted talk", "Cloud summit"]);
 });
@@ -280,12 +280,12 @@ for (const width of [390, 1024, 1280]) {
 
 test("says what an event is, where its link goes and that it is on now", async ({ page }) => {
   await serveEvents(page, [
-    event("Long hackathon", { startsAt: day(-3), endsAt: day(3), description: "Build things together.", provider: "Luma", language: "sr" }),
+    event("Long hackathon", { startsAt: day(-3), endsAt: day(3), description: "Build things together.", organizer: "AI Guild", provider: "Luma", language: "sr" }),
   ], []);
   await page.goto("./");
   const row = page.locator("tbody tr");
   await expect(row).toContainText("Build things together.");
-  await expect(row).toContainText("Page on Luma · Serbian");
+  await expect(row).toContainText("AI Guild · Page on Luma · Serbian");
   await expect(row).toContainText("On now");
   await expect(row.getByRole("link")).toHaveAccessibleName("Long hackathon (opens in a new tab)");
   // No event says a price, so there is no column of dashes.
@@ -293,12 +293,28 @@ test("says what an event is, where its link goes and that it is on now", async (
   await expect(page.getByText("Times are in your zone")).toBeHidden();
 });
 
-test("sorts by language and by site from the list of choices, on a wide screen too", async ({ page }) => {
+test("sorts by language from the list of choices, on a wide screen too", async ({ page }) => {
   await open(page);
   await page.getByLabel("Sort by").selectOption("language");
   await expect(titles(page)).toHaveText(["Model builders", "Cloud summit", "Rust evening", "Security days"]);
-  await page.getByLabel("Sort by").selectOption("provider");
-  await expect(titles(page).first()).toHaveText("Model builders");
+});
+
+test("two quick places add up, and each is taken off on its own", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Serbia & region", exact: true }).click();
+  await page.getByRole("button", { name: "Online or hybrid", exact: true }).click();
+  await expect(titles(page)).toHaveText(["Rust evening", "Model builders", "Cloud summit"]);
+  // Online events are listed now, so nothing says that they are not.
+  await expect(page.getByText("Serbia & region is Serbia")).toBeHidden();
+  await page.getByRole("button", { name: "Remove Where: Serbia & region" }).click();
+  await expect(titles(page)).toHaveText(["Model builders", "Cloud summit"]);
+  await expect(page).toHaveURL(/\?where=online$/);
+});
+
+test("says nothing of events without a country when they are asked for", async ({ page }) => {
+  await open(page, "?where=region&country=-");
+  await expect(page.getByRole("button", { name: "Remove Where: Serbia & region" })).toBeVisible();
+  await expect(page.getByText("Serbia & region is Serbia")).toBeHidden();
 });
 
 test("says which countries the region is", async ({ page }) => {

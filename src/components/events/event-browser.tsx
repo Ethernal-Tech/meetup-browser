@@ -75,8 +75,8 @@ export function EventBrowser() {
 
           {unsorted > 0 && (
             <p className="flex flex-wrap items-center gap-3 border border-line px-3 py-2">
-              {unsorted === 1 ? "1 event" : `${unsorted} events`} not sorted by topic yet{" "}
-              {unsorted === 1 ? "is" : "are"} hidden.
+              {unsorted === 1 ? "1 event" : `${unsorted} events`} with no topic yet {unsorted === 1 ? "is" : "are"}{" "}
+              hidden.
               <button
                 type="button"
                 className="chip"

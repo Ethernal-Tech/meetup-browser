@@ -13,21 +13,19 @@ const columnNames: Record<Column, string> = {
   topic: "Topics",
   format: "Format",
   place: "Place",
-  organizer: "Organizer",
   source: "Source",
   price: "Price",
 };
-const sortNames: Record<Sort, string> = { ...columnNames, language: "Language", provider: "Event page" };
+const sortNames: Record<Sort, string> = { ...columnNames, language: "Language" };
 
 /** Shares of the width, so that no long word of a source can stretch the table. */
 const widths: Record<Column, string> = {
   date: "w-[11%]",
-  title: "w-[21%]",
+  title: "w-[32%]",
   kind: "w-[8.5%]",
   topic: "w-[13%]",
   format: "w-[7.5%]",
   place: "w-[11%]",
-  organizer: "w-[11%]",
   source: "w-[11%]",
   price: "w-[6%]",
 };
@@ -61,8 +59,8 @@ function Cell({ column, children }: { column: Column; children: React.ReactNode 
 }
 
 /** What an event says of itself under its title. */
-const notesOf = ({ provider, language }: MergedEvent) =>
-  [provider && `Page on ${provider}`, language && labelOf("language", language)].filter(Boolean).join(" · ");
+const notesOf = ({ organizer, provider, language }: MergedEvent) =>
+  [organizer, provider && `Page on ${provider}`, language && labelOf("language", language)].filter(Boolean).join(" · ");
 
 function sorted(query: Query, column: Column): Partial<Query> {
   const descending = query.sort === column ? !query.descending : descendingByDefault(column, query.past);
@@ -165,7 +163,7 @@ export function EventTable({
                 {event.description && (
                   <span className="line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]">{event.description}</span>
                 )}
-                {notesOf(event) && <span className="block text-sm text-muted">{notesOf(event)}</span>}
+                {notesOf(event) && <span className="block text-sm text-muted [overflow-wrap:anywhere]">{notesOf(event)}</span>}
               </td>
               <Cell column="kind">{kindNames[event.kind]}</Cell>
               <Cell column="topic">
@@ -173,7 +171,6 @@ export function EventTable({
               </Cell>
               <Cell column="format">{event.format === "unknown" ? null : formatNames[event.format]}</Cell>
               <Cell column="place">{placeText(event)}</Cell>
-              <Cell column="organizer">{event.organizer}</Cell>
               <Cell column="source">{[event.sourceId, ...event.alsoIn].map(sourceName).join(", ")}</Cell>
               {priced && <Cell column="price">{event.price === "unknown" ? null : priceNames[event.price]}</Cell>}
             </tr>
