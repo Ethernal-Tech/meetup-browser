@@ -3,6 +3,8 @@
 import path from "node:path";
 import { sortTopics } from "../src/lib/ai/sort";
 import { combine } from "./combine";
+import { politeGet } from "./get";
+import { directLinks } from "./links";
 import { readSources } from "./read-sources";
 import { readTopics, toSort, withTopics, writeTopics } from "./topics";
 import { readKept, writeEvents, writeKept } from "./write-events";
@@ -15,7 +17,15 @@ const topicsFile = path.join(import.meta.dirname, "topics.json");
 
 const now = new Date();
 const { kept: before, problem } = await readKept(keptFile);
-const readings = await readSources(now);
+const get = politeGet();
+const readings = await readSources(now, get);
+const devEvents = readings["dev-events"];
+if (!(devEvents instanceof Error)) {
+  const { events, problems } = await directLinks(devEvents.events, before["dev-events"] ?? [], get);
+  devEvents.events = events;
+  // First, because only the first problems of a source are printed.
+  devEvents.problems.unshift(...problems);
+}
 const { kept, upcoming, past, notes } = combine(before, readings, now);
 
 // A warning is shown on the page of the run.
