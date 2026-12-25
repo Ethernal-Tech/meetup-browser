@@ -3,19 +3,33 @@
 import path from "node:path";
 import { sortTopics } from "../src/lib/ai/sort";
 import { combine } from "./combine";
+import { politeGet } from "./get";
+import { directLinks, readLinks } from "./links";
 import { readSources } from "./read-sources";
 import { readTopics, toSort, withTopics, writeTopics } from "./topics";
-import { readKept, writeEvents, writeKept } from "./write-events";
+import { readKept, writeEvents, writeKept, writeLinks } from "./write-events";
 
 const root = path.join(import.meta.dirname, "..");
 /** Outside public/, so that it is not published. The GitHub Action caches it. */
 const keptFile = path.join(root, ".data/readings.json");
+/** Cached with it: where the pages of dev.events lead, so that each is read only once. */
+const linksFile = path.join(root, ".data/links.json");
 /** In the repository, so that every event is sorted only once. */
 const topicsFile = path.join(import.meta.dirname, "topics.json");
 
 const now = new Date();
 const { kept: before, problem } = await readKept(keptFile);
-const readings = await readSources(now);
+const get = politeGet();
+const readings = await readSources(now, get);
+const devEvents = readings["dev-events"];
+if (!(devEvents instanceof Error)) {
+  const { events, links, problems } = await directLinks(devEvents.events, await readLinks(linksFile), get);
+  devEvents.events = events;
+  // At once: the pages took minutes to read, and what follows can still fail.
+  await writeLinks(linksFile, links);
+  // First, because only the first problems of a source are printed.
+  devEvents.problems.unshift(...problems);
+}
 const { kept, upcoming, past, notes } = combine(before, readings, now);
 
 // A warning is shown on the page of the run.

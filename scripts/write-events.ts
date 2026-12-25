@@ -5,6 +5,7 @@ import { newEvent } from "../src/lib/events/new-event";
 import type { EventList, ListedEvent, MergedEvent } from "../src/lib/events/types";
 import { sourceIds, sources } from "../src/lib/sources/catalog";
 import type { Kept } from "./combine";
+import type { Links } from "./links";
 
 /** A file is replaced only once it is written whole. */
 async function replace(file: string, content: unknown) {
@@ -24,6 +25,8 @@ export async function writeEvents(
 }
 
 export const writeKept = (file: string, kept: Partial<Kept>) => replace(file, kept);
+
+export const writeLinks = (file: string, links: Links) => replace(file, links);
 
 /** The event as a reader would make it today, with the id it has, or `null`. */
 function checked(value: unknown, sourceId: string): ListedEvent | null {

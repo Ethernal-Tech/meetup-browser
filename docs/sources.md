@@ -15,7 +15,7 @@ One site gets at most one request in a second. `npm run sources:check` shows wha
 | [OWASP events](https://github.com/OWASP/owasp.github.io) | CC BY-SA 4.0 | Credit the source, link the licence, say that we shortened the text. What we change keeps the licence |
 | [Linux Foundation events](https://events.linuxfoundation.org/) | [Terms](https://www.linuxfoundation.org/terms): content under CC BY 3.0 | Credit the source, link the licence, say that we shortened the text |
 | [developers.events](https://github.com/scraly/developers-conferences-agenda) | The data is CC BY-NC 4.0, and this site is free and without advertisements | Credit the source, link the licence, say that we changed the form. It must go before this site ever earns money |
-| [dev.events](https://dev.events/) | No terms found. `robots.txt` allows its lists to be read. The owner of this project accepted the risk on 25 December 2026 | Take only facts: name, day, place and address. Never its descriptions. Name the source, and stop when asked |
+| [dev.events](https://dev.events/) | No terms found. `robots.txt` allows its pages to be read. The owner of this project accepted the risk on 25 December 2026, for the lists and for the page of each event | Take only facts: name, day, place and address. Never its descriptions. The page of an event is read for one address: where its "Visit" link leads, so that a visitor goes straight there. Name the source, and stop when asked |
 | Our own list, still to be made | Facts that we write down ourselves, with a link | Check them by hand |
 
 ## A risk that is accepted

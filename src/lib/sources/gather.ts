@@ -62,7 +62,7 @@ const providers: [RegExp, string][] = [
   [/^(www\.)?linkedin\.com$/, "LinkedIn"],
 ];
 
-function providerOf(address: string): string | null {
+export function providerOf(address: string): string | null {
   const host = URL.parse(address)?.hostname ?? "";
   return providers.find(([pattern]) => pattern.test(host))?.[1] ?? null;
 }
