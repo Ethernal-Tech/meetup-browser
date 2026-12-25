@@ -44,3 +44,11 @@ test("unsorted events join a grouped choice", async ({ page }) => {
   await page.getByRole("button", { name: "Include it" }).click();
   await expect(titles(page)).toHaveText(["Both fields", "Not sorted"]);
 });
+
+test("what was chosen stands first, above the groups", async ({ page }) => {
+  await page.goto("./?topic=networking");
+  await openTopics(page);
+  const menu = page.getByRole("group", { name: "Topic", exact: true });
+  await expect(menu.getByRole("checkbox").first()).toHaveAccessibleName(/^Networking /);
+  await expect(box(page, "Networking")).toHaveCount(1);
+});

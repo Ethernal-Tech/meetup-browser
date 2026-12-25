@@ -37,8 +37,10 @@ function Choices({
     .sort((a, b) => Number(first.includes(b.value)) - Number(first.includes(a.value)))
     .slice(0, mostShown);
   // Each group under its heading, in the order in which the options came. What has none comes last.
+  // What was chosen stays above the headings.
+  const rest = shown.filter(({ value }) => !first.includes(value));
   const groups = [...new Set(options.map(({ group }) => group))]
-    .map((group) => ({ group, rows: shown.filter((option) => option.group === group) }))
+    .map((group) => ({ group, rows: rest.filter((option) => option.group === group) }))
     .filter(({ rows }) => rows.length > 0);
 
   const row = ({ value, label, count }: Option) => (
@@ -71,6 +73,7 @@ function Choices({
       )}
       {/* A menu scrolls as a whole; only the panel gives a long list a box of its own. */}
       <div className="max-h-72 overflow-y-auto [.menu_&]:max-h-none [.menu_&]:overflow-visible">
+        {shown.filter(({ value }) => first.includes(value)).map(row)}
         {groups.map(({ group, rows }) =>
           group ? (
             <div key={group} role="group" aria-label={group}>
