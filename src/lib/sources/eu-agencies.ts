@@ -17,10 +17,13 @@ function between(text: string, from: string, to: string, at = 0): string | null 
   return end < 0 ? null : text.slice(start + from.length, end);
 }
 
-/** The items of a feed. A title or a link is written with entities, a summary is HTML written so. */
-export function feedItems(rss: string): FeedItem[] {
+/**
+ * The first `most` items of a feed. A title or a link is written with entities, a summary is HTML
+ * written so.
+ */
+export function feedItems(rss: string, most = 100): FeedItem[] {
   return rss
-    .split("<item>")
+    .split("<item>", most + 1)
     .slice(1)
     .filter((part) => part.includes("</item>"))
     .map((part) => {
@@ -78,14 +81,17 @@ function daysOf(written: string): [string, string | null] | null {
 }
 
 /** A part of an address without its post code and the code of its state, or "". */
-const townIn = (part: string) =>
-  part
+function townIn(part: string): string {
+  const words = part
     .split(" ")
     .filter((word) => !/\d/.test(word) && !/^[A-Z]{2}$/.test(word))
     .join(" ")
     .replace(/-[A-Z]{2}$/, "")
-    // "Barcelona Barcelona" stands in one of them.
-    .replace(/^(.+) \1$/, "$1");
+    .split(" ");
+  // "Barcelona Barcelona" stands in one of them.
+  const half = words.slice(0, words.length / 2).join(" ");
+  return half === words.slice(words.length / 2).join(" ") ? half : words.join(" ");
+}
 
 /** The city and the country at the end of an address, when the country is one that we know. */
 function placeIn(address: string, warn: Warn) {
@@ -124,12 +130,14 @@ function read(item: FeedItem & { page: string }) {
 }
 
 export function readEuAgencies(items: readonly (FeedItem & { page: string })[]): Reading {
-  return gather(items, (item, warn) => {
+  // A wrong row is named by `name`.
+  const rows = items.map((item) => ({ ...item, name: item.title }));
+  return gather(rows, (item, warn) => {
     const { written, address } = read(item);
     const days = daysOf(written);
     if (!days) {
       // Never the day of publication, nor a day in running text, where deadlines stand too.
-      warn("no sure day:", `${item.title}, ${written}`);
+      warn("no sure day:", written);
       return null;
     }
     const online = /^online(?: only)?$/i.test(address);

@@ -107,6 +107,24 @@ test.each([
   expect(problems).toHaveLength(1);
 });
 
+test("says which text gave no sure day", () => {
+  const { problems } = readEuAgencies([item(eic, eventPage("", "22–24 February 2027"))]);
+  expect(problems).toEqual(['"An event": no sure day: "22–24 February 2027"']);
+});
+
+test.each([
+  ["Where", eic, eventPage("", "1 March 2027", where("", `${"a ".repeat(500_000)}, Spain`))],
+  [
+    "the header line",
+    "https://energy-poverty.ec.europa.eu/x",
+    bannerPage(`1 March 2027 | ${"a ".repeat(500_000)}, Spain`),
+  ],
+])("a very long address in %s is read quickly", (_, link, page) => {
+  const began = Date.now();
+  readEuAgencies([item(link, page)]);
+  expect(Date.now() - began).toBeLessThan(2_000);
+});
+
 test("takes a header line only from the site that has one", () => {
   const page = bannerPage("22 February 2027 – 24 February 2027 | Vilnius, Lithuania");
   expect(readEuAgencies([item(eic, page)]).events).toEqual([]);
@@ -134,6 +152,10 @@ describe("the feed", () => {
       { title: "Days of R&D", link: "https://cinea.ec.europa.eu/a_en?x=1&y=2", summary: "Join us." },
       { title: "B", link: "", summary: "" },
     ]);
+  });
+
+  test("is read no further than is needed to know that it is long", () => {
+    expect(feedItems(rss("<item><title>A</title></item>".repeat(5_000)), 31)).toHaveLength(31);
   });
 
   test("that is no feed gives nothing, at once", () => {

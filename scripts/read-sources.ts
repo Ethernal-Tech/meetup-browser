@@ -49,6 +49,10 @@ const euFeeds = [
 ];
 /** Of one feed. Each event is a page to read. */
 const mostItems = 30;
+/** Their feeds and pages are far smaller, and all pages of a refresh are kept at once. */
+const small = { largest: 1_000_000 };
+/** For all pages. A link may lead to a page that sends a byte now and then, and others wait for this. */
+const longestReading = 5 * 60_000;
 
 /** A feed is text of others, so only a page of the Union is asked for. */
 function pageOfTheUnion(link: string): string | null {
@@ -61,19 +65,22 @@ function pageOfTheUnion(link: string): string | null {
 async function readEu(get: Get): Promise<Reading> {
   const problems: string[] = [];
   let partial = false;
-  const feeds = await Promise.allSettled(euFeeds.map((address) => get(address)));
+  /** Something was not read, so what is missing may well still be there. */
+  const missed = (problem: string) => {
+    problems.push(problem);
+    partial = true;
+  };
+  const feeds = await Promise.allSettled(euFeeds.map((address) => get(address, small)));
   const items = feeds.flatMap((feed, i) => {
     const host = new URL(euFeeds[i]!).hostname;
     if (feed.status === "rejected") {
-      problems.push(`the feed of ${host} cannot be read`);
-      partial = true;
+      missed(`the feed of ${host} cannot be read`);
       return [];
     }
-    const listed = feedItems(String(feed.value));
-    if (listed.length > mostItems) {
-      problems.push(`the feed of ${host} has more than ${mostItems} events`);
-      partial = true;
-    }
+    const listed = feedItems(String(feed.value), mostItems + 1);
+    // Such as a page that says the site is away.
+    if (listed.length === 0) missed(`the feed of ${host} names no event`);
+    if (listed.length > mostItems) missed(`the feed of ${host} has more than ${mostItems} events`);
     return listed.slice(0, mostItems).flatMap((item): FeedItem[] => {
       const link = pageOfTheUnion(item.link);
       if (link) return [{ ...item, link }];
@@ -81,14 +88,30 @@ async function readEu(get: Get): Promise<Reading> {
       return [];
     });
   });
-  const pages = await Promise.allSettled(items.map(({ link }) => get(link)));
-  const found = items.flatMap((item, i) => {
-    const page = pages[i]!;
-    if (page.status === "fulfilled") return [{ ...item, page: String(page.value) }];
-    problems.push(`a page cannot be read: ${quoted(item.link)}`);
-    partial = true;
-    return [];
-  });
+
+  // Each page once, and those of one site in turn.
+  const sites = new Map<string, Map<string, FeedItem>>();
+  for (const item of items) {
+    const { hostname } = new URL(item.link);
+    sites.set(hostname, (sites.get(hostname) ?? new Map()).set(item.link, item));
+  }
+  const until = Date.now() + longestReading;
+  const found: (FeedItem & { page: string })[] = [];
+  await Promise.all(
+    [...sites].map(async ([host, pages]) => {
+      let left = pages.size;
+      for (const item of pages.values()) {
+        if (Date.now() >= until) break;
+        left -= 1;
+        try {
+          found.push({ ...item, page: String(await get(item.link, small)) });
+        } catch {
+          missed(`a page cannot be read: ${quoted(item.link)}`);
+        }
+      }
+      if (left > 0) missed(`${left} pages of ${host} were not read in time`);
+    }),
+  );
   const reading = readEuAgencies(found);
   return { events: reading.events, problems: [...problems, ...reading.problems], partial };
 }
