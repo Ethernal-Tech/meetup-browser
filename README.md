@@ -24,7 +24,8 @@ npm run dev    # http://localhost:3100
 | `npm run typecheck`, `npm run lint` | Checks of the code. |
 | `npm run build` | Writes the site to `out/`. Set `NEXT_PUBLIC_SITE_URL` to its address, and `NEXT_PUBLIC_BASE_PATH=/name` when it is not at the root of that. |
 
-`.github/workflows/site.yml` checks every pull request, and publishes `main`.
+`.github/workflows/site.yml` checks every pull request, and publishes `main`. For that, GitHub Pages
+must be on in the settings of the repository, with "GitHub Actions" as its source.
 
 ## Sources
 

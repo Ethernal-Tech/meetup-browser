@@ -4,17 +4,17 @@ What the terms of each source say about a script that reads it once a day and sh
 place, a short excerpt, a link back and the name of the source. Read on 25 December 2026. This is our
 reading, not legal advice.
 
-A source is read only when it stands under "Used". Everything else needs the permission of its owner.
+Nothing is read yet. A source will be read only when it stands under "May be used". Everything else
+needs the permission of its owner.
 
-## Used
+## May be used
 
 | Source | Why | What we must do |
 | --- | --- | --- |
-| [confs.tech](https://github.com/tech-conferences/conference-data) | MIT licence | Keep the copyright notice |
-| [OWASP events](https://github.com/OWASP/owasp.github.io) | CC BY-SA 4.0 | Name the source and the licence. Changed data keeps the licence |
-| [Linux Foundation events](https://events.linuxfoundation.org/) | [Terms](https://www.linuxfoundation.org/terms): content under CC BY 3.0 | Name the source and the licence |
-| [dev.events](https://dev.events/) | No terms found. `robots.txt` allows every path that we read | Name the source, link to it, stop when asked |
-| `manual.json` | Facts that we write down ourselves, with a link | Check them by hand |
+| [confs.tech](https://github.com/tech-conferences/conference-data) | MIT licence | Keep the copyright and permission notice |
+| [OWASP events](https://github.com/OWASP/owasp.github.io) | CC BY-SA 4.0 | Credit the source, link the licence, say that we shortened the text. What we change keeps the licence |
+| [Linux Foundation events](https://events.linuxfoundation.org/) | [Terms](https://www.linuxfoundation.org/terms): content under CC BY 3.0 | Credit the source, link the licence, say that we shortened the text |
+| Our own list, still to be made | Facts that we write down ourselves, with a link | Check them by hand |
 
 ## Only with permission
 
@@ -37,5 +37,10 @@ A source is read only when it stands under "Used". Everything else needs the per
 
 ## Not decided
 
-We could not read the terms of online.marketing, cryptonomads.org and Eventbrite, and found none for
-The Recursive and the Founder Institute. They are not read until somebody has looked.
+We could not read the terms of online.marketing, cryptonomads.org and Eventbrite.
+
+We found no terms for [dev.events](https://dev.events/), The Recursive and the Founder Institute.
+That is not a permission: `robots.txt` of dev.events allows its lists to be read, but says nothing
+about showing them elsewhere.
+
+None of them will be read until this is settled.
