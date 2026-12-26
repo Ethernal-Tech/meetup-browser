@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { basePath, siteName } from "@/lib/site";
+import { ThemeSwitch } from "./theme-switch";
 
 const width = "mx-auto w-full max-w-[120rem] px-4 sm:px-6 lg:px-10";
 
@@ -9,19 +10,26 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="border-b border-line">
-        <div className={`${width} flex items-center py-3`}>
-          <Link href="/" className="flex items-center gap-3">
-            <picture>
-              <source
-                srcSet={`${basePath}/brand/logo-light.svg`}
-                media="(prefers-color-scheme: dark)"
+        <div className={`${width} flex flex-wrap items-center justify-between gap-x-2 gap-y-2 py-3 sm:gap-x-4`}>
+          <Link href="/" className="flex items-center gap-2 sm:gap-3">
+            {/* Both are here and the style shows one, so that the logo follows the chosen theme. */}
+            {(["dark", "light"] as const).map((ink) => (
+              // A small drawing in a static export: there is nothing to make smaller.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={ink}
+                className={`logo-${ink} h-7 w-auto sm:h-10`}
+                src={`${basePath}/brand/logo-${ink}.svg`}
+                alt="Ethernal"
+                width={118}
+                height={40}
               />
-              <img src={`${basePath}/brand/logo-dark.svg`} alt="Ethernal" width={118} height={40} />
-            </picture>
-            <span className="flex h-7 items-center border-l border-current/40 pl-3 text-lg leading-none font-semibold whitespace-nowrap">
+            ))}
+            <span className="flex h-7 items-center border-l border-current/40 pl-2 text-sm sm:pl-3 sm:text-lg leading-none font-semibold whitespace-nowrap">
               {siteName}
             </span>
           </Link>
+          <ThemeSwitch />
         </div>
       </header>
       <main className="@container flex-1">

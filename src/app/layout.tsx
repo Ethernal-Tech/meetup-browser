@@ -21,7 +21,13 @@ export const metadata: Metadata = {
 // scripts/policy.mjs adds the security policy to the finished pages.
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={geologica.variable}>
+    // The script of the theme sets `data-theme` before React starts.
+    <html lang="en" className={geologica.variable} suppressHydrationWarning>
+      <head>
+        {/* It must have run before the first paint, and next/script would write an inline script. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src={`${basePath}/theme.js`} />
+      </head>
       <body className="font-sans antialiased">{children}</body>
     </html>
   );

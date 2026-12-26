@@ -2,6 +2,7 @@
 
 import { formatNames, kindNames, labelOf, priceNames, sortWords, sourceName } from "@/lib/events/labels";
 import { onNow, placeText, whenText } from "@/lib/events/list";
+import { mapsUrl } from "@/lib/events/maps";
 import { columns, descendingByDefault, sorts, type Column, type Query, type Sort } from "@/lib/events/query";
 import { topics } from "@/lib/events/topics";
 import type { MergedEvent } from "@/lib/events/types";
@@ -68,6 +69,26 @@ const summaryOf = (event: MergedEvent) =>
   ]
     .filter(Boolean)
     .join(" · ");
+
+/** The place, which opens in Google Maps when it is one. */
+function Place({ event }: { event: MergedEvent }) {
+  const place = placeText(event);
+  const map = mapsUrl(event);
+  if (!place || !map) return place;
+  return (
+    <a
+      href={map}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${place}, open in Google Maps (opens in a new tab)`}
+      className="text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline"
+    >
+      {place}
+      {/* The space does not break, so that the arrow never stands on a line of its own. */}
+      <span aria-hidden>{"\u00a0↗"}</span>
+    </a>
+  );
+}
 
 function sorted(query: Query, column: Column): Partial<Query> {
   const descending = query.sort === column ? !query.descending : descendingByDefault(column, query.past);
@@ -181,7 +202,7 @@ export function EventTable({
               <Cell>{kindNames[event.kind]}</Cell>
               <Cell>{topicsOf(event)}</Cell>
               <Cell>{event.format === "unknown" ? null : formatNames[event.format]}</Cell>
-              <Cell card>{placeText(event)}</Cell>
+              <Cell card>{placeText(event) && <Place event={event} />}</Cell>
               <Cell>{sourcesOf(event)}</Cell>
               {priced && <Cell>{event.price === "unknown" ? null : priceNames[event.price]}</Cell>}
               <td className="break-words xl:hidden">{summaryOf(event)}</td>

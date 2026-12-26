@@ -196,7 +196,7 @@ test("places add up", () => {
 test("every topic and format is listed", () => {
   const offered = facetOptions(events, defaultQuery, clock, "topic");
   expect(offered.map(({ value }) => value)).toEqual(expect.arrayContaining(Object.keys(topics)));
-  expect(offered.find(({ value }) => value === "sales")).toEqual({ value: "sales", label: "Sales", count: 0 });
+  expect(offered.find(({ value }) => value === "sales")).toEqual({ value: "sales", label: "Sales", count: 0, group: "Business" });
   expect(facetOptions([], defaultQuery, clock, "format")).toHaveLength(4);
 });
 
@@ -281,3 +281,47 @@ test("a group of the panel says both ends of a range of days", () => {
   const query = parseQuery(new URLSearchParams("from=2027-01-01&to=2027-01-31&past=1"));
   expect(chosenText(query, ["time"])).toBe(`Past, From: ${written("2027-01-01")}, To: ${written("2027-01-31")}`);
 });
+
+const mixed = [
+  event("both", { topics: ["ai", "health"] }),
+  event("health", { startsAt: "2027-01-11", topics: ["health"] }),
+  event("ai", { startsAt: "2027-01-12", topics: ["ai"] }),
+  event("unsorted", { startsAt: "2027-01-13" }),
+];
+
+test("groups of topics narrow each other", () => {
+  expect(found("topic=health&topic=ai", mixed)).toEqual(["both"]);
+  expect(found("topic=health&topic=energy", mixed)).toEqual(["both", "health"]);
+  expect(found("topic=health&topic=ai&topic=-", mixed)).toEqual(["both", "unsorted"]);
+  expect(found("topic=health&topic=ai&topic=sales", mixed)).toEqual([]);
+});
+
+test("an unknown topic matches nothing", () => {
+  expect(found("topic=toString", mixed)).toEqual([]);
+  expect(found("topic=__proto__", mixed)).toEqual([]);
+  expect(found("topic=nonsense&topic=ai", mixed)).toEqual(["both", "ai"]);
+  expect(found("topic=nonsense&topic=-", mixed)).toEqual(["unsorted"]);
+});
+
+test("a topic is counted without the choices of its own group", () => {
+  const offered = facetOptions(mixed, parseQuery(new URLSearchParams("topic=health&topic=ai")), clock, "topic");
+  const count = (value: string) => offered.find((option) => option.value === value)!.count;
+  // In the domain: what the chosen technology leaves. In technology: what the chosen domain leaves.
+  expect([count("health"), count("energy"), count("ai"), count("cloud"), count("-")]).toEqual([1, 0, 1, 0, 1]);
+});
+
+test("topic options say their group, in the order of the groups", () => {
+  const offered = facetOptions(mixed, parseQuery(new URLSearchParams("topic=nonsense")), clock, "topic");
+  const groups = offered.map(({ group }) => group);
+  expect([...new Set(groups)]).toEqual(["Technology", "Domain", "Business", undefined]);
+  expect(offered.filter(({ group }) => !group).map(({ value }) => value)).toEqual(["nonsense", "-"]);
+});
+
+test.each(["topic=health&topic=ai", "topic=health&topic=energy&topic=ai", "topic=health&topic=ai&topic=-", "topic=ai&topic=nonsense&topic=other"])(
+  "says how many a removal would give: %s",
+  (search) => {
+    const query = parseQuery(new URLSearchParams(search));
+    const offered = removals(mixed, query, clock);
+    expect(offered.map(({ count }) => count)).toEqual(offered.map(({ next }) => listOf(mixed, { ...query, ...next }, clock).length));
+  },
+);

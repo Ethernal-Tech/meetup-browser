@@ -1,6 +1,7 @@
-import type { TopicId } from "../events/topics";
+import type { DomainTopicId, TopicId } from "../events/topics";
 
-const tags: Record<TopicId, string> = {
+// Nothing for the topics of the domain group, which only the AI gives.
+const tags: Record<Exclude<TopicId, DomainTopicId>, string> = {
   software: `software software-development software-engineering software-testing software-quality
     software-architecture programming development developer developers engineering architecture web
     web-development frontend backend mobile java jvm kotlin javascript typescript python php dotnet rust go
@@ -17,10 +18,10 @@ const tags: Record<TopicId, string> = {
     site-reliability site-reliability-engineering platform-engineering infrastructure observability
     monitoring ci-cd aws azure operations`,
   design: "design ux ui product product-management",
+  robotics: "robotics robots physical-ai humanoid ros",
   marketing: "marketing digital-marketing seo growth",
   sales: "sales",
   startups: "startup startups entrepreneurship entrepreneurs venture-capital",
-  fintech: "fintech finance payments banking",
   leadership: "leadership management career agile project-management",
   // Ours is about people. The sources mean networks of computers with it.
   networking: "",

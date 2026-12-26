@@ -48,6 +48,9 @@ export function combine(
     let listed: ListedEvent[] | null = null;
     if (reading instanceof Error) {
       notes.push(`${id}: kept the old events: ${quoted(reading.message)}`);
+    } else if (id === "local") {
+      // We write this file ourselves: what is not in it, we took out.
+      listed = reading.events;
     } else {
       const had = old.filter(notStarted).length;
       const lists = reading.events.filter(notStarted).length;
@@ -58,7 +61,8 @@ export function combine(
     }
 
     let events = old;
-    if (listed) {
+    if (id === "local") events = listed ?? old;
+    else if (listed) {
       const partial = (reading as Reading).partial;
       if (partial) notes.push(`${id}: read only in part, so nothing was dropped`);
       // A source drops what has started, or lists it again under another id. What it drops before
@@ -74,7 +78,8 @@ export function combine(
     }
     kept[id] = events.filter((event) => lastDay(event) >= oldest);
   }
-  if (sourceIds.every((id) => readings[id] instanceof Error)) {
+  // Our own list is read from the repository, so it says nothing about the others.
+  if (sourceIds.every((id) => id === "local" || readings[id] instanceof Error)) {
     throw new Error(["No source could be read", ...notes].join("\n"));
   }
 

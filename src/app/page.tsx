@@ -15,21 +15,24 @@ export default function Page() {
         </h2>
         <p className="mt-2">We shortened the texts and put them in one form. Thank you to:</p>
         <ul className="mt-2 flex flex-col gap-1">
-          {Object.values(sources).map(({ name, url, licence }) => (
-            <li key={name}>
-              <a className="text-link underline" href={url} rel="noopener noreferrer">
-                {name}
-              </a>
-              {licence && (
-                <>
-                  {", "}
-                  <a className="text-link underline" href={licence.url} rel="noopener noreferrer">
-                    {licence.name} licence
-                  </a>
-                </>
-              )}
-            </li>
-          ))}
+          {Object.entries(sources)
+            // Our own list is no one to thank.
+            .filter(([id]) => id !== "local")
+            .map(([, { name, url, licence }]) => (
+              <li key={name}>
+                <a className="text-link underline" href={url} rel="noopener noreferrer">
+                  {name}
+                </a>
+                {licence && (
+                  <>
+                    {", "}
+                    <a className="text-link underline" href={licence.url} rel="noopener noreferrer">
+                      {licence.name} licence
+                    </a>
+                  </>
+                )}
+              </li>
+            ))}
         </ul>
       </section>
     </Shell>

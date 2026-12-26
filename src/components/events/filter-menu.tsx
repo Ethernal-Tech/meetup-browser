@@ -36,6 +36,27 @@ function Choices({
   const shown = [...matching]
     .sort((a, b) => Number(first.includes(b.value)) - Number(first.includes(a.value)))
     .slice(0, mostShown);
+  // Each group under its heading, in the order in which the options came. What has none comes last.
+  // What was chosen stays above the headings.
+  const rest = shown.filter(({ value }) => !first.includes(value));
+  const groups = [...new Set(options.map(({ group }) => group))]
+    .map((group) => ({ group, rows: rest.filter((option) => option.group === group) }))
+    .filter(({ rows }) => rows.length > 0);
+
+  const row = ({ value, label, count }: Option) => (
+    <label key={value} className="flex min-h-9 cursor-pointer items-center gap-2 px-1 hover:bg-quiet">
+      <input
+        type="checkbox"
+        className="size-4 shrink-0 accent-link"
+        checked={chosen.includes(value)}
+        onChange={(event) =>
+          onChange(event.target.checked ? [...chosen, value] : chosen.filter((one) => one !== value))
+        }
+      />
+      <span className="min-w-0 flex-1 break-words">{label}</span>
+      <span className="text-sm text-muted">{count}</span>
+    </label>
+  );
 
   return (
     <fieldset>
@@ -52,20 +73,19 @@ function Choices({
       )}
       {/* A menu scrolls as a whole; only the panel gives a long list a box of its own. */}
       <div className="max-h-72 overflow-y-auto [.menu_&]:max-h-none [.menu_&]:overflow-visible">
-        {shown.map(({ value, label, count }) => (
-          <label key={value} className="flex min-h-9 cursor-pointer items-center gap-2 px-1 hover:bg-quiet">
-            <input
-              type="checkbox"
-              className="size-4 shrink-0 accent-link"
-              checked={chosen.includes(value)}
-              onChange={(event) =>
-                onChange(event.target.checked ? [...chosen, value] : chosen.filter((one) => one !== value))
-              }
-            />
-            <span className="min-w-0 flex-1 break-words">{label}</span>
-            <span className="text-sm text-muted">{count}</span>
-          </label>
-        ))}
+        {shown.filter(({ value }) => first.includes(value)).map(row)}
+        {groups.map(({ group, rows }) =>
+          group ? (
+            <div key={group} role="group" aria-label={group}>
+              <p aria-hidden className="mt-2 text-sm font-semibold">
+                {group}
+              </p>
+              {rows.map(row)}
+            </div>
+          ) : (
+            rows.map(row)
+          ),
+        )}
       </div>
       {matching.length === 0 && (
         <p className="text-muted">

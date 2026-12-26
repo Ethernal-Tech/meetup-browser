@@ -16,7 +16,12 @@ One site gets at most one request in a second. `npm run sources:check` shows wha
 | [Linux Foundation events](https://events.linuxfoundation.org/) | [Terms](https://www.linuxfoundation.org/terms): content under CC BY 3.0 | Credit the source, link the licence, say that we shortened the text |
 | [developers.events](https://github.com/scraly/developers-conferences-agenda) | The data is CC BY-NC 4.0, and this site is free and without advertisements | Credit the source, link the licence, say that we changed the form. It must go before this site ever earns money |
 | [dev.events](https://dev.events/) | No terms found. `robots.txt` allows its pages to be read. The owner of this project accepted the risk on 25 December 2026, for the lists and for the page of each event | Take only facts: name, day, place and address. Never its descriptions. The page of an event is read for one address: where its "Visit" link leads, so that a visitor goes straight there. Name the source, and stop when asked |
-| Our own list, still to be made | Facts that we write down ourselves, with a link | Check them by hand |
+| [ccfddl](https://github.com/ccfddl/ccf-deadlines) | MIT licence | Keep the copyright and permission notice |
+| [conferences.databio.org](https://conferences.databio.org/) | The data is [CC BY 4.0](https://github.com/databio/conferences/blob/main/LICENSE-data), and the site asks to be read through its API | Credit the source, link the licence, say that we changed the form |
+| [Awesome Robotics Conferences](https://github.com/torydebra/AwesomeRoboticsConferencesAndSchoolsList) | GPL-3.0 | Credit the source and link the licence. The list as we change it keeps the licence |
+| [ethereum.org events](https://github.com/ethereum/ethereum-org-website) | The repository has the MIT licence. It is read from there only, never from the website, whose terms forbid robots | Keep the copyright and permission notice |
+| [European Commission agencies](https://commission.europa.eu/legal-notice_en): CINEA, the European Innovation Council, DG Energy and Clean Hydrogen | Their feeds and event pages. The legal notice licenses the content of the EU under CC BY 4.0 | Credit the source, link the licence, say that we shortened the text. No images. At most 30 pages of each feed, one a second for each site |
+| [Our own list](../data/local-events.json) of events in Serbia | Facts that we write down ourselves, each with a link to the organizer's own page. Nothing from a source under "Only with permission" or "Not used" | Check them by hand, on the organizer's page |
 
 ## A risk that is accepted
 
@@ -40,7 +45,7 @@ owners, and most online events have no place that could tell them apart.
 
 | Source | Why |
 | --- | --- |
-| [ethereum.org](https://ethereum.org/en/terms-of-use/) | The terms forbid robots, although `robots.txt` allows them |
+| [The website ethereum.org](https://ethereum.org/en/terms-of-use/) | The terms forbid robots, although `robots.txt` allows them. Its list of events is read from its repository, see above |
 | [GuerrillaBuzz](https://guerrillabuzz.com/terms) | The terms forbid automated reading |
 
 ## Not decided
