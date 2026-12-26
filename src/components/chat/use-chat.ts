@@ -1,0 +1,232 @@
+"use client";
+
+// The conversation with the AI, which lives as long as the page is open. It sends one question at a
+// time and puts what the answer chose into the list.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { askChat, type Reply } from "@/lib/ai/chat";
+import type { NoAnswer } from "@/lib/ai/gemini";
+import { currentKey, forgetKey, useKey } from "@/lib/ai/key";
+import { idsOf, type Clock } from "@/lib/events/list";
+import { clearedQuery, toSearch, type Query } from "@/lib/events/query";
+import type { MergedEvent } from "@/lib/events/types";
+
+/** What can go with a question. */
+export interface Extra {
+  about?: string;
+  audio?: { data: string; mime: string };
+}
+
+interface Asked {
+  asked: string;
+  extra?: Extra;
+}
+
+export interface Failure {
+  reason: NoAnswer;
+  detail: string;
+}
+
+/** A question and what came of it. Without either, the answer is awaited. */
+export interface Turn extends Asked {
+  id: number;
+  /** When it was sent, in milliseconds. */
+  since: number;
+  /** The address of the list as the answer left it, when the answer changed the list. */
+  shows?: string;
+  reply?: Reply;
+  failed?: Failure;
+}
+
+export const waiting = (turn: Turn) => !turn.reply && !turn.failed;
+
+export type Chat = ReturnType<typeof useChat>;
+
+export function useChat(list: {
+  /** All upcoming events, or `null` until they are loaded. */
+  events: readonly MergedEvent[] | null;
+  clock: Clock | null;
+  query: Query;
+  change: (next: Partial<Query>) => void;
+}) {
+  const key = useKey();
+  const [turns, setTurns] = useState<readonly Turn[]>([]);
+  /** A question that waits for a key. */
+  const [pending, setPending] = useState<Asked | null>(null);
+  const [panel, setPanel] = useState<"closed" | "open" | "folded">("closed");
+  /** An answer came that was not looked at. */
+  const [unseen, setUnseen] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  // The turns as they are now, also before the page has shown them.
+  const kept = useRef<readonly Turn[]>([]);
+  const running = useRef<AbortController | null>(null);
+  /** One for a conversation. */
+  const mark = useRef<string | null>(null);
+  const lastId = useRef(0);
+  // An answer comes late, and builds on what the list shows then.
+  const now = useRef({ ...list, panel });
+  useLayoutEffect(() => {
+    now.current = { ...list, panel };
+  });
+
+  /** Whether the waiting question is the one that stands last, refused with the old key. */
+  const refused = (turn: Turn | undefined) => turn?.failed?.reason === "key" && turn.asked === pending?.asked;
+
+  function keep(next: readonly Turn[]) {
+    kept.current = next;
+    setTurns(next);
+  }
+
+  /** Stops the request. What it was for is left to the caller. */
+  function drop() {
+    running.current?.abort();
+    running.current = null;
+  }
+
+  useEffect(
+    () => () => {
+      running.current?.abort();
+      running.current = null;
+    },
+    [],
+  );
+
+  /**
+   * Puts what an answer chose into the list, with one change, so that Back undoes it. Returns what
+   * the address then holds, or nothing when the list did not change.
+   */
+  function apply({ filters, picks }: Reply): string | undefined {
+    if (!filters && picks.length === 0) return;
+    const { query, change } = now.current;
+    const cleared = clearedQuery(query);
+    const next: Query =
+      picks.length > 0
+        ? { ...cleared, sort: "date", descending: false, pick: picks.map(({ id }) => id) }
+        : { ...cleared, ...filters };
+    // When the list shows this already, there is nothing to go back to.
+    if (toSearch({ ...next, page: query.page }) === toSearch(query)) return;
+    change(next);
+    return toSearch(next);
+  }
+
+  async function ask(key: string, { asked, extra }: Asked) {
+    const { events, clock, query } = now.current;
+    if (!events || !clock) return;
+    const stop = new AbortController();
+    running.current = stop;
+    // What had no answer is no part of the conversation.
+    const history = kept.current.flatMap(({ asked, reply }) => (reply ? [{ asked, answered: reply.record }] : []));
+    const id = ++lastId.current;
+    keep([...kept.current, { id, asked, extra, since: Date.now() }]);
+    setPending(null);
+
+    const answer = await askChat({
+      key,
+      question: asked,
+      events,
+      clock,
+      // Filters do not apply to picks, so none of them is on.
+      query: query.pick.length > 0 ? clearedQuery(query) : query,
+      history,
+      mark: (mark.current ??= crypto.randomUUID()),
+      shown: query.pick.flatMap((picked) => events.find((event) => idsOf(event).includes(picked))?.id ?? []),
+      about: extra?.about,
+      audio: extra?.audio,
+      signal: stop.signal,
+    });
+    // It was stopped, or the conversation that it belongs to is gone.
+    if (running.current !== stop) return;
+    running.current = null;
+
+    const outcome: Partial<Turn> = answer.ok
+      ? { reply: answer.reply, shows: apply(answer.reply) }
+      : { failed: { reason: answer.reason, detail: answer.detail } };
+    keep(kept.current.map((turn) => (turn.id === id ? { ...turn, ...outcome } : turn)));
+    if (!answer.ok && answer.reason === "key") {
+      forgetKey();
+      setPending({ asked, extra });
+    }
+    if (now.current.panel !== "open") setUnseen(true);
+  }
+
+  function open() {
+    setPanel("open");
+    setUnseen(false);
+  }
+
+  /** `false` when the question is not taken, so that its field keeps it. */
+  function send(question: string, extra?: Extra): boolean {
+    const asked = question.trim();
+    if ((!asked && !extra?.audio) || running.current || !now.current.events) return false;
+    open();
+    const key = currentKey();
+    if (key) void ask(key, { asked, extra });
+    else setPending({ asked, extra });
+    return true;
+  }
+
+  function stop() {
+    if (!running.current) return;
+    drop();
+    const stopped: Failure = { reason: "failed", detail: "stopped" };
+    keep(kept.current.map((turn) => (waiting(turn) ? { ...turn, failed: stopped } : turn)));
+  }
+
+  const busy = turns.some(waiting);
+  return {
+    key,
+    /** Whether an answer is awaited, so that no other question can be sent. */
+    busy,
+    /** What the address holds now. */
+    address: toSearch(list.query),
+    /** Whether this question, refused with the old key, goes out when a new one is saved. */
+    resends: (turn: Turn) => turn === turns.at(-1) && refused(turn),
+    turns,
+    pending,
+    /** A question that waits for the key and is not in the log yet. */
+    unsent: refused(turns.at(-1)) ? null : pending,
+    panel,
+    unseen,
+    draft,
+    setDraft,
+    send,
+    stop,
+    open,
+    fold: () => setPanel("folded"),
+    close: () => setPanel("closed"),
+    /** Sends the question that waited for the key. */
+    keySaved() {
+      if (!pending) return;
+      // What the old key was refused for is asked again, not a second time beside it.
+      if (refused(kept.current.at(-1))) keep(kept.current.slice(0, -1));
+      send(pending.asked, pending.extra);
+    },
+    /** Asks a question again that had no answer. Only the visitor does this. */
+    again(turn: Turn) {
+      if (running.current) return;
+      keep(kept.current.filter(({ id }) => id !== turn.id));
+      send(turn.asked, turn.extra);
+    },
+    newConversation() {
+      drop();
+      keep([]);
+      mark.current = null;
+      setPending(null);
+      setDraft("");
+      setUnseen(false);
+    },
+    removeKey() {
+      stop();
+      setPending(null);
+      forgetKey();
+    },
+    /** What the chat is doing, for where the panel is not. */
+    status: busy
+      ? "Thinking…"
+      : unseen
+        ? turns.at(-1)?.failed
+          ? "No answer"
+          : "Answer ready"
+        : null,
+  };
+}

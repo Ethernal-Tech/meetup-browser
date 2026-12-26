@@ -11,6 +11,15 @@
   /* The border of a thing to press or type in, which must be seen. */
   --edge: light-dark(#7d7590, #7a7089);
   --link: light-dark(#5b2fa9, #f5c451);
+  /* Of the chat on the right side. */
+  --chat-width: 26rem;
+}
+
+/* From 1700 px there is room beside the list, and the page leaves the open chat its own. */
+@media (min-width: 106.25rem) {
+  body:has(> [data-chat]) > div > :is(header, main, footer) {
+    padding-right: var(--chat-width);
+  }
 }
 
 /* A chosen theme, whatever the system says. public/theme.js and the switch in the header set it. */
@@ -54,6 +63,7 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
+  --color-edge: var(--edge);
   --color-link: var(--link);
   --font-sans: var(--font-geologica), sans-serif;
 }

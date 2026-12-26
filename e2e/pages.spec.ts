@@ -28,7 +28,7 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
-for (const address of ["./", "./nothing-here/"]) {
+for (const address of ["./", "./privacy/", "./nothing-here/"]) {
   test(`the page at ${address} allows only what it needs`, async ({ page }) => {
     await page.goto(address);
     const policy = await page

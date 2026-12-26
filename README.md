@@ -6,10 +6,25 @@ and ask AI about them with your own Gemini key.
 The list has a tab for meetups and one for conferences, filters with counts in the column headers (in one panel on narrower screens), search, sorting and pages.
 What it shows stands in the address, so that it can be shared. Times are in the visitor's zone.
 
-**It is being built.** The chatbot is not there yet.
-
 There is no server: the page is only files on GitHub Pages. It is made like
 [Grants Assistant](https://github.com/Ethernal-Tech/grants-assistant).
+
+## Ask AI
+
+Beside the heading of the list, say what you are after or how you want to grow. A panel opens with
+the answer, which sets the filters of the list or picks events and says why. Back returns to what was
+there before. The AI can be wrong: check the event's own page.
+
+You need your own Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey), and to
+be 18 or older. In the EU, the EEA, Switzerland and the United Kingdom, Google's terms ask for a key
+of a project with billing turned on. Without a key the list works as before.
+
+Your browser sends each question straight to Google, with the key, the conversation, the list of
+upcoming events, the filters and picks that are on, and today's date. While the site shares its
+address (on github.io, or under a path), the key is only in the memory of the open page. The page
+`/privacy/` of the site says it all.
+
+[docs/chatbot-questions.md](docs/chatbot-questions.md) has questions to try it with.
 
 ## Run it on your computer
 
@@ -23,7 +38,7 @@ npm run dev    # http://localhost:3100
 | Command | What it does |
 | --- | --- |
 | `npm test` | Tests of the logic. They never use the network. |
-| `npm run e2e` | Tests in a real browser. First: `npx playwright install chromium`. |
+| `npm run e2e` | Tests in a real browser, which answer for Google themselves. First: `npx playwright install chromium`. |
 | `npm run typecheck`, `npm run lint` | Checks of the code. |
 | `npm run sources:check` | Reads every source and shows what it gives today. It changes nothing. |
 | `npm run data` | Reads every source and writes `public/data/events.json` and `past.json`. |
