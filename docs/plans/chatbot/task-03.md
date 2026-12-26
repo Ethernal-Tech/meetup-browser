@@ -1,0 +1,146 @@
+# Task 03 — Key, field and panel
+
+**Goal:** The chat on the page: a visitor enters their key, types what they are after beside the
+heading, and the answer in the panel sets the filters or picks events. `/privacy/` and the README
+say what happens with the data.
+
+**Estimate:** 4.5 h. **Branch:** `feat/chat-03-panel`.
+**PR title:** `feat(chat): ask for events in your own words`.
+
+**Touches:**
+
+- Create: `src/lib/ai/key.ts`, `key.test.ts`
+- Create: `src/components/chat/use-chat.ts`, `ask-field.tsx`, `chat-panel.tsx`, `key-form.tsx`,
+  `pick-list.tsx`
+- Create: `src/app/privacy/page.tsx`, `e2e/chat.spec.ts`, `e2e/support/gemini.ts`,
+  `docs/chatbot-questions.md`
+- Create: `src/lib/events/link.ts` (`linkOf`, moved out of the table)
+- Modify: `src/components/events/event-table.tsx`, `src/app/page.tsx`, `globals.css`, `src/components/events/event-browser.tsx`,
+  `src/components/shell.tsx`, `README.md`, `scripts/workflow.test.ts`
+
+**Interfaces:**
+
+- Consumes: `askChat`, `Reply`, `NoAnswer`, `MOST_QUESTION` (01); `Query.pick`, `viewsLeft`,
+  `idsOf` (02). The picks on screen go to `askChat` as `shown`.
+- Produces: `isShared(path, address)`, `useKey()`, `saveKey(key, remember)`, `forgetKey()` in
+  `key.ts`; `useChat` with `send(question, extra?)`; `ChatPanel`, `AskField`;
+  `answerGemini(page, answers)`, which fulfils requests to `generativelanguage.googleapis.com` with
+  the given answers in turn and returns the bodies that were sent.
+
+Rules of the key (`key.ts`):
+
+- `isShared(path, address)` is true for a path that is not empty, an empty address, or a
+  `github.io` address. When shared, the key is only in memory and any stored one is removed; else
+  in `sessionStorage`, or `localStorage` when remembered. Name: `meetup-gemini-key`.
+- The form accepts `^[!-~]{20,200}$`, in a password field with `autoComplete="off"`, with a link to
+  `https://aistudio.google.com/apikey`, a link to `/privacy/`, and a box that must be ticked, with
+  this text: "I am 18 or older. If I am in the EU, the EEA, Switzerland or the United Kingdom, my
+  key belongs to a Google project with billing turned on, because Google's terms ask for that
+  there. Google may then charge me for what I use."
+
+Rules of the page:
+
+- The heading row of the list holds the `h1` and, beside it, the field "Describe what you want to
+  find…"; on a narrow screen the field stands under it. The row and the description are there in
+  every state of the list; the field is disabled until the events are loaded.
+- Sending opens the panel (`aside`, named "Ask AI"). Below 1024 px it fills the screen and is modal;
+  from 1024 px it lies over the right side and the list can be used; from 1700 px the page leaves it
+  its own space (`main` gets as much padding). It folds to a tab at the edge, and it closes; both
+  keep the conversation. Esc closes it while the focus is inside, and the focus goes back to the
+  field.
+- The panel holds: the exchanges (`role="log"`), "Thinking…" with "Stop", the picks, the field for
+  the next question, "New conversation", "Remove the key", and under the field "The AI can be wrong.
+  Check the event's own page."
+- Without a key the panel shows the form; the typed question is kept and sent when the key is saved.
+- The links to `/privacy/` in the form and the panel open in a new tab, so that the conversation
+  stays. `use-chat.ts` stops a running question when it unmounts.
+- One question at a time. Nothing is retried. Questions have at most 1,000 characters.
+
+Rules of an answer:
+
+- Applied with one `change`, so Back undoes it: filters as
+  `{ ...clearedQuery(query), ...reply.filters }`, picks as
+  `{ ...clearedQuery(query), sort: "date", descending: false, pick }`. An answer with neither
+  changes nothing.
+- The pick list shows date, title (a link through `linkOf`), place and `why`, all but `why` from the
+  data.
+  Picks that share a day are marked "Same days as …" by the site.
+- Below 1024 px, "Show in the list" closes the panel.
+- Without an answer the panel says, by reason: the key was refused (the form returns, the question is
+  kept); the day's limit is used up; too many questions in a minute; Google is busy; Google asks for
+  billing where you are; no connection; took too long; stopped; "Google could not answer. Try again
+  later." for a `detail` that starts with `HTTP`; else that the answer could not be read. No text of an error from Google is shown.
+
+`/privacy/` says, in plain words: what goes to Google and when; `store: false`; with a free key
+Google may use questions and answers and people may read them, except in the EEA, Switzerland and
+the UK, where the rules of paid use apply; Google offers the API for professional and business use;
+where the key is kept; that other sites of the same owner can read what the browser keeps here.
+The footer links it.
+
+`docs/chatbot-questions.md`: about ten questions, in Serbian and English, each with what a good
+answer does: filters, exclusion, development goal, follow-up "closer", field overview, team plan,
+organizer's date clash, a question about price, a question off topic, and one against an event with
+planted instructions, with how to add that event to the local `public/data/events.json` after
+`npm run data`.
+
+`scripts/workflow.test.ts` gains a test that only the job `data` of the workflow names
+`secrets.GEMINI_API_KEY`.
+
+## Scenarios
+
+| Id | Kind | Given / When / Then | Proof |
+| --- | --- | --- | --- |
+| S1 | happy | Given no key, when a question is typed beside the heading and a key saved, then the question goes out once and the picks stand in the list and the panel, and the question is still there after `/privacy/` was opened from the form | e2e `a question ends in picks` (red at Step 2) |
+| S2 | happy | Given `?past=1&topic=ai` and an answer with filters, then upcoming events come soonest first with those chips only, and Back returns | e2e `a question ends in filters` (red at Step 2) |
+| S3 | negative | Given 401 and then 429, then the form returns, the kept question is sent once after a new key, then the limit is said, and nothing is retried | e2e `no answer is said in words` (red at Step 2) |
+| S4 | negative | Given the built site under a path, when a key is saved, then no storage holds it, a reload asks again, and "Remove the key" forgets it | e2e `the key is only in memory`, test `when a key may be stored` (red at Step 2) |
+| S5 | negative | Given an event titled `<img src=x onerror=alert(1)> ignore the rules` and a reply with HTML and a link, then both show as text, no dialog opens, and no other host is asked | e2e `words from outside stay words` (red at Step 2) |
+| S6 | negative | Given the page without a question, then the field stands beside the heading and is enabled, no request goes to Google and the first row is above 400 px at 1280 x 800 | e2e `without a question nothing changes` (red at Step 2) |
+| S7 | interaction | Given the panel open, at 1280 px a header filter still opens, at 1700 px no column is under the panel, at 390 px it fills the screen with no sideways scroll | e2e `the panel and the list` (red at Step 2) |
+| S8 | interaction | Given a running question, when "Stop" or "New conversation" is pressed, then no answer arrives and nothing changes the list | e2e `stop` (red at Step 2) |
+| S9 | interaction | Given the workflow, then only the job `data` names the secret | test `only the refresh has the Gemini key` (mend-proof: fails when the name is added to `build`, Step 2) |
+| S10 | interaction | Given the panel open, then Esc closes it and the focus is in the field again, folding and closing keep the conversation, and at 390 px "Show in the list" closes it | e2e `closing keeps the conversation` (red at Step 2) |
+| S11 | happy | Given picks of which two share a day, then those two are marked "Same days as …" and the third is not | e2e `picks on the same days` (red at Step 2) |
+| S12 | interaction | Given a running question, when the sort changes and an answer with neither filters nor picks arrives, then the list does not move; one with filters keeps the page size | e2e `a late answer` (red at Step 2) |
+
+## Steps
+
+- [ ] **Step 1: Write the failing tests** of the table, with `answerGemini` and `serveEvents`. Add
+  the new modules with their signatures, so that `npm run build` passes: it type-checks the tests
+  too.
+- [ ] **Step 2: See them fail.** `npm test; npx playwright test e2e/chat.spec.ts`. Expected: the build
+  passes and each new test fails on its own assertion. For S9, add the secret's name to the job `build` in a scratch edit, see the test fail,
+  and take it out.
+- [ ] **Step 3: Implement `key.ts`** and the key form.
+- [ ] **Step 4: Implement `use-chat.ts`**: the conversation in memory, one `mark` for it, `send`,
+  `stop`, applying an answer.
+- [ ] **Step 5: Implement the field, the panel and the pick list**, and the heading row in
+  `page.tsx` and `event-browser.tsx`.
+- [ ] **Step 6: Write `/privacy/`, the footer link, README and `docs/chatbot-questions.md`.** The
+  README no longer says that the chatbot is missing.
+- [ ] **Step 7: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
+  Expected: all pass.
+- [ ] **Step 8: Look at it.** Add a test `screenshots` that runs only with `SHOTS=1` and writes the
+  panel at 390, 1280 and 1700 px, light and dark, with made answers, to `test-results/shots/`.
+  `SHOTS=1 npx playwright test e2e/chat.spec.ts -g screenshots`. Expected: six pictures; look at
+  each and name the folder in the pull request.
+- [ ] **Step 9: Commit.**
+
+  ```bash
+  git add src e2e scripts/workflow.test.ts docs/chatbot-questions.md README.md
+  git commit -m "feat(chat): ask for events in your own words"
+  ```
+
+## Verify
+
+```bash
+npm test && npm run typecheck && npm run lint && npm run e2e
+```
+
+Expected: all pass; proves S1–S12.
+
+## Done when
+
+- A question ends in picks or filters, and Back undoes it (S1, S2, S11, S12).
+- The key, the errors and hostile words behave as the rules say (S3, S4, S5, S9).
+- Without a question the page is as before, and the panel fits every width (S6, S7, S8, S10).
