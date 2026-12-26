@@ -1,6 +1,7 @@
 # Chatbot: ask for events in your own words
 
-Status: waiting for the owner's approval.
+Status: approved by the owner on 26 December 2026. The same day, while planning, the owner moved the
+field beside the heading and chose that the panel lies over the list (see Approaches).
 
 "**Decided**" marks what the owner chose. "**Proposed**" marks a call made while writing, which the
 owner can change before approving.
@@ -65,21 +66,30 @@ The work has failed, even if it runs, when:
 
 | Approach | Trade-off |
 | --- | --- |
-| A. A field above the list, the conversation in a panel beside it (**chosen**) | Seen at once, the result stays in sight. One row more and a narrower list |
+| A. A field to type in, the conversation in a panel on the right (**chosen**) | Seen at once, the whole answer has room. The panel covers part of the list on most screens |
 | B. A button and the panel | Nothing moves, many would not notice it |
 | C. The conversation above the list | Full width, but pushes the list down |
 
+**Where the field and the panel stand** (decided while planning). The first row of the list starts at
+387 px on a 1280 x 800 screen, so a row of its own for the field would push it beyond 400 px.
+
+| Approach | Trade-off |
+| --- | --- |
+| Field beside the heading; panel over the list, beside it only when there is room (**chosen**) | No row is lost and the list keeps its form. The open panel covers the right columns |
+| Field in a row of its own | Wider field, the list starts about 55 px lower |
+| Panel always beside the list | Nothing covered, but the list turns into cards below about 1700 px |
+
 ## The page
 
-- **Ask field.** One row between the description and the tabs: "Describe what you want to find…",
-  with a microphone button. Sending opens the panel.
-- **Panel "Ask AI".** Beside the list from 1024 px of window width, else a full-screen sheet. It
-  holds the conversation, the chosen events with their reasons, the field, "About you", "New
-  conversation", "Remove the key" and a close button. Closing keeps the conversation until the page
+- **Ask field.** **Decided.** Beside the heading of the list, and under it on a narrow screen:
+  "Describe what you want to find…", with a microphone button. Sending opens the panel.
+- **Panel "Ask AI"**, on the right. It holds the conversation, the chosen events with their reasons,
+  the field for more questions, "About you", "New conversation", "Remove the key", a button that
+  folds it to the edge and a close button. Folding and closing keep the conversation until the page
   is reloaded.
-- **Proposed.** Whether the list shows table headers or cards follows the width of the list, not of
-  the window. So on a 1440 px screen with the panel open the list shows cards and the "Filters"
-  button; on a 1920 px screen it stays a table. Without the panel nothing changes.
+- **Decided.** From 1024 px of window width the panel lies over the right side of the list, which can
+  still be used. From 1700 px there is room, and the page leaves the panel its own space, so nothing
+  is covered. Below 1024 px it fills the screen. The list keeps its form at every width.
 - On a phone, "Show in the list" closes the sheet.
 - The panel is reachable by keyboard: focus moves into it, Esc closes it, new answers are
   announced, the microphone says whether it is recording.
