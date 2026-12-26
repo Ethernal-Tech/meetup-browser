@@ -63,7 +63,10 @@ function Panel({
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!dialog.current!.open) dialog.current!.showModal();
+    if (dialog.current!.open) return;
+    dialog.current!.showModal();
+    // The browser would choose a title that scrolls, for it comes first.
+    closeButton.current!.focus();
   }, []);
 
   const detail = event.details && details.state === "ready" ? detailOf(details.events, event.id) : {};
@@ -109,7 +112,8 @@ function Panel({
     >
       {/* Stays in sight, so that there is always a way out. */}
       <div className="sticky top-0 flex items-start justify-between gap-3 border-b border-line bg-surface px-4 py-3 sm:px-6">
-        <h2 id={title} className="min-w-0 self-center text-xl [overflow-wrap:anywhere]">
+        {/* A long title scrolls, so that it does not cover a small screen. */}
+        <h2 id={title} className="max-h-[30dvh] min-w-0 self-center overflow-y-auto text-xl [overflow-wrap:anywhere]">
           {event.title}
         </h2>
         <button ref={closeButton} type="button" className="btn shrink-0" onClick={() => dialog.current!.close()}>

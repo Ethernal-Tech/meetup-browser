@@ -215,3 +215,90 @@ test("opens from a shared address", async ({ page }) => {
   await expect(page).toHaveURL(/\?text=nothing&past=1$/);
   await expect(count(page)).toBeFocused();
 });
+
+test("says that an event is on now", async ({ page }) => {
+  const running = event("Running", { startsAt: day(-1), endsAt: day(1), organizer: "Ops Ltd" });
+  await open(page, "", [running, meetup]);
+  await button(page, "Running").click();
+  await expect(panel(page).getByText("On now", { exact: true })).toBeVisible();
+  await close(page).click();
+  await button(page, "Rust evening").click();
+  await expect(panel(page)).toContainText("Rustaceans");
+  await expect(panel(page).getByText("On now")).toHaveCount(0);
+});
+
+test("says whose time the hour of an event is", async ({ page }) => {
+  const timed = event("Timed", { startsAt: `${day(10)}T18:00:00+02:00`, organizer: "Ops Ltd" });
+  await open(page, "", [timed, meetup]);
+  await button(page, "Timed").click();
+  await expect(panel(page)).toContainText("16:00");
+  await expect(panel(page).getByText("Your time (UTC)", { exact: true })).toBeVisible();
+  await close(page).click();
+  // A day without an hour is the same day everywhere.
+  await button(page, "Rust evening").click();
+  await expect(panel(page)).toContainText("Rustaceans");
+  await expect(panel(page).getByText("Your time")).toHaveCount(0);
+});
+
+test("shows what the list knows while the details load", async ({ page }) => {
+  await serveEvents(page, [summit]);
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/data/details.json", async (route) => {
+    await answered;
+    await route.fulfill({ json: { events: { [summit.id]: detail } } });
+  });
+  await page.goto("./");
+  await button(page, "Summit").click();
+  const loading = panel(page).getByRole("status");
+  await expect(loading).toHaveText("Loading more from the organizer's page…");
+  for (const known of ["Hall 1, Berlin, Germany", "Conference", "confs.tech, developers.events"]) {
+    await expect(panel(page)).toContainText(known);
+  }
+  await expect(panel(page)).not.toContainText(words);
+  answer();
+  await expect(panel(page)).toContainText(words);
+  await expect(loading).toHaveCount(0);
+});
+
+test("the list behind an open panel does not scroll", async ({ page }) => {
+  const many = Array.from({ length: 40 }, (_, i) => event(`Talk ${i}`, { startsAt: day(i + 1), organizer: "Ops Ltd" }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await serveEvents(page, many, []);
+  await page.goto("./");
+  const scrolled = () => page.evaluate(() => window.scrollY);
+  await button(page, "Talk 10").click();
+  await expect(panel(page)).toBeVisible();
+  const before = await scrolled();
+  // Over the backdrop, left of the panel.
+  await page.mouse.move(200, 400);
+  await page.mouse.wheel(0, 600);
+  // Nothing is awaited that would tell of a scroll that must not happen.
+  await page.waitForTimeout(500);
+  expect(await scrolled()).toBe(before);
+  // The same wheel does move the list once the panel is gone.
+  await close(page).click();
+  await expect(panel(page)).toHaveCount(0);
+  await page.mouse.wheel(0, 600);
+  await expect.poll(scrolled).toBeGreaterThan(before);
+});
+
+test("a long title leaves room to read on a small screen", async ({ page }) => {
+  const long = "Conference on the reliability of very large systems ".repeat(4).slice(0, 200);
+  const wordy = event(long, { details: true });
+  await page.setViewportSize({ width: 320, height: 256 });
+  await serveEvents(page, [wordy]);
+  await serveDetails(page, { [wordy.id]: detail });
+  await page.goto(`./?event=${wordy.id}`);
+  await expect(panel(page)).toContainText(words);
+  const heading = panel(page).getByRole("heading");
+  expect((await heading.boundingBox())!.height).toBeLessThanOrEqual(256 * 0.3 + 1);
+  // More than half of the screen is left under the title, and the words start there.
+  const header = (await heading.locator("..").boundingBox())!;
+  expect(header.height).toBeLessThan(128);
+  await expect(panel(page).getByText(words)).toBeInViewport();
+  // The rest of the title is read by scrolling it.
+  expect(await heading.evaluate((el) => ((el.scrollTop = el.scrollHeight), el.scrollTop))).toBeGreaterThan(0);
+  await expect(close(page)).toBeFocused();
+  await expect(close(page)).toBeInViewport();
+});
