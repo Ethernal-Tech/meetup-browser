@@ -570,23 +570,24 @@ test("parses robots.txt once for a host", async () => {
 
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc") as () => void;
-const heldOnHeap = () => {
+const held = () => {
   gc();
   gc();
-  return process.memoryUsage().heapUsed;
+  const { heapUsed, arrayBuffers } = process.memoryUsage();
+  return heapUsed + arrayBuffers;
 };
 
-test("keeps of robots.txt no more than its rules", async () => {
+test("keeps of robots.txt no more than its rules, and no answer", async () => {
   const send: Send = async (url) => {
     const file = `User-agent: *\nDisallow: /closed-for-${url.hostname}\n#${"x".repeat(900_000)}`;
-    return { status: 200, headers: {}, body: one(url.pathname === "/robots.txt" ? file : "") };
+    return { status: 200, headers: {}, body: one(url.pathname === "/robots.txt" ? file : "x".repeat(900_000)) };
   };
   const get = publicGet({ send, resolve, pause });
   await get("https://first.example/");
-  const before = heldOnHeap();
+  const before = held();
   for (let i = 0; i < 40; i++) await get(`https://host-${i}.example/`);
-  // 40 files are 36 MB.
-  expect(heldOnHeap() - before).toBeLessThan(5_000_000);
+  // 40 files are 36 MB, and so are 40 pages.
+  expect(held() - before).toBeLessThan(5_000_000);
   // The rules are still there.
   await expect(get("https://host-7.example/closed-for-host-7.example")).rejects.toBeInstanceOf(Refused);
 });

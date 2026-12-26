@@ -213,7 +213,12 @@ function deadlineOf(ms: number) {
 }
 type Deadline = ReturnType<typeof deadlineOf>;
 
-/** Reads public pages, of one host never more than one in a second. */
+/**
+ * Reads public pages, of one host never more than one in a second.
+ *
+ * A call may take longer than `deadline`, which does not count waiting for other calls, and it
+ * cannot be called off. A caller with a time limit must keep its own.
+ */
 export function publicGet({
   send: sendTo = send,
   resolve = resolveName,
@@ -275,7 +280,11 @@ export function publicGet({
         time.start(host);
         return once(url, most, call);
       });
-    const done = answer.catch(() => {});
+    // Settles as the answer does, but does not hold it.
+    const done = answer.then(
+      () => {},
+      () => {},
+    );
     turns.set(host, { done, ready: done.then(() => (sent ? pause(PAUSE_MS) : undefined)) });
     return answer;
   }
