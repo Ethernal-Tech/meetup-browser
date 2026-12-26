@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { dayOf, idsOf, listOf, pageOf, removals, written, type Clock } from "@/lib/events/list";
 import { clearedQuery, dateProblem, listChange, notStated, pageSizes, type Query } from "@/lib/events/query";
+import { OpenedEvent } from "./details-panel";
 import { EventTable } from "./event-table";
 import { eventsCount } from "./filter-groups";
 import { Filters } from "./filters";
@@ -12,7 +13,7 @@ import { useQuery } from "./use-query";
 
 /** The list with its filters. What it shows stands in the address. */
 export function EventBrowser() {
-  const [query, change] = useQuery();
+  const [query, change, close] = useQuery();
   const [upcoming, retryUpcoming] = useEvents("events", true);
   const viewing = query.pick.length > 0;
   // A picked event that is not to come may be over.
@@ -240,6 +241,8 @@ export function EventBrowser() {
           </div>
         </nav>
       )}
+
+      <OpenedEvent events={events} id={query.open} clock={clock} close={close} focusCount={focusCount} />
     </div>
   );
 }

@@ -6,6 +6,11 @@ and ask AI about them with your own Gemini key.
 The list has a tab for meetups and one for conferences, filters with counts in the column headers (in one panel on narrower screens), search, sorting and pages.
 What it shows stands in the address, so that it can be shared. Times are in the visitor's zone.
 
+"Details" under an event opens a panel with what the site knows about it, at the side of a wide screen
+and over the whole of a phone, with an address of its own. Once a day the organizers' pages are read
+for a short description and whether the event is free or paid, never for an amount. The panel marks what
+comes from such a page. [docs/sources.md](docs/sources.md) says what may be read.
+
 **It is being built.** The chatbot is not there yet.
 
 There is no server: the page is only files on GitHub Pages. It is made like
