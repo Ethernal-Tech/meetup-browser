@@ -21,7 +21,8 @@ say what happens with the data.
 **Interfaces:**
 
 - Consumes: `askChat`, `Reply`, `NoAnswer`, `MOST_QUESTION` (01); `Query.pick`, `viewsLeft`,
-  `idsOf` (02). The picks on screen go to `askChat` as `shown`.
+  `idsOf` (02). The picks on screen go to `askChat` as `shown`, each pick of the
+  address turned through `idsOf` into the `id` of its event.
 - Produces: `isShared(path, address)`, `useKey()`, `saveKey(key, remember)`, `forgetKey()` in
   `key.ts`; `useChat` with `send(question, extra?)`; `ChatPanel`, `AskField`;
   `answerGemini(page, answers)`, which fulfils requests to `generativelanguage.googleapis.com` with
@@ -31,7 +32,9 @@ Rules of the key (`key.ts`):
 
 - `isShared(path, address)` is true for a path that is not empty, an empty address, or a
   `github.io` address. When shared, the key is only in memory and any stored one is removed; else
-  in `sessionStorage`, or `localStorage` when remembered. Name: `meetup-gemini-key`.
+  in `sessionStorage`, or `localStorage` when remembered. The form
+  offers a box "Remember on this device" only where the address is not shared. `saveKey` returns
+  `false`, and keeps nothing, for a key that the pattern below refuses, else `true`. Name: `meetup-gemini-key`.
 - The form accepts `^[!-~]{20,200}$`, in a password field with `autoComplete="off"`, with a link to
   `https://aistudio.google.com/apikey`, a link to `/privacy/`, and a box that must be ticked, with
   this text: "I am 18 or older. If I am in the EU, the EEA, Switzerland or the United Kingdom, my
@@ -102,29 +105,48 @@ planted instructions, with how to add that event to the local `public/data/event
 | S10 | interaction | Given the panel open, then Esc closes it and the focus is in the field again, folding and closing keep the conversation, and at 390 px "Show in the list" closes it | e2e `closing keeps the conversation` (red at Step 2) |
 | S11 | happy | Given picks of which two share a day, then those two are marked "Same days as …" and the third is not | e2e `picks on the same days` (red at Step 2) |
 | S12 | interaction | Given a running question, when the sort changes and an answer with neither filters nor picks arrives, then the list does not move; one with filters keeps the page size | e2e `a late answer` (red at Step 2) |
+| S13 (round 0) | interaction | Given an answer held back (about 13 s with thinking `high`), when a question is sent, then the question stands in the log at once with "Thinking…" and "Stop"; a second Enter in either field sends nothing and keeps the typed text | e2e `while the answer is awaited` |
+| S14 (round 0) | interaction | Given a running question, when the panel is folded or closed, then the tab (or the field, after closing) shows that it is working and later that an answer arrived; opening again shows the question and the answer | e2e `an answer behind a folded panel` |
+| S15 (round 0) | negative | Given no answer within 60 s, then "took too long" is said, the question stays readable in the log and can be sent again without retyping, one request was made, and the failed exchange is not in the next request's history | e2e `an answer that takes too long` (`page.clock`) |
+| S16 (round 0) | negative | Given in turn no connection, 503, a daily 429, a billing 400, a 500 and a 200 with an unreadable answer, then each gets its own words and no text of Google's error shows | e2e `every reason has its words` |
+| S17 (round 0) | negative | Given a refused key, then it is forgotten (`useKey()` gives none) and the form returns; a key with a space, under 20 characters or an unticked box saves and sends nothing | e2e `a key that is not taken` |
+| S18 (round 0) | negative | Given storage that throws on read, write and remove, when a key is saved, then it works from memory and the page has no error | test `blocked storage keeps the key in memory` in `key.test.ts` |
+| S19 (round 0) | happy | Given an address of its own, `saveKey` puts `meetup-gemini-key` in `sessionStorage`, or in `localStorage` when remembered; `forgetKey` removes both; a shared address removes a stored one; `https://x.github.io/a` is shared and `https://github.io.example.com` is not | test `where a key is kept` in `key.test.ts`, with fake storages |
+| S20 (round 0) | interaction | Given an exchange done, when a second question is asked, then it carries the first and the same `mark`; after "New conversation" the next one has no history and another `mark` from `crypto.randomUUID()` | e2e `a follow-up and a new conversation` on the bodies of `answerGemini` |
+| S21 (round 0) | interaction | Given a running question, when "Remove the key" is pressed, then the request is stopped, nothing is applied and the form shows; after "New conversation" no late "stopped" text appears in the new one | e2e `stop` |
+| S22 (round 0) | interaction | Given a running question, when the sort and the page size change and an answer with filters arrives, then the filters are applied over the newest query: sort and size stay | e2e `a late answer` |
+| S23 (round 0) | happy | Given filters on, when an answer's `filters` has only nulls and empty lists and no picks, then all filters come off and Back returns; with `filters: null` and no picks nothing changes and no history entry is added | e2e `an answer that takes all filters off` |
+| S24 (round 0) | interaction | Given `?pick=` naming an event by an id in its `alsoIds`, when a question is sent, then the request names that event's number among the shown picks; with a filter also in the address beside `pick=`, it is not told as on | e2e `the picks on screen go with the question` |
+| S25 (round 0) | interaction | Given `?past=1` or picks of past events on screen, when a question is sent, then only upcoming events are in the request; while the events load or have failed, the heading, description and disabled field stand | e2e `the field in every state of the list` |
+| S26 (round 0) | negative | Given an empty or blank question, then Enter sends nothing and opens no panel; both fields stop at 1,000 characters | e2e `an empty and a long question` |
+| S27 (round 0) | interaction | Given 390 px and an answer with filters only, then "Show in the list" is there too and closes the panel with the focus on something visible; while open, Tab does not leave the panel | e2e `the panel on a phone` |
+| S28 (round 0) | interaction | Given a page scrolled far down, or a window resized across 1024 px with the panel open, then the panel stays in the viewport above the sticky headers, and is modal only below 1024 px | e2e `the panel and the list` |
+| S29 (round 0) | interaction | Given the existing specs, then the page with the panel closed adds no element with role `status` (also no `<output>`), and the count stays the only one | `npm run e2e` (`e2e/events.spec.ts`, `e2e/picks.spec.ts`) |
+| S30 (round 0) | happy | Given picks where a three-day event covers another's single day, and one with an hour that falls on another day in the visitor's zone, then "Same days as …" follows the days the list shows | e2e `picks on the same days` |
+| S31 (round 0) | interaction | Given an answer with picks, when Back is pressed or the "AI picks" chip removed, then the panel still lists that answer's picks under its exchange, and "Show in the list" or a new question acts on what the address holds | e2e `picks after back` |
 
 ## Steps
 
-- [ ] **Step 1: Write the failing tests** of the table, with `answerGemini` and `serveEvents`. Add
+- [x] **Step 1: Write the failing tests** of the table, with `answerGemini` and `serveEvents`. Add
   the new modules with their signatures, so that `npm run build` passes: it type-checks the tests
   too.
-- [ ] **Step 2: See them fail.** `npm test; npx playwright test e2e/chat.spec.ts`. Expected: the build
+- [x] **Step 2: See them fail.** `npm test; npx playwright test e2e/chat.spec.ts`. Expected: the build
   passes and each new test fails on its own assertion. For S9, add the secret's name to the job `build` in a scratch edit, see the test fail,
   and take it out.
-- [ ] **Step 3: Implement `key.ts`** and the key form.
-- [ ] **Step 4: Implement `use-chat.ts`**: the conversation in memory, one `mark` for it, `send`,
+- [x] **Step 3: Implement `key.ts`** and the key form.
+- [x] **Step 4: Implement `use-chat.ts`**: the conversation in memory, one `mark` for it, `send`,
   `stop`, applying an answer.
-- [ ] **Step 5: Implement the field, the panel and the pick list**, and the heading row in
+- [x] **Step 5: Implement the field, the panel and the pick list**, and the heading row in
   `page.tsx` and `event-browser.tsx`.
-- [ ] **Step 6: Write `/privacy/`, the footer link, README and `docs/chatbot-questions.md`.** The
+- [x] **Step 6: Write `/privacy/`, the footer link, README and `docs/chatbot-questions.md`.** The
   README no longer says that the chatbot is missing.
-- [ ] **Step 7: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
+- [x] **Step 7: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
   Expected: all pass.
-- [ ] **Step 8: Look at it.** Add a test `screenshots` that runs only with `SHOTS=1` and writes the
+- [x] **Step 8: Look at it.** Add a test `screenshots` that runs only with `SHOTS=1` and writes the
   panel at 390, 1280 and 1700 px, light and dark, with made answers, to `test-results/shots/`.
   `SHOTS=1 npx playwright test e2e/chat.spec.ts -g screenshots`. Expected: six pictures; look at
   each and name the folder in the pull request.
-- [ ] **Step 9: Commit.**
+- [x] **Step 9: Commit.**
 
   ```bash
   git add src e2e scripts/workflow.test.ts docs/chatbot-questions.md README.md
