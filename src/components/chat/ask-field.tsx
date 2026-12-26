@@ -28,7 +28,7 @@ export function AskField({ chat, disabled, ref }: { chat: Chat; disabled: boolea
           value={text}
           onChange={(event) => setText(event.target.value)}
         />
-        <button type="submit" className="btn shrink-0 disabled:opacity-40" disabled={disabled}>
+        <button type="submit" className="btn shrink-0 disabled:opacity-40" disabled={disabled || chat.busy}>
           Ask AI
         </button>
       </form>

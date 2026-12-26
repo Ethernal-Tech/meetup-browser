@@ -6,6 +6,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type FormEvent,
   type KeyboardEvent,
@@ -20,8 +21,12 @@ import { PickList } from "./pick-list";
 import { waiting, type Chat, type Failure, type Turn } from "./use-chat";
 
 /** Why there is no answer. No word of an error of Google is shown. */
-function wordsFor({ reason, detail }: Failure): string {
-  if (reason === "key") return "Google refused the key.";
+function wordsFor({ reason, detail }: Failure, resent: boolean): string {
+  if (reason === "key") {
+    return resent
+      ? "Google refused the key. Copy it again from Google AI Studio and save it; your question is then sent."
+      : "Google refused the key.";
+  }
   if (reason === "used-up") return "The day's limit of your key is used up. Try again after Google resets it.";
   if (reason === "limit") return "Too many questions in a minute. Wait a little, then ask again.";
   if (reason === "busy") return "Google is busy. Try again in a while.";
@@ -33,6 +38,23 @@ function wordsFor({ reason, detail }: Failure): string {
   if (detail === "stopped") return "Stopped.";
   if (detail.startsWith("HTTP")) return "Google could not answer. Try again later.";
   return "The answer could not be read.";
+}
+
+/**
+ * How long the answer has been awaited. It moves also where the ring does not turn, and a screen
+ * reader is not told of each second.
+ */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <span aria-hidden className="font-normal tabular-nums">
+      {Math.max(0, Math.floor((now - since) / 1000))} s
+    </span>
+  );
 }
 
 /** From this width the list beside the panel can be used; below it the panel fills the screen. */
@@ -114,6 +136,8 @@ function Panel({ chat, events, zone, field, showList }: Props) {
     if (!modal) return;
     const others = [...document.body.children].filter((one) => one !== panel.current && !one.hasAttribute("inert"));
     others.forEach((one) => one.setAttribute("inert", ""));
+    // Narrowed while the focus was in the list: Esc works only from inside.
+    if (!panel.current!.contains(document.activeElement)) panel.current!.focus();
     const root = document.documentElement.style;
     const before = root.overflow;
     root.overflow = "hidden";
@@ -157,8 +181,15 @@ function Panel({ chat, events, zone, field, showList }: Props) {
     focusStart();
   };
 
-  // Only the last answer that changed the list leads to it.
+  const removeKey = () => {
+    then(chat.removeKey)();
+    // On a phone it can be below a long answer.
+    keyField.current?.form?.scrollIntoView();
+  };
+
+  // Only the last answer about the list leads to it.
   const changed = turns.findLast(({ reply }) => reply && (reply.filters || reply.picks.length > 0));
+  const applied = turns.findLast(({ shows }) => shows !== undefined);
 
   const answered = (turn: Turn) => {
     if (waiting(turn)) {
@@ -167,18 +198,19 @@ function Panel({ chat, events, zone, field, showList }: Props) {
           <p className="flex items-center gap-2 text-lg font-semibold">
             <Busy />
             Thinking…
+            <Elapsed since={turn.since} />
           </p>
           <button type="button" className="chip" onClick={then(chat.stop)}>
             Stop
           </button>
-          <p className="basis-full text-sm text-muted">An answer can take a little while.</p>
+          <p className="basis-full text-sm text-muted">An answer can take up to a minute.</p>
         </div>
       );
     }
     if (turn.failed) {
       return (
         <div className="flex flex-col items-start gap-2">
-          <p className="border-l-4 border-link pl-3">{wordsFor(turn.failed)}</p>
+          <p className="border-l-4 border-link pl-3">{wordsFor(turn.failed, chat.resends(turn))}</p>
           {turn === turns.at(-1) && turn.failed.reason !== "key" && (
             <button type="button" className="chip" onClick={then(() => chat.again(turn))}>
               Ask again
@@ -192,6 +224,12 @@ function Panel({ chat, events, zone, field, showList }: Props) {
       <>
         <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{reply}</p>
         {picks.length > 0 && <PickList picks={picks} events={events} zone={zone} />}
+        {/* Only while it is so: after Back, or another choice, the list shows something else. */}
+        {turn === applied && turn.shows === chat.address && (
+          <p className="text-sm text-muted">
+            The list now shows this. The browser&apos;s Back button brings back what was there before.
+          </p>
+        )}
         {turn === changed && (
           <button
             type="button"
@@ -279,7 +317,7 @@ function Panel({ chat, events, zone, field, showList }: Props) {
                 value={chat.draft}
                 onChange={(event) => chat.setDraft(event.target.value)}
               />
-              <button type="submit" className="btn btn-primary shrink-0">
+              <button type="submit" className="btn btn-primary shrink-0 disabled:opacity-40" disabled={chat.busy}>
                 Send
               </button>
             </div>
@@ -291,7 +329,7 @@ function Panel({ chat, events, zone, field, showList }: Props) {
             New conversation
           </button>
           {hasKey && (
-            <button type="button" className="min-h-10 cursor-pointer text-link underline" onClick={then(chat.removeKey)}>
+            <button type="button" className="min-h-10 cursor-pointer text-link underline" onClick={removeKey}>
               Remove the key
             </button>
           )}

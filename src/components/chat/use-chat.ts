@@ -29,6 +29,10 @@ export interface Failure {
 /** A question and what came of it. Without either, the answer is awaited. */
 export interface Turn extends Asked {
   id: number;
+  /** When it was sent, in milliseconds. */
+  since: number;
+  /** The address of the list as the answer left it, when the answer changed the list. */
+  shows?: string;
   reply?: Reply;
   failed?: Failure;
 }
@@ -87,8 +91,11 @@ export function useChat(list: {
     [],
   );
 
-  /** Puts what an answer chose into the list, with one change, so that Back undoes it. */
-  function apply({ filters, picks }: Reply) {
+  /**
+   * Puts what an answer chose into the list, with one change, so that Back undoes it. Returns what
+   * the address then holds, or nothing when the list did not change.
+   */
+  function apply({ filters, picks }: Reply): string | undefined {
     if (!filters && picks.length === 0) return;
     const { query, change } = now.current;
     const cleared = clearedQuery(query);
@@ -97,7 +104,9 @@ export function useChat(list: {
         ? { ...cleared, sort: "date", descending: false, pick: picks.map(({ id }) => id) }
         : { ...cleared, ...filters };
     // When the list shows this already, there is nothing to go back to.
-    if (toSearch({ ...next, page: query.page }) !== toSearch(query)) change(next);
+    if (toSearch({ ...next, page: query.page }) === toSearch(query)) return;
+    change(next);
+    return toSearch(next);
   }
 
   async function ask(key: string, { asked, extra }: Asked) {
@@ -108,7 +117,7 @@ export function useChat(list: {
     // What had no answer is no part of the conversation.
     const history = kept.current.flatMap(({ asked, reply }) => (reply ? [{ asked, answered: reply.record }] : []));
     const id = ++lastId.current;
-    keep([...kept.current, { id, asked, extra }]);
+    keep([...kept.current, { id, asked, extra, since: Date.now() }]);
     setPending(null);
 
     const answer = await askChat({
@@ -130,11 +139,10 @@ export function useChat(list: {
     running.current = null;
 
     const outcome: Partial<Turn> = answer.ok
-      ? { reply: answer.reply }
+      ? { reply: answer.reply, shows: apply(answer.reply) }
       : { failed: { reason: answer.reason, detail: answer.detail } };
     keep(kept.current.map((turn) => (turn.id === id ? { ...turn, ...outcome } : turn)));
-    if (answer.ok) apply(answer.reply);
-    else if (answer.reason === "key") {
+    if (!answer.ok && answer.reason === "key") {
       forgetKey();
       setPending({ asked, extra });
     }
@@ -164,8 +172,15 @@ export function useChat(list: {
     keep(kept.current.map((turn) => (waiting(turn) ? { ...turn, failed: stopped } : turn)));
   }
 
+  const busy = turns.some(waiting);
   return {
     key,
+    /** Whether an answer is awaited, so that no other question can be sent. */
+    busy,
+    /** What the address holds now. */
+    address: toSearch(list.query),
+    /** Whether this question, refused with the old key, goes out when a new one is saved. */
+    resends: (turn: Turn) => turn === turns.at(-1) && refused(turn),
     turns,
     pending,
     /** A question that waits for the key and is not in the log yet. */
@@ -206,7 +221,7 @@ export function useChat(list: {
       forgetKey();
     },
     /** What the chat is doing, for where the panel is not. */
-    status: turns.some(waiting)
+    status: busy
       ? "Thinking…"
       : unseen
         ? turns.at(-1)?.failed

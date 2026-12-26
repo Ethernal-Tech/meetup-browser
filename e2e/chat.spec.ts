@@ -9,6 +9,8 @@ test.use({ timezoneId: "UTC" });
 const madeKey = "made-up-key-for-tests-0001";
 const all = ["Rust evening", "Model builders", "Cloud summit", "Security days"];
 const google = "generativelanguage.googleapis.com";
+const listShows = "The list now shows this. The browser's Back button brings back what was there before.";
+const declineSaving = "If your browser offers to save the key as a password, decline.";
 
 const titles = (page: Page) => page.locator("tbody tr a > [data-title]");
 const count = (page: Page) => page.getByRole("status");
@@ -101,6 +103,13 @@ test("a question ends in picks", async ({ page }) => {
   await expect(privacy.getByRole("heading", { level: 1 })).toHaveText("Privacy");
   await privacy.close();
   await expect(panel(page)).toContainText("something on rust");
+  await expect(panel(page)).toContainText(declineSaving);
+  await expect(panel(page)).toContainText(
+    "The key goes only to Google. With a free key, Google may use what you ask and what it answers to improve its " +
+      "products, and people may read it, except in the EEA, Switzerland and the United Kingdom, where other rules apply.",
+  );
+  await keyField(page).fill(madeKey);
+  expect(await page.content()).not.toContain(madeKey);
 
   await save(page);
   await expect(titles(page)).toHaveText(["Rust evening", "Cloud summit"]);
@@ -130,9 +139,12 @@ test("a question ends in filters", async ({ page }) => {
   await expect(button(page, "Conferences")).toHaveAttribute("aria-pressed", "true");
   await expect(count(page)).toHaveText("1–2 of 2 upcoming events");
   expect(await address(page)).toBe("?kind=conference&country=DE&country=JP");
+  await expect(log(page)).toContainText(listShows);
   await page.goBack();
   await expect(chips(page)).toHaveText(["Topic: AI & data✕", "Past events✕"]);
   expect(await address(page)).toBe("?past=1&topic=ai");
+  // It no longer does.
+  await expect(log(page)).not.toContainText(listShows);
 });
 
 test("no answer is said in words", async ({ page }) => {
@@ -142,7 +154,9 @@ test("no answer is said in words", async ({ page }) => {
   });
   const sent = await open(page, [{ status: 401 }, { status: 429, body: { error: { code: "rate_limit_exceeded" } } }]);
   await askFirst(page, "kept question");
-  await expect(log(page)).toContainText("Google refused the key.");
+  await expect(log(page)).toContainText(
+    "Google refused the key. Copy it again from Google AI Studio and save it; your question is then sent.",
+  );
   await expect(keyField(page)).toBeVisible();
   await expect(panel(page)).toContainText("kept question");
   expect(sent).toHaveLength(1);
@@ -297,6 +311,14 @@ test("the panel and the list", async ({ page }) => {
   await expect(panel(page)).not.toHaveAttribute("aria-modal");
   await theme.focus();
   await expect(theme).toBeFocused();
+
+  // Narrowed while the focus is in the list, it takes the focus, so that Esc works.
+  await page.getByRole("searchbox", { name: "Search events" }).focus();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("dialog", { name: "Ask AI" })).toBeVisible();
+  await expect.poll(() => panel(page).evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
 });
 
 test("stop", async ({ page }) => {
@@ -436,8 +458,13 @@ test("while the answer is awaited", async ({ page }) => {
   await askFirst(page, "a slow one");
   await expect(log(page)).toContainText("a slow one");
   await expect(log(page)).toContainText("Thinking…");
-  await expect(log(page)).toContainText("An answer can take a little while.");
+  await expect(log(page)).toContainText("An answer can take up to a minute.");
   await expect(inPanel(page, "Stop")).toBeVisible();
+  // Nothing that looks as if it sends can be pressed.
+  await expect(button(page, "Ask AI")).toBeDisabled();
+  await expect(inPanel(page, "Send")).toBeDisabled();
+  await expect(next(page)).toBeEditable();
+  await expect(field(page)).toBeEditable();
 
   await askNext(page, "too early");
   await expect(next(page)).toHaveValue("too early");
@@ -449,6 +476,8 @@ test("while the answer is awaited", async ({ page }) => {
   answer.release(said("First."));
   await expect(log(page)).toContainText("First.");
   await expect(log(page)).not.toContainText("Thinking…");
+  await expect(button(page, "Ask AI")).toBeEnabled();
+  await expect(inPanel(page, "Send")).toBeEnabled();
   await next(page).press("Enter");
   await expect(log(page)).toContainText("Second.");
   await expect(next(page)).toHaveValue("");
@@ -492,6 +521,8 @@ test("an answer that takes too long", async ({ page }) => {
   await expect.poll(() => sent.length).toBe(1);
   await page.clock.runFor(55_000);
   await expect(log(page)).toContainText("Thinking…");
+  // Something moves also without motion, and a screen reader is not told every second.
+  await expect(log(page).getByText(/^5[4-9] s$/)).toHaveAttribute("aria-hidden", "true");
   await page.clock.runFor(6_000);
   await expect(log(page)).toContainText("Google took too long to answer.");
   await expect(log(page)).toContainText("a long one");
@@ -545,6 +576,7 @@ test("a key that is not taken", async ({ page }) => {
   await ageBox(page).check();
   for (const wrong of ["too-short-to-be-one", "a made-up key with spaces in it"]) {
     await keyField(page).fill(wrong);
+    expect(await page.content()).not.toContain(wrong);
     await stays("20 to 200 characters, without spaces");
   }
   await keyField(page).fill(madeKey);
@@ -607,6 +639,7 @@ test("an answer that takes all filters off", async ({ page }) => {
   await askFirst(page);
   await expect(log(page)).toContainText("As it is.");
   expect([await address(page), await steps(page)]).toEqual(["?kind=conference&topic=ai", before]);
+  await expect(log(page)).not.toContainText(listShows);
 
   await askNext(page, "show all");
   await expect(titles(page)).toHaveText(all);
@@ -614,6 +647,33 @@ test("an answer that takes all filters off", async ({ page }) => {
   await page.goBack();
   await expect(titles(page)).toHaveText(["Cloud summit"]);
   expect(await address(page)).toBe("?kind=conference&topic=ai");
+});
+
+test("the form of a removed key comes into view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await open(page, [picks(1, 2, 3, 4)]);
+  await askFirst(page);
+  await expect(log(page)).toContainText("Look at these.");
+  await inPanel(page, "Remove the key").click();
+  await expect(keyField(page)).toBeInViewport();
+  await expect(panel(page).getByText("To ask, you need your own Gemini API key.")).toBeInViewport();
+});
+
+test("the privacy page says what happens", async ({ page }) => {
+  await page.goto("./privacy/");
+  const text = page.getByRole("main");
+  for (const words of [
+    declineSaving,
+    "In the European Economic Area, Switzerland and the United Kingdom Google does not use your questions and " +
+      "answers to improve its products, but it still keeps them for a limited time to detect misuse, and its staff " +
+      "may look at what is flagged.",
+    "is gone when you reload or close the page.",
+    "forgets it in this tab.",
+    "are counted in your time zone, which what is sent can show.",
+    "such as your IP address and your browser.",
+  ]) {
+    await expect(text).toContainText(words);
+  }
 });
 
 test("the picks on screen go with the question", async ({ page }) => {

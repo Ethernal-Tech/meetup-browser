@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent, type Ref } from "react";
+import { useId, useState, type FormEvent, type RefObject } from "react";
 import { isShared, saveKey } from "@/lib/ai/key";
 import { basePath, siteUrl } from "@/lib/site";
 
@@ -11,17 +11,21 @@ const problems = {
 };
 
 /** Asks the visitor for their own key of Google. */
-export function KeyForm({ onSaved, ref }: { onSaved: () => void; ref: Ref<HTMLInputElement> }) {
-  const [key, setKey] = useState("");
+export function KeyForm({ onSaved, ref }: { onSaved: () => void; ref: RefObject<HTMLInputElement | null> }) {
   const [adult, setAdult] = useState(false);
   const [remember, setRemember] = useState(false);
   const [problem, setProblem] = useState<keyof typeof problems | null>(null);
   const shared = isShared(basePath, siteUrl);
+  const hint = useId();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!adult) return setProblem("box");
-    if (!saveKey(key, remember)) return setProblem("key");
+    // Read once and cleared: a field that React holds would write the key into the markup of the page.
+    const field = ref.current!;
+    const saved = saveKey(field.value, remember);
+    field.value = "";
+    if (!saved) return setProblem("key");
     onSaved();
   };
 
@@ -40,24 +44,30 @@ export function KeyForm({ onSaved, ref }: { onSaved: () => void; ref: Ref<HTMLIn
         .
       </p>
       <p className="text-sm text-muted">
-        What you ask goes to Google.{" "}
+        The key goes only to Google. With a free key, Google may use what you ask and what it answers to improve its
+        products, and people may read it, except in the EEA, Switzerland and the United Kingdom, where other rules
+        apply.{" "}
         <Link className="text-link underline" href="/privacy/" target="_blank" rel="noopener">
           Read about privacy<span className="sr-only"> (opens in a new tab)</span>
         </Link>
         .
       </p>
-      <label className="flex flex-col gap-1">
-        Your Gemini API key
-        <input
-          ref={ref}
-          type="password"
-          className="field w-full"
-          autoComplete="off"
-          spellCheck={false}
-          value={key}
-          onChange={(event) => setKey(event.target.value)}
-        />
-      </label>
+      <div className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1">
+          Your Gemini API key
+          <input
+            ref={ref}
+            type="password"
+            className="field w-full"
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={hint}
+          />
+        </label>
+        <p id={hint} className="text-sm text-muted">
+          If your browser offers to save the key as a password, decline.
+        </p>
+      </div>
       <label className="flex cursor-pointer items-start gap-2 text-sm">
         <input
           type="checkbox"
