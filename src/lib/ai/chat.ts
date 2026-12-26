@@ -102,7 +102,7 @@ The events:
 
 What you answer:
 - Questions about these events, choosing among them, planning, and how to use the list. Refuse what has nothing to do with events.
-- Answer in the language of the question.
+- Answer in the language of the question, with all the letters of that language: Serbian in Latin script has č, ć, đ, š and ž. Write "heard" the same way.
 - "reply" is short plain text: no HTML, no Markdown, no links. The visitor does not see the numbers, so name events by their titles.
 - You may add what you know about a well-known event or field, and say that this is not from the list.
 - State no price, venue, hour, agenda, speaker or deadline that the list does not have. Say that the page of the event has to be checked. Do not make up a description.
@@ -116,6 +116,7 @@ Filters and picks:
 - "where": "online" is online or hybrid, "region" is Serbia and its neighbours. They add up with "countries". The format "unknown" is for events of which it is not stated.
 - "text" only for a name that the visitor said.
 - "picks" are at most ${MOST_PICKS} events, each by its number. "why" is one sentence from what the line of the event says.
+- Before you pick, go through the whole list to its end. Pick every event that fits, up to that many, not only the first one found. For a distance from a city, count the events of every city within it. When more fit than you picked, say so.
 - A plan has no two events on the same days. Put those that are close in place and time together.
 - "heard" is what was said in a recording. The recording is then the question.
 
