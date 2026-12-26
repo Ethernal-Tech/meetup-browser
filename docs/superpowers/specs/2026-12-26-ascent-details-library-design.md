@@ -1,6 +1,6 @@
 # Ascent: event details and a library of free books
 
-Status: waits for the owner's approval.
+Status: approved by the owner on 26 December 2026.
 
 "**Decided**" marks what the owner chose on 26 December 2026. "**Proposed**" marks a call made while
 writing, which the owner can change before approving.
