@@ -26,17 +26,20 @@ const sounds: Record<string, string> = {
   ".wav": "audio/wav",
 };
 
-/** What `--compare` sends the question to. The first is what the site asks. */
-const variants: { name: string; model: string; thinking?: string }[] = [
-  { name: `${everydayModel}, as the site asks`, model: everydayModel, thinking: "high" },
-  { name: `${everydayModel}, without thinking first`, model: everydayModel },
-  { name: "gemini-3.8-flash", model: "gemini-3.8-flash" },
+/** What `--compare` sends the question to: the request of the site, and what is changed in it. */
+const variants: { name: string; changed?: { model?: string; generation_config?: object } }[] = [
+  { name: `${everydayModel}, as the site asks` },
+  { name: `${everydayModel}, without thinking first`, changed: { generation_config: undefined } },
+  { name: "gemini-3.8-flash", changed: { model: "gemini-3.8-flash", generation_config: undefined } },
 ];
 
 function stop(why: string): never {
   console.error(why);
   process.exit(1);
 }
+
+/** The words of a model or an event, without what a terminal would obey. */
+const plain = (text: string) => text.replace(/\p{Cc}/gu, " ");
 
 const key = process.env.GEMINI_API_KEY;
 if (!key) stop("Set GEMINI_API_KEY to your own key of Google AI Studio.");
@@ -49,8 +52,10 @@ const { events } = JSON.parse(
 const comparing = process.argv[2] === "--compare";
 const given = process.argv[comparing ? 3 : 2];
 if (comparing && !given) stop("Give a question in quotes, or a recording, after --compare.");
-/** A question has spaces; the name of a recording is taken to have none. */
-const typed = comparing && given && !(path.extname(given).toLowerCase() in sounds) ? given : undefined;
+if (process.argv.length > (comparing ? 4 : 3)) stop("Give one question in quotes, or one recording.");
+/** A question has spaces and no ending of a recording. All else is taken for a recording. */
+const typed =
+  comparing && given?.includes(" ") && !(path.extname(given).toLowerCase() in sounds) ? given : undefined;
 
 let audio: { data: string; mime: string } | undefined;
 if (given && !typed) {
@@ -94,25 +99,21 @@ async function once() {
   console.log(JSON.stringify(answer.reply, null, 2));
 }
 
-/** Without an earlier conversation or filters, so that only the model differs. */
+/** Without an earlier conversation or filters, so that only the variant differs. */
 async function compare() {
-  for (const { name, model, thinking } of variants) {
+  for (const { name, changed } of variants) {
     console.log(`\n=== ${name}`);
     const started = Date.now();
+    let waits = 0;
     const answer = await askChat(
       { ...asking, question: typed ?? "", query: parseQuery(new URLSearchParams()), history: [] },
-      (question) =>
-        // A model that thinks takes longer than the site waits.
-        askGemini({ ...question, timeoutMs: 180_000 }, (address, init) =>
-          fetch(address, {
-            ...init,
-            body: JSON.stringify({
-              ...JSON.parse(String(init.body)),
-              model,
-              generation_config: thinking ? { thinking_level: thinking } : undefined,
-            }),
-          }),
-        ),
+      (question) => {
+        waits = (question.timeoutMs ?? 0) / 1000;
+        // Longer than the site waits, to see also an answer that would come too late for it.
+        return askGemini({ ...question, timeoutMs: 180_000 }, (address, init) =>
+          fetch(address, { ...init, body: JSON.stringify({ ...JSON.parse(String(init.body)), ...changed }) }),
+        );
+      },
     );
     const seconds = Math.round((Date.now() - started) / 1000);
     if (!answer.ok) {
@@ -121,13 +122,14 @@ async function compare() {
     }
     const { reply, heard, filters, picks } = answer.reply;
     console.log(`Answered after ${seconds} s.`);
-    if (heard) console.log(`Heard: ${heard}`);
-    console.log(`Reply: ${reply}`);
+    if (seconds > waits) console.log(`The site would have given up after ${waits} s.`);
+    if (heard) console.log(`Heard: ${plain(heard)}`);
+    console.log(`Reply: ${plain(reply)}`);
     if (filters) console.log(`Filters: ${JSON.stringify(filters)}`);
     console.log(`Picks: ${picks.length}`);
     for (const { id } of picks) {
       const event = events.find((one) => one.id === id);
-      if (event) console.log(`  ${event.startsAt.slice(0, 10)}  ${event.city ?? "-"}  ${event.title}`);
+      if (event) console.log(`  ${event.startsAt.slice(0, 10)}  ${plain(event.city ?? "-")}  ${plain(event.title)}`);
     }
   }
 }
