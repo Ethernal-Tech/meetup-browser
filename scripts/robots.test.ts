@@ -66,6 +66,9 @@ test("takes an encoded path for the plain one", () => {
     ["/<x>", ["/<x>", "/%3Cx%3E"]],
     ["/a^b|c`d", ["/a^b|c`d", "/a%5Eb%7Cc%60d"]],
     ["/find?q=a\\b", ["/find?q=a\\b", "/find?q=a%5Cb"]],
+    // Encoded by `new URL` in a query and not in a path.
+    ["/find?q='x", ["/find?q='x", "/find?q=%27x"]],
+    ["/o'brien", ["/o'brien", "/o%27brien"]],
   ] as const) {
     for (const way of ways) {
       // As it is written, and as `new URL` writes it.

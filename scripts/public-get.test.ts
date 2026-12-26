@@ -473,20 +473,90 @@ test("keeps robots.txt for others when one call is out of time", async () => {
   expect(sent).toEqual([robots, "https://example.com/other"]);
 });
 
-test("does not send what waits in a queue for a call that is out of time", async () => {
+const eight = Array.from({ length: 8 }, (_, i) => `https://b.dev/${i}`);
+const bodies = (addresses: string[]) => Object.fromEntries(addresses.map((address) => [address, { body: "x" }]));
+
+test("does not count the pause before the first request of a call", async () => {
   vi.useFakeTimers();
-  const busy = Array.from({ length: 8 }, (_, i) => `https://b.dev/${i}`);
+  const addresses = ["https://a.dev/1", "https://a.dev/2"];
+  // The second waits 1 s for the pause, and then its own request takes 2 s.
+  const { get } = web(bodies(addresses), { pause: clocked, deadline: 2_500, takes: (url) => (url.endsWith("/2") ? 2_000 : 100) });
+  const came = addresses.map((address) => watch(get(address)));
+  await vi.runAllTimersAsync();
+  expect(came.map((one) => one.url)).toEqual(addresses);
+});
+
+test("reads what waited in a queue longer than a call may take", async () => {
+  vi.useFakeTimers();
   const { get, sent } = web(
-    { ...Object.fromEntries(busy.map((address) => [address, { body: "x" }])), "https://a.dev/": to("https://b.dev/from-a") },
+    { ...bodies(eight), "https://a.dev/": to("https://b.dev/from-a"), "https://b.dev/from-a": { body: "a" } },
     { pause: clocked, deadline: 5_000, takes: () => 100 },
   );
-  const others = busy.map((address) => watch(get(address)));
+  const others = eight.map((address) => watch(get(address)));
   const came = watch(get("https://a.dev/"));
-  await vi.advanceTimersByTimeAsync(5_200);
+  await vi.runAllTimersAsync();
+  // Sent after all that were ahead of it, about 9 s after its first request.
+  expect(sent.slice(-2)).toEqual(["https://b.dev/7", "https://b.dev/from-a"]);
+  expect(came.url).toBe("https://b.dev/from-a");
+  expect(others.map((one) => one.url)).toEqual(eight);
+});
+
+test("lets many calls to one host wait out their redirects", async () => {
+  vi.useFakeTimers();
+  const addresses = Array.from({ length: 70 }, (_, i) => `https://a.dev/${i}`);
+  const pages = Object.fromEntries(addresses.flatMap((address) => [[address, to(`${address}/`)], [`${address}/`, { body: "x" }]]));
+  const { get } = web(pages, { pause: clocked, takes: () => 100 });
+  const came = addresses.map((address) => watch(get(address)));
+  await vi.runAllTimersAsync();
+  expect(came.map((one) => one.url)).toEqual(addresses.map((address) => `${address}/`));
+});
+
+test("does not count the wait of its robots.txt in a queue", async () => {
+  vi.useFakeTimers();
+  const { get } = web(
+    { ...bodies(eight), [robots]: to("https://b.dev/for-example"), [page]: { body: "talk" } },
+    { pause: clocked, deadline: 5_000, takes: () => 100 },
+  );
+  const others = eight.map((address) => watch(get(address)));
+  const came = watch(get(page));
+  await vi.runAllTimersAsync();
+  expect(came.url).toBe(page);
+  expect(others.map((one) => one.url)).toEqual(eight);
+});
+
+test("does not count the wait for the robots.txt that another call reads", async () => {
+  vi.useFakeTimers();
+  const { get } = web(
+    { "https://b.dev/1": { body: "x" }, "https://a.dev/": to("https://b.dev/2"), "https://b.dev/2": { body: "y" } },
+    { pause: clocked, deadline: 5_000, takes: (url) => (url === "https://b.dev/robots.txt" ? 10_000 : 100) },
+  );
+  const reads = watch(get("https://b.dev/1"));
+  const came = watch(get("https://a.dev/"));
+  await vi.advanceTimersByTimeAsync(9_000);
+  expect(came).toEqual({});
+  await vi.runAllTimersAsync();
+  expect(came.url).toBe("https://b.dev/2");
+  // The one that reads it is timed.
+  expect(reads.error).toEqual(new Refused("b.dev took too long"));
+});
+
+test("does not send what a call is out of time for after a pause", async () => {
+  vi.useFakeTimers();
+  const { get, sent } = web({ [page]: { body: "x" } }, { pause: clocked, deadline: 2_500, takes: () => 2_000 });
+  const came = watch(get(page));
+  await vi.advanceTimersByTimeAsync(2_500);
   expect(came.error).toBeInstanceOf(Refused);
   await vi.runAllTimersAsync();
-  expect(sent).not.toContain("https://b.dev/from-a");
-  expect(others.map((one) => one.url)).toEqual(busy);
+  expect(sent).toEqual([robots]);
+});
+
+test("leaves no timer of a call behind", async () => {
+  vi.useFakeTimers();
+  const { get } = web({ [page]: { body: "x" }, "https://closed.example/robots.txt": { status: 500 } });
+  await get(page);
+  await expect(get("https://example.com/none")).rejects.toBeInstanceOf(HttpError);
+  await expect(get("https://closed.example/")).rejects.toBeInstanceOf(Refused);
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 test("parses robots.txt once for a host", async () => {

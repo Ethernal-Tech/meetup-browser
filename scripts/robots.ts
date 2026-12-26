@@ -16,7 +16,7 @@ const mostRuleChars = 100_000;
  * are the signs that `new URL` encodes in some part of an address and not in another.
  */
 const encoded = (text: string) =>
-  text.replace(/%[0-9a-f]{2}|[^!-~]+|["<>\\^`{|}]+/gi, (found) => {
+  text.replace(/%[0-9a-f]{2}|[^!-~]+|["'<>\\^`{|}]+/gi, (found) => {
     if (!found.startsWith("%")) {
       return Array.from(Buffer.from(found), (byte) => `%${byte.toString(16).padStart(2, "0").toUpperCase()}`).join("");
     }
