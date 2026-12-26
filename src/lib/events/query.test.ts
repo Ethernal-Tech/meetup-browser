@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { clearedQuery, dateProblem, defaultQuery, parseQuery, toSearch } from "./query";
+import { clearedQuery, dateProblem, defaultQuery, parseQuery, toSearch, viewsLeft, type Query } from "./query";
 
 const parse = (search: string) => parseQuery(new URLSearchParams(search));
 
@@ -85,4 +85,32 @@ test("clearing keeps the order", () => {
   const before = parse("topic=ai&where=europe&text=x&sort=title&dir=desc&size=50&page=2");
   expect(clearedQuery(before)).toEqual({ ...defaultQuery, sort: "title", descending: true, size: 50 });
   expect(clearedQuery(parse("past=1"))).toEqual(defaultQuery);
+});
+
+test("picks are bounded and round trip", () => {
+  const longest = "a".repeat(60);
+  const many = Array.from({ length: 31 }, (_, i) => `p-${i}`);
+  const given = [longest, "b".repeat(61), "Rust-Evening", "a\nb", "ab\n", ...many.flatMap((id) => [id, id])];
+  const query = parseQuery(new URLSearchParams(given.map((id) => ["pick", id])));
+  expect(query.pick).toEqual([longest, ...many.slice(0, 29)]);
+  expect(parse(toSearch(query)).pick).toEqual(query.pick);
+});
+
+test("only a filter leaves the views", () => {
+  const filters: Partial<Query>[] = [
+    { kind: null },
+    { text: "" },
+    { selected: {} },
+    { where: [] },
+    { when: null },
+    { from: null },
+    { to: null },
+    { past: false },
+  ];
+  for (const next of filters) expect(viewsLeft(next)).toEqual({ ...next, pick: [] });
+  for (const next of [{ sort: "title" }, { descending: true }, { page: 2 }, { size: 50 }] as Partial<Query>[]) {
+    expect(viewsLeft(next)).toEqual(next);
+  }
+  expect(viewsLeft({ kind: "meetup", pick: ["a"] })).toEqual({ kind: "meetup", pick: ["a"] });
+  expect(clearedQuery({ ...defaultQuery, pick: ["a"] }).pick).toEqual([]);
 });
