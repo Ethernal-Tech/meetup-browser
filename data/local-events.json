@@ -1,5 +1,28 @@
 [
   {
+    "title": "Spotlight 2027",
+    "kind": "conference",
+    "startsAt": "2027-01-23",
+    "city": "Vrdnik",
+    "country": "RS",
+    "venue": "Mövenpick Fruške Terme",
+    "format": "in-person",
+    "organizer": "Spotlight Conference",
+    "topics": ["marketing", "sales", "ai"],
+    "url": "https://spotlight-conference.com/"
+  },
+  {
+    "title": "8. Adria HRM Kongres & Job Fair",
+    "kind": "conference",
+    "startsAt": "2027-02-22",
+    "city": "Belgrade",
+    "country": "RS",
+    "venue": "Crowne Plaza",
+    "format": "in-person",
+    "topics": ["leadership", "networking"],
+    "url": "https://www.hrm-kongres.rs/"
+  },
+  {
     "title": "TRENDOVI 2027",
     "kind": "conference",
     "startsAt": "2027-02-26",
@@ -10,6 +33,18 @@
     "organizer": "HUB201",
     "topics": ["ai", "security"],
     "url": "https://trends.hub-201.com/"
+  },
+  {
+    "title": "Kopaonik Business Forum 2027",
+    "kind": "conference",
+    "startsAt": "2027-03-07",
+    "endsAt": "2027-03-10",
+    "city": "Kopaonik",
+    "country": "RS",
+    "venue": "Grand Hotel & Spa",
+    "format": "in-person",
+    "organizer": "Serbian Association of Economists",
+    "url": "https://www.kopaonikbusinessforum.rs/"
   },
   {
     "title": "YU INFO 2027",
@@ -36,6 +71,18 @@
     "organizer": "IAB Serbia",
     "topics": ["marketing"],
     "url": "https://iab.rs/iab-dogadjaji/digital-day/"
+  },
+  {
+    "title": "HR Experience 2027",
+    "kind": "conference",
+    "startsAt": "2027-04-05",
+    "city": "Belgrade",
+    "country": "RS",
+    "venue": "Hyatt Regency, Kristalna dvorana",
+    "format": "in-person",
+    "organizer": "Infostud",
+    "topics": ["leadership"],
+    "url": "https://www.hrexperience.rs/"
   },
   {
     "title": "Technobank 2027",
@@ -121,6 +168,30 @@
     "organizer": "Udekom Balkans",
     "topics": ["ai"],
     "url": "https://www.ai-smart-conference.com/"
+  },
+  {
+    "title": "MMA 2027: Flexible and Smart Technologies for Advanced Manufacturing",
+    "kind": "conference",
+    "startsAt": "2027-09-22",
+    "endsAt": "2027-09-24",
+    "city": "Fruška Gora",
+    "country": "RS",
+    "venue": "Mövenpick Resort and Spa Fruške Terme",
+    "format": "in-person",
+    "organizer": "Faculty of Technical Sciences, University of Novi Sad",
+    "topics": ["industry"],
+    "url": "https://mma.ftn.uns.ac.rs/"
+  },
+  {
+    "title": "European Public Health Conference 2027",
+    "kind": "conference",
+    "startsAt": "2027-11-16",
+    "endsAt": "2027-11-19",
+    "city": "Belgrade",
+    "country": "RS",
+    "venue": "Sava Centre",
+    "format": "in-person",
+    "url": "https://ephconference.eu/belgrade-2027/"
   },
   {
     "title": "DSC Europe 2027",
