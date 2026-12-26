@@ -75,16 +75,16 @@ Rules:
 
 ## Steps
 
-- [ ] **Step 1: Write the failing tests** of the table in `list.test.ts`, `query.test.ts`,
+- [x] **Step 1: Write the failing tests** of the table in `list.test.ts`, `query.test.ts`,
   `merge.test.ts` and `e2e/picks.spec.ts` (with `serveEvents`). Add the new names with their
   signatures, so that `npm run build` passes: it type-checks the tests too.
-- [ ] **Step 2: See them fail.** `npm test; npx playwright test e2e/picks.spec.ts`. Expected: the build
+- [x] **Step 2: See them fail.** `npm test; npx playwright test e2e/picks.spec.ts`. Expected: the build
   passes and each new test fails on its own assertion.
-- [ ] **Step 3: Implement** `query.ts`, `list.ts`, `types.ts`, `merge.ts`.
-- [ ] **Step 4: Implement the view** in `use-query.ts`, `event-browser.tsx`, `filters.tsx`.
-- [ ] **Step 5: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
+- [x] **Step 3: Implement** `query.ts`, `list.ts`, `types.ts`, `merge.ts`.
+- [x] **Step 4: Implement the view** in `use-query.ts`, `event-browser.tsx`, `filters.tsx`.
+- [x] **Step 5: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
   Expected: all pass.
-- [ ] **Step 6: Commit.**
+- [x] **Step 6: Commit.**
 
   ```bash
   git add src e2e
