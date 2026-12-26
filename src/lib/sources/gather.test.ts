@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { EventDraft } from "../events/types";
-import { gather, keysOf } from "./gather";
+import { gather, keysOf, plainText } from "./gather";
 
 const draft = (changes: Partial<EventDraft> = {}): EventDraft => ({
   key: "1",
@@ -66,5 +66,21 @@ test("two editions with one name and address have two keys, and other keys have 
     "https://a.dev A 2027-11-03",
     "https://b.dev B 2027",
     "https://b.dev B 2027",
+  ]);
+});
+
+test("the named characters that pages use are read", () => {
+  const written = [
+    "It&rsquo;s &lsquo;here&rsquo; &ndash; &ldquo;now&rdquo; &mdash; soon&hellip;",
+    "Caf&eacute; &Eacute;cole Z&uuml;rich &szlig; &times; &yuml; &copy; &deg; &frac12; m&sup2; &laquo;a&raquo;",
+    "Ni&scaron; &Scaron;abac &Ccaron;a&ccaron;ak &Dstrok;&dstrok; &Cacute;&cacute; &Zcaron;&zcaron; &euro;5 &bull; &trade;",
+    "&AMP; &Lt; a&nbsp;b &ensp;c &unknown; &Rsquo; & rsquo;",
+  ];
+  expect(written.map(plainText)).toEqual([
+    "It\u2019s \u2018here\u2019 \u2013 \u201cnow\u201d \u2014 soon\u2026",
+    "Café École Zürich ß × ÿ © ° ½ m² «a»",
+    "Niš Šabac Čačak Đđ Ćć Žž €5 • ™",
+    // A name counts as it is written, and only the oldest ones in capitals too.
+    "& < a b \u2002c &unknown; &Rsquo; & rsquo;",
   ]);
 });

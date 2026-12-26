@@ -3,8 +3,10 @@
 import path from "node:path";
 import { sortTopics } from "../src/lib/ai/sort";
 import { combine } from "./combine";
+import { detailsOrNone, withDetails } from "./details";
 import { politeGet } from "./get";
 import { directLinks, readLinks } from "./links";
+import { publicGet } from "./public-get";
 import { readSources } from "./read-sources";
 import { readTopics, toSort, withTopics, writeTopics } from "./topics";
 import { readKept, writeEvents, writeKept, writeLinks } from "./write-events";
@@ -14,6 +16,8 @@ const root = path.join(import.meta.dirname, "..");
 const keptFile = path.join(root, ".data/readings.json");
 /** Cached with it: where the pages of dev.events lead, so that each is read only once. */
 const linksFile = path.join(root, ".data/links.json");
+/** Cached with it: what the pages of organizers say, so that each is read once. */
+const pagesFile = path.join(root, ".data/pages.json");
 /** In the repository, so that every event is sorted only once. */
 const topicsFile = path.join(import.meta.dirname, "topics.json");
 
@@ -52,9 +56,15 @@ if (key) {
   console.log(`${Object.keys(found).length} events sorted by ${asked} questions`);
 }
 
+// Of events to come only; those that are over say whose a page may also be. It never fails: without
+// details the events are published all the same.
+const { details, problems } = await detailsOrNone(upcoming, pagesFile, publicGet(), past);
+for (const problem of problems) console.log(`${warning}${problem}`);
+console.log(`${Object.keys(details).length} events with details of their organizers`);
+
 await writeEvents(
   path.join(root, "public/data"),
-  { upcoming: withTopics(upcoming, remembered), past: withTopics(past, remembered) },
+  { upcoming: withTopics(withDetails(upcoming, details), remembered), past: withTopics(past, remembered), details },
   now,
 );
 if (key) {
@@ -68,3 +78,5 @@ console.log(
     `${upcoming.length} events to come and ${past.length} over, ` +
     `${[...upcoming, ...past].filter(({ alsoIn }) => alsoIn.length > 0).length} listed by more than one source`,
 );
+// A page that was not waited for may still be open, and would keep the job running. All is written.
+process.exit();
