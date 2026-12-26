@@ -1,5 +1,6 @@
 "use client";
 
+import { hasDetails } from "@/lib/events/details";
 import { formatNames, kindNames, labelOf, priceNames, sortWords, sourceName } from "@/lib/events/labels";
 import { onNow, placeText, whenText } from "@/lib/events/list";
 import { mapsUrl } from "@/lib/events/maps";
@@ -24,7 +25,7 @@ const widths: Record<Column, string> = {
 };
 
 /** The files are ours, but an address must never run a script. */
-const linkOf = (url: string) => (/^https?:\/\//i.test(url) ? url : undefined);
+export const linkOf = (url: string) => (/^https?:\/\//i.test(url) ? url : undefined);
 
 const Missing = () => (
   <>
@@ -49,7 +50,7 @@ function Cell({ card = false, children }: { card?: boolean; children: React.Reac
 const notesOf = ({ organizer, provider, language }: MergedEvent) =>
   [organizer, provider && `Page on ${provider}`, language && labelOf("language", language)].filter(Boolean).join(" · ");
 
-const sourcesOf = ({ sourceId, alsoIn }: MergedEvent) => [sourceId, ...alsoIn].map(sourceName).join(", ");
+export const sourcesOf = ({ sourceId, alsoIn }: MergedEvent) => [sourceId, ...alsoIn].map(sourceName).join(", ");
 
 /** The grey line of a card. A source that the line already names, as the site of the page, is not said twice. */
 function cardNotes(event: MergedEvent): string {
@@ -57,7 +58,7 @@ function cardNotes(event: MergedEvent): string {
   return [notesOf(event), names.join(", ")].filter(Boolean).join(" · ");
 }
 
-const topicsOf = ({ topics: of }: MergedEvent) => (of?.length ? of.map((topic) => topics[topic]).join(", ") : null);
+export const topicsOf = ({ topics: of }: MergedEvent) => (of?.length ? of.map((topic) => topics[topic]).join(", ") : null);
 
 /** The third line of a card: the type, the topics, and what else adds something. */
 const summaryOf = (event: MergedEvent) =>
@@ -71,8 +72,8 @@ const summaryOf = (event: MergedEvent) =>
     .join(" · ");
 
 /** The place, which opens in Google Maps when it is one. */
-function Place({ event }: { event: MergedEvent }) {
-  const place = placeText(event);
+export function Place({ event, withVenue = false }: { event: MergedEvent; withVenue?: boolean }) {
+  const place = [withVenue && event.venue, placeText(event)].filter(Boolean).join(", ");
   const map = mapsUrl(event);
   if (!place || !map) return place;
   return (
@@ -200,6 +201,18 @@ export function EventTable({
                 {/* A wide screen has a column for the source, a card has this line. */}
                 <span className="block text-sm text-muted [overflow-wrap:anywhere] max-xl:hidden">{notesOf(event)}</span>
                 <span className="block text-sm text-muted [overflow-wrap:anywhere] xl:hidden">{cardNotes(event)}</span>
+                {hasDetails(event) && (
+                  <button
+                    type="button"
+                    // The panel gives the focus back to it.
+                    data-details={event.id}
+                    aria-label={`Details: ${event.title}`}
+                    className="min-h-10 cursor-pointer text-link underline underline-offset-2"
+                    onClick={() => change({ open: event.id })}
+                  >
+                    Details
+                  </button>
+                )}
               </td>
               <Cell>{kindNames[event.kind]}</Cell>
               <Cell>{topicsOf(event)}</Cell>

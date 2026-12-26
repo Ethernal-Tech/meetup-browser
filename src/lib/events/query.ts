@@ -20,6 +20,8 @@ const longestText = 100;
 const mostValues = 100;
 const mostPicks = 30;
 const eventId = /^[a-z0-9-]{1,60}$/;
+/** `${sourceId}-${12 characters}`, such as dev-events-0123456789ab. */
+const openId = /^(?=.{14,60}$)[a-z]+(?:-[a-z]+)*-[0-9a-f]{12}$/;
 
 export interface Query {
   kind: EventKind | null;
@@ -40,6 +42,8 @@ export interface Query {
   size: (typeof pageSizes)[number];
   /** Ids of picked events. While there are some, they are the list, and no filter applies. */
   pick: string[];
+  /** The id of the event whose panel is open. */
+  open: string | null;
 }
 
 export const defaultQuery: Query = {
@@ -56,6 +60,7 @@ export const defaultQuery: Query = {
   page: 1,
   size: 25,
   pick: [],
+  open: null,
 };
 
 /** The latest of the past events are the ones that one looks for. */
@@ -87,6 +92,7 @@ export function parseQuery(params: URLSearchParams): Query {
   const page = params.get("page") ?? "";
   const from = day(params.get("from"));
   const to = day(params.get("to"));
+  const open = params.get("event") ?? "";
   return {
     kind: oneOf(eventKinds, params.get("kind")),
     text: (params.get("text") ?? "").slice(0, longestText),
@@ -102,6 +108,7 @@ export function parseQuery(params: URLSearchParams): Query {
     page: /^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1,
     size: pageSizes.find((size) => String(size) === params.get("size")) ?? 25,
     pick: [...new Set(params.getAll("pick").filter((id) => eventId.test(id)))].slice(0, mostPicks),
+    open: openId.test(open) ? open : null,
   };
 }
 
@@ -124,7 +131,16 @@ export function toSearch(query: Query): string {
   if (query.page > 1) params.set("page", String(query.page));
   if (query.size !== 25) params.set("size", String(query.size));
   for (const id of query.pick) params.append("pick", id);
+  set("event", query.open);
   return params.size ? `?${params}` : "";
+}
+
+/**
+ * The query after a change. Every change goes back to the first page and closes the panel, unless it
+ * says otherwise; one of the panel alone leaves the list where it is.
+ */
+export function changedQuery(query: Query, next: Partial<Query>): Query {
+  return { ...query, page: "open" in next ? query.page : 1, open: null, ...next };
 }
 
 /** What is wrong with the chosen days, if anything: such a range can hold nothing. */
