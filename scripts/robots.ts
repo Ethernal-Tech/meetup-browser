@@ -1,17 +1,22 @@
 // The rules of robots.txt, RFC 9309. The file is written by others, so no regular expression is built
 // from it, and none runs over the whole of it.
 
-interface Rule {
+export interface Rule {
   allow: boolean;
   pattern: string;
 }
 
+/** A site has some tens of rules. Every page is matched against each of them, and they are kept. */
+const mostRules = 2_000;
+const mostRuleChars = 100_000;
+
 /**
  * One form for a rule and a path, so that an address cannot be written so that a rule does not see it:
- * a letter, a digit or one of "-._~" stands as itself, and what is not printable ASCII is encoded.
+ * a letter, a digit or one of "-._~" stands as itself, and what is not printable ASCII is encoded, as
+ * are the signs that `new URL` encodes in some part of an address and not in another.
  */
 const encoded = (text: string) =>
-  text.replace(/%[0-9a-f]{2}|[^!-~]+/gi, (found) => {
+  text.replace(/%[0-9a-f]{2}|[^!-~]+|["<>\\^`{|}]+/gi, (found) => {
     if (!found.startsWith("%")) {
       return Array.from(Buffer.from(found), (byte) => `%${byte.toString(16).padStart(2, "0").toUpperCase()}`).join("");
     }
@@ -19,8 +24,8 @@ const encoded = (text: string) =>
     return /[a-z0-9._~-]/i.test(char) ? char : found.toUpperCase();
   });
 
-/** The rules of the groups that name the agent, else of those for everyone. */
-function rulesFor(robotsTxt: string, name: string): Rule[] {
+/** The rules of the groups that name the agent, else of those for everyone, as they are written. */
+function written(robotsTxt: string, name: string): Rule[] {
   const ours: Rule[] = [];
   const everyones: Rule[] = [];
   let named = false;
@@ -43,12 +48,29 @@ function rulesFor(robotsTxt: string, name: string): Rule[] {
       ruled = true;
       // "Disallow:" with nothing forbids nothing.
       if (!value || (!forUs && !forEveryone)) continue;
-      const rule = { allow: key === "allow", pattern: encoded(value) };
+      const rule = { allow: key === "allow", pattern: value };
       if (forUs) ours.push(rule);
       if (forEveryone) everyones.push(rule);
     }
   }
   return named ? ours : everyones;
+}
+
+/**
+ * The rules that apply to `agent`, such as `event-list-reader/1.0`, or `null` when there are more
+ * than are read. They hold no part of the text they were read from.
+ */
+export function robotsRules(robotsTxt: string, agent: string): Rule[] | null {
+  const found = written(robotsTxt, agent.split("/")[0]!.toLowerCase());
+  if (found.length > mostRules) return null;
+  let size = 0;
+  for (const rule of found) {
+    // A copy. A part of a string can keep the whole of it in memory.
+    rule.pattern = Buffer.from(encoded(rule.pattern)).toString();
+    size += rule.pattern.length;
+    if (size > mostRuleChars) return null;
+  }
+  return found;
 }
 
 /** A rule tells the beginning of a path, "*" is any text and "$" at its end is the end of the path. */
@@ -69,12 +91,11 @@ function matches(pattern: string, path: string): boolean {
   return path.length - last.length >= at && path.endsWith(last);
 }
 
-/** Whether `agent`, such as `event-list-reader/1.0`, may read the path. */
-export function allowedByRobots(robotsTxt: string, pathAndQuery: string, agent: string): boolean {
+export function allowedByRules(rules: readonly Rule[], pathAndQuery: string): boolean {
   const path = encoded(pathAndQuery);
   let longest = -1;
   let allowed = true;
-  for (const { allow, pattern } of rulesFor(robotsTxt, agent.split("/")[0]!.toLowerCase())) {
+  for (const { allow, pattern } of rules) {
     // The longest rule wins, and Allow on a tie.
     if (pattern.length < longest || (pattern.length === longest && !allow)) continue;
     if (!matches(pattern, path)) continue;
@@ -82,4 +103,10 @@ export function allowedByRobots(robotsTxt: string, pathAndQuery: string, agent: 
     allowed = allow;
   }
   return allowed;
+}
+
+/** Whether `agent` may read the path. A file with more rules than are read allows nothing. */
+export function allowedByRobots(robotsTxt: string, pathAndQuery: string, agent: string): boolean {
+  const rules = robotsRules(robotsTxt, agent);
+  return rules !== null && allowedByRules(rules, pathAndQuery);
 }

@@ -3,6 +3,8 @@ import type { ClientRequest, IncomingMessage, RequestOptions } from "node:http";
 import { request } from "node:https";
 import { isIP } from "node:net";
 import { Readable } from "node:stream";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, expect, test, vi } from "vitest";
 import { guardedLookup, HttpError, isPublicAddress, publicGet, Refused, type Resolve, type Send } from "./public-get";
 
@@ -19,6 +21,19 @@ vi.mock("node:https", async (importOriginal) => {
       asked.on("socket", (socket) => socket.on("connect", () => connected.push(url.href)));
       return asked;
     }),
+  };
+});
+
+/** How often a robots.txt was parsed. Not a vi.fn, which would hold on to every file. */
+const parsed = vi.hoisted(() => ({ times: 0 }));
+vi.mock("./robots", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./robots")>();
+  return {
+    ...real,
+    robotsRules: (robotsTxt: string, agent: string) => {
+      parsed.times += 1;
+      return real.robotsRules(robotsTxt, agent);
+    },
   };
 });
 
@@ -42,8 +57,11 @@ async function* one(text: string) {
   yield Buffer.from(text);
 }
 
-/** Pages by their address. Every other one is not there. */
-function web(pages: Record<string, Page>, options: { largest?: number } = {}) {
+/** Pages by their address. Every other one is not there. `takes` is how long an answer takes. */
+function web(
+  pages: Record<string, Page>,
+  { takes, ...options }: { largest?: number; deadline?: number; pause?: (ms: number) => Promise<void>; takes?: (url: string) => number } = {},
+) {
   const sent: string[] = [];
   const signals: AbortSignal[] = [];
   const send: Send = async (url, { lookup, signal }) => {
@@ -53,6 +71,7 @@ function web(pages: Record<string, Page>, options: { largest?: number } = {}) {
     }
     sent.push(url.href);
     signals.push(signal);
+    if (takes) await new Promise((done) => setTimeout(done, takes(url.href)));
     const page = pages[url.href] ?? { status: 404 };
     const body = page.body ?? "";
     return {
@@ -357,6 +376,158 @@ test("asks one host once a second", async () => {
   });
 });
 
+test("goes on with a host after a request that failed", async () => {
+  vi.useFakeTimers();
+  const calls: [string, number][] = [];
+  const start = Date.now();
+  const send: Send = async (url) => {
+    calls.push([url.pathname, Date.now() - start]);
+    if (url.pathname === "/1") throw new Error("read ECONNRESET");
+    return { status: url.pathname === "/robots.txt" ? 404 : 200, headers: {}, body: one("two") };
+  };
+  const get = publicGet({ send, resolve });
+  const both = Promise.allSettled([get("https://a.dev/1"), get("https://a.dev/2")]);
+  await vi.runAllTimersAsync();
+  expect(await both).toMatchObject([
+    { status: "rejected", reason: { message: "a.dev cannot be read", cause: { message: "read ECONNRESET" } } },
+    { status: "fulfilled", value: { body: Buffer.from("two") } },
+  ]);
+  // The pause holds after the failed one too.
+  expect(calls).toEqual([
+    ["/robots.txt", 0],
+    ["/1", 1000],
+    ["/2", 2000],
+  ]);
+});
+
+/** The pause of the reader itself, which the fake clock runs. */
+const clocked = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/** What came of a call so far. */
+function watch(call: Promise<{ url: string }>) {
+  const came: { url?: string; error?: unknown } = {};
+  call.then(
+    ({ url }) => (came.url = url),
+    (error: unknown) => (came.error = error),
+  );
+  return came;
+}
+
+test("takes no longer than a minute for one page", async () => {
+  vi.useFakeTimers();
+  // Each request is in time, all of them are not.
+  const { get, sent, signals } = web(
+    { [page]: to("/2"), "https://example.com/2": to("/3"), "https://example.com/3": to("/4"), "https://example.com/4": { body: "end" } },
+    { pause: clocked, takes: () => 13_000 },
+  );
+  const came = watch(get(page));
+  await vi.advanceTimersByTimeAsync(59_999);
+  expect(came).toEqual({});
+  await vi.advanceTimersByTimeAsync(1);
+  expect(came.error).toEqual(new Refused("example.com took too long"));
+  expect(came.error).toBeInstanceOf(Refused);
+  expect(signals.at(-1)?.aborted).toBe(true);
+  await vi.runAllTimersAsync();
+  expect(sent).toEqual([robots, page, "https://example.com/2", "https://example.com/3", "https://example.com/4"]);
+});
+
+test("times a call whose robots.txt is known", async () => {
+  vi.useFakeTimers();
+  const { get } = web(
+    { "https://example.com/known": { body: "x" }, [page]: to("/2"), "https://example.com/2": to("/3"), "https://example.com/3": { body: "end" } },
+    // The first call takes 5 s with its robots.txt, the second would take 8 s without it.
+    { pause: clocked, deadline: 6_000, takes: () => 2_000 },
+  );
+  const before = watch(get("https://example.com/known"));
+  await vi.runAllTimersAsync();
+  expect(before.url).toBeDefined();
+  const came = watch(get(page));
+  await vi.runAllTimersAsync();
+  expect(came.error).toEqual(new Refused("example.com took too long"));
+});
+
+test("counts the time of a call from its first request", async () => {
+  vi.useFakeTimers();
+  const addresses = Array.from({ length: 10 }, (_, i) => `https://a.dev/${i}`);
+  const { get } = web(Object.fromEntries(addresses.map((address) => [address, { body: "x" }])), { pause: clocked, deadline: 5_000, takes: () => 100 });
+  const came = addresses.map((address) => watch(get(address)));
+  await vi.runAllTimersAsync();
+  // The last one waited for its turn longer than it may take.
+  expect(came.map((one) => one.url)).toEqual(addresses);
+});
+
+test("keeps robots.txt for others when one call is out of time", async () => {
+  vi.useFakeTimers();
+  const { get, sent } = web(
+    { [robots]: rules("Disallow: /closed"), [page]: { body: "x" }, "https://example.com/other": { body: "y" } },
+    { pause: clocked, deadline: 5_000, takes: (url) => (url === robots ? 10_000 : 100) },
+  );
+  const first = watch(get(page));
+  const second = watch(get("https://example.com/other"));
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(first.error).toBeInstanceOf(Refused);
+  expect(second).toEqual({});
+  await vi.runAllTimersAsync();
+  expect(second.url).toBe("https://example.com/other");
+  // Read once, and nothing more for the one that gave up.
+  expect(sent).toEqual([robots, "https://example.com/other"]);
+});
+
+test("does not send what waits in a queue for a call that is out of time", async () => {
+  vi.useFakeTimers();
+  const busy = Array.from({ length: 8 }, (_, i) => `https://b.dev/${i}`);
+  const { get, sent } = web(
+    { ...Object.fromEntries(busy.map((address) => [address, { body: "x" }])), "https://a.dev/": to("https://b.dev/from-a") },
+    { pause: clocked, deadline: 5_000, takes: () => 100 },
+  );
+  const others = busy.map((address) => watch(get(address)));
+  const came = watch(get("https://a.dev/"));
+  await vi.advanceTimersByTimeAsync(5_200);
+  expect(came.error).toBeInstanceOf(Refused);
+  await vi.runAllTimersAsync();
+  expect(sent).not.toContain("https://b.dev/from-a");
+  expect(others.map((one) => one.url)).toEqual(busy);
+});
+
+test("parses robots.txt once for a host", async () => {
+  parsed.times = 0;
+  const { get } = web({ [robots]: rules("Disallow: /closed"), [page]: { body: "x" } });
+  await get(page);
+  await get(page);
+  await expect(get("https://example.com/closed")).rejects.toBeInstanceOf(Refused);
+  expect(parsed.times).toBe(1);
+});
+
+setFlagsFromString("--expose-gc");
+const gc = runInNewContext("gc") as () => void;
+const heldOnHeap = () => {
+  gc();
+  gc();
+  return process.memoryUsage().heapUsed;
+};
+
+test("keeps of robots.txt no more than its rules", async () => {
+  const send: Send = async (url) => {
+    const file = `User-agent: *\nDisallow: /closed-for-${url.hostname}\n#${"x".repeat(900_000)}`;
+    return { status: 200, headers: {}, body: one(url.pathname === "/robots.txt" ? file : "") };
+  };
+  const get = publicGet({ send, resolve, pause });
+  await get("https://first.example/");
+  const before = heldOnHeap();
+  for (let i = 0; i < 40; i++) await get(`https://host-${i}.example/`);
+  // 40 files are 36 MB.
+  expect(heldOnHeap() - before).toBeLessThan(5_000_000);
+  // The rules are still there.
+  await expect(get("https://host-7.example/closed-for-host-7.example")).rejects.toBeInstanceOf(Refused);
+});
+
+test("refuses a host with more rules than are read", async () => {
+  const { get, sent } = web({ [robots]: rules("Disallow: /x\n".repeat(2001)), [page]: { body: "x" } });
+  await expect(get(page)).rejects.toThrow("robots.txt of example.com has more rules than are read");
+  await expect(get(page)).rejects.toBeInstanceOf(Refused);
+  expect(sent).toEqual([robots]);
+});
+
 test("knows the addresses that lead inside", () => {
   const private4 = [
     "0.0.0.0",
@@ -460,4 +631,25 @@ test("the default connection gives what the server says", async () => {
   answersOnce({ statusCode: 404, headers: {}, text: "" });
   answersOnce(null);
   await expect(publicGet({ resolve, pause })(page)).rejects.toBeInstanceOf(Refused);
+});
+
+test("the default connection is closed through its signal", async () => {
+  vi.mocked(request).mockClear();
+  answersOnce({ statusCode: 404, headers: {}, text: "no robots.txt" });
+  answersOnce({ statusCode: 200, headers: {}, text: "a long text" });
+  answersOnce({ statusCode: 404, headers: {}, text: "not there" });
+  const get = publicGet({ resolve, pause, largest: 4 });
+  expect((await get("https://example.com/a")).body.toString()).toBe("a lo");
+  await expect(get("https://example.com/b")).rejects.toMatchObject({ status: 404 });
+  const signals = vi.mocked(request).mock.calls.map((call) => (call[1] as unknown as RequestOptions).signal);
+  // After a 404, and after the limit of the size.
+  expect(signals.map((signal) => signal?.aborted)).toEqual([true, true, true]);
+});
+
+test("the default connection tells that an answer is packed", async () => {
+  answersOnce({ statusCode: 404, headers: {}, text: "" });
+  answersOnce({ statusCode: 200, headers: { "content-encoding": "gzip" }, text: "packed" });
+  const error = await publicGet({ resolve, pause })(page).catch((error: unknown) => error);
+  expect(error).toBeInstanceOf(Refused);
+  expect(error).toEqual(new Refused("example.com sends a packed answer"));
 });

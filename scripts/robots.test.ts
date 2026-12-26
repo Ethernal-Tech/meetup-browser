@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { allowedByRobots } from "./robots";
+import { allowedByRobots, allowedByRules, robotsRules } from "./robots";
 
 const agent = "event-list-reader/1.0";
 const allowed = (file: string, path: string) => allowedByRobots(file, path, agent);
@@ -58,6 +58,23 @@ test("takes an encoded path for the plain one", () => {
   }
   // An encoded slash is not a slash.
   expect(allowed(file, "/a/b")).toBe(true);
+
+  // What an address may carry only encoded, or as it is.
+  for (const [rule, ways] of [
+    ["/{draft}", ["/{draft}", "/%7Bdraft%7D", "/%7bdraft%7d"]],
+    ['/a"b', ['/a"b', "/a%22b"]],
+    ["/<x>", ["/<x>", "/%3Cx%3E"]],
+    ["/a^b|c`d", ["/a^b|c`d", "/a%5Eb%7Cc%60d"]],
+    ["/find?q=a\\b", ["/find?q=a\\b", "/find?q=a%5Cb"]],
+  ] as const) {
+    for (const way of ways) {
+      // As it is written, and as `new URL` writes it.
+      const { pathname, search } = new URL(way, "https://a.dev");
+      for (const path of [way, pathname + search]) {
+        expect(allowed(`User-agent: *\nDisallow: ${rule}`, path), `${rule} ${path}`).toBe(false);
+      }
+    }
+  }
 });
 
 test("checks a hostile robots.txt at once", () => {
@@ -66,11 +83,40 @@ test("checks a hostile robots.txt at once", () => {
   const one = `User-agent: *\nDisallow: /${"*a".repeat(500_000)}*b`;
   const stars = `User-agent: *\nDisallow: /${"*".repeat(1_000_000)}b`;
   const short = `User-agent: *\n${"Disallow: *b\n".repeat(80_000)}`;
+  // "*ab" starts to match everywhere in "aaaa…", which is the most work for a search.
+  const everywhere = `User-agent: *\n${"Disallow: *ab\n".repeat(80_000)}`;
   const groups = "User-agent: *\n".repeat(70_000) + "Disallow: /b";
-  for (const file of [many, one, stars, short, groups]) {
+  // All but the last have more rules than are read, and so nothing is read.
+  for (const [file, answer] of [[many, false], [one, false], [stars, false], [short, false], [everywhere, false], [groups, true]] as const) {
     expect(file.length).toBeGreaterThan(900_000);
     const started = performance.now();
-    expect(allowed(file, path)).toBe(true);
+    expect(allowed(file, path)).toBe(answer);
     expect(performance.now() - started).toBeLessThan(1000);
   }
+});
+
+test("matches the most rules that are read with ease", () => {
+  const rules = robotsRules(`User-agent: *\n${"Disallow: *ab\n".repeat(2000)}`, agent)!;
+  const path = `/${"a".repeat(1999)}`;
+  expect(rules).toHaveLength(2000);
+  const started = performance.now();
+  for (let i = 0; i < 4; i++) expect(allowedByRules(rules, path)).toBe(true);
+  expect(performance.now() - started).toBeLessThan(1000);
+});
+
+test("reads no more than 2000 rules of 100 000 characters", () => {
+  const file = (rules: string) => `User-agent: *\n${rules}`;
+  const count = (rules: number) => robotsRules(file("Disallow: /x\n".repeat(rules)), agent);
+  expect(count(2000)).toHaveLength(2000);
+  expect(count(2001)).toBeNull();
+  const long = (length: number) => robotsRules(file(`Disallow: /${"x".repeat(length - 1)}`), agent);
+  expect(long(100_000)).toHaveLength(1);
+  expect(long(100_001)).toBeNull();
+  // Together, and as they are kept.
+  expect(robotsRules(file(`Disallow: /${"x".repeat(999)}\n`.repeat(101)), agent)).toBeNull();
+  expect(robotsRules(file(`Disallow: /${"é".repeat(20_000)}`), agent)).toBeNull();
+  // Only those that apply to us count.
+  const ours = `${file("Disallow: /x\n".repeat(3000))}\nUser-agent: event-list-reader\nDisallow: /y`;
+  expect(robotsRules(ours, agent)).toEqual([{ allow: false, pattern: "/y" }]);
+  expect(allowed(file("Allow: /x\n".repeat(2001)), "/x")).toBe(false);
 });

@@ -5,7 +5,7 @@ import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import { refusedHost } from "./refused";
-import { allowedByRobots } from "./robots";
+import { allowedByRules, robotsRules, type Rule } from "./robots";
 
 export interface Answer {
   status: number;
@@ -30,6 +30,8 @@ export type PublicGet = (address: string) => Promise<{ url: string; type: string
 const AGENT = "event-list-reader/1.0";
 const PAUSE_MS = 1_000;
 const TIMEOUT_MS = 15_000;
+/** For all that one call asks for, of which there can be some thirty requests. */
+const DEADLINE_MS = 60_000;
 const mostRedirects = 3;
 const mostRobotsRedirects = 5;
 const largestRobots = 1_000_000;
@@ -166,24 +168,44 @@ async function firstOf(body: AsyncIterable<Uint8Array>, largest: number): Promis
   return Buffer.concat(parts);
 }
 
+/** The time of one call, which counts from its first request. */
+function deadlineOf(ms: number) {
+  const over = new AbortController();
+  const late = new Promise<never>((_, reject) => over.signal.addEventListener("abort", () => reject(over.signal.reason)));
+  // Who waits is told. A call that is not waiting is not to end the job.
+  late.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    signal: over.signal,
+    /** Rejects when the time is over. */
+    late,
+    start: (host: string) => void (timer ??= setTimeout(() => over.abort(new Refused(`${host} took too long`)), ms)),
+    end: () => clearTimeout(timer),
+  };
+}
+type Deadline = ReturnType<typeof deadlineOf>;
+
 /** Reads public pages, of one host never more than one in a second. */
 export function publicGet({
   send: sendTo = send,
   resolve = resolveName,
   largest = 1_000_000,
+  deadline = DEADLINE_MS,
   pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)),
 } = {}): PublicGet {
   const lookup = guardedLookup(resolve);
   const turns = new Map<string, Promise<unknown>>();
-  const robots = new Map<string, Promise<string>>();
+  const robots = new Map<string, Promise<Rule[]>>();
 
   /** One request. The body is read of a page only, and the connection is closed after. */
-  async function once(url: URL, most: number): Promise<Answer & { bytes: Buffer }> {
+  async function once(url: URL, most: number, call?: AbortSignal): Promise<Answer & { bytes: Buffer }> {
     const host = hostOf(url);
     const done = new AbortController();
     const timer = setTimeout(() => done.abort(new Refused(`${host} gave no answer in time`)), TIMEOUT_MS);
     // Whether or not the one that sends heeds the signal.
     const late = new Promise<never>((_, reject) => done.signal.addEventListener("abort", () => reject(done.signal.reason)));
+    const giveUp = () => done.abort(call?.reason);
+    call?.addEventListener("abort", giveUp);
     const answered = async () => {
       const answer = await sendTo(url, { lookup, signal: done.signal });
       if (answer.status < 200 || answer.status >= 300) return { ...answer, bytes: Buffer.alloc(0) };
@@ -198,30 +220,47 @@ export function publicGet({
       throw new Refused(`${host} cannot be read`, { cause: error });
     } finally {
       clearTimeout(timer);
+      call?.removeEventListener("abort", giveUp);
       done.abort();
     }
   }
 
-  /** `once`, when the host has had its pause. */
-  function ask(url: URL, most: number) {
+  /**
+   * `once`, when the host has had its pause. `sending` is told when the request goes out, and what
+   * has waited for a call that is out of time (`call`) is not sent.
+   */
+  function ask(url: URL, most: number, sending: () => void, call?: AbortSignal) {
     const host = hostOf(url);
-    const answer = (turns.get(host) ?? Promise.resolve()).then(() => once(url, most));
+    let sent = false;
+    const answer = (turns.get(host) ?? Promise.resolve()).then(() => {
+      call?.throwIfAborted();
+      sent = true;
+      sending();
+      return once(url, most, call);
+    });
     turns.set(
       host,
-      answer.catch(() => {}).then(() => pause(PAUSE_MS)),
+      answer.catch(() => {}).then(() => (sent ? pause(PAUSE_MS) : undefined)),
     );
     return answer;
   }
 
-  /** The robots.txt that counts for the host of `page`, empty when it has none. */
-  async function readRobots(page: URL): Promise<string> {
+  /**
+   * The rules that count for the host of `page`, none when it has no robots.txt. Calls share this,
+   * so the time of one call does not end it: each request has its own limit.
+   */
+  async function readRobots(page: URL, sending: () => void): Promise<Rule[]> {
     const host = hostOf(page);
     let url = new URL("/robots.txt", page);
     for (let followed = 0; ; followed += 1) {
-      const { status, headers, bytes } = await ask(url, largestRobots);
-      if (status >= 200 && status < 300) return bytes.toString("utf8");
+      const { status, headers, bytes } = await ask(url, largestRobots, sending);
+      if (status >= 200 && status < 300) {
+        const rules = robotsRules(bytes.toString("utf8"), AGENT);
+        if (!rules) throw new Refused(`robots.txt of ${host} has more rules than are read`);
+        return rules;
+      }
       // RFC 9309: a site that has no such file forbids nothing.
-      if (status >= 400 && status < 500) return "";
+      if (status >= 400 && status < 500) return [];
       if (!redirects.has(status) || !headers.location || followed === mostRobotsRedirects) {
         throw new Refused(`robots.txt of ${host} cannot be read`);
       }
@@ -229,27 +268,39 @@ export function publicGet({
     }
   }
 
-  async function mayRead(url: URL): Promise<void> {
+  async function mayRead(url: URL, time: Deadline): Promise<void> {
     const host = hostOf(url);
-    let file = robots.get(host);
-    // Once, and a host that could not be asked stays refused.
-    if (!file) robots.set(host, (file = readRobots(url)));
-    if (!allowedByRobots(await file, url.pathname + url.search, AGENT)) {
+    let rules = robots.get(host);
+    // Once, and a host that could not be asked stays refused. The call that reads it is timed.
+    if (!rules) robots.set(host, (rules = readRobots(url, () => time.start(host))));
+    if (!allowedByRules(await Promise.race([rules, time.late]), url.pathname + url.search)) {
       throw new Refused(`robots.txt of ${host} forbids the page`);
     }
   }
 
-  return async (address) => {
+  async function read(address: string, time: Deadline) {
     let url = admit(address);
     for (let followed = 0; ; followed += 1) {
-      await mayRead(url);
-      const { status, headers, bytes } = await ask(url, largest);
+      await mayRead(url, time);
+      const host = hostOf(url);
+      const answer = ask(url, largest, () => time.start(host), time.signal);
+      // Also while it waits for its turn.
+      const { status, headers, bytes } = await Promise.race([answer, time.late]);
       if (status >= 200 && status < 300) return { url: url.href, type: headers["content-type"] ?? "", body: bytes };
       if (!redirects.has(status) || !headers.location) {
         throw new HttpError(status, `HTTP ${status} of ${hostOf(url)}`);
       }
       if (followed === mostRedirects) throw new Refused(`${hostOf(url)} redirects too often`);
       url = admit(headers.location, url);
+    }
+  }
+
+  return async (address) => {
+    const time = deadlineOf(deadline);
+    try {
+      return await read(address, time);
+    } finally {
+      time.end();
     }
   };
 }
