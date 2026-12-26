@@ -13,7 +13,7 @@ const NEAR_DAYS = 2;
 const tracking = /^(utm_.*|ref|fbclid|gclid|mc_cid|mc_eid)$/i;
 
 /** An address as it is compared, never as it is shown. */
-function addressOf(address: string): string {
+export function addressOf(address: string): string {
   const url = new URL(address);
   for (const name of [...url.searchParams.keys()]) if (tracking.test(name)) url.searchParams.delete(name);
   url.searchParams.sort();

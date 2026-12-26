@@ -5,7 +5,9 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { newEvent } from "../src/lib/events/new-event";
 import type { MergedEvent } from "../src/lib/events/types";
 import { sources } from "../src/lib/sources/catalog";
-import { readKept, writeEvents, writeKept } from "./write-events";
+import { detailsOrNone } from "./details";
+import type { PublicGet } from "./public-get";
+import { readKept, readPages, writeEvents, writeKept, writePages } from "./write-events";
 
 let folder: string;
 beforeEach(async () => {
@@ -29,13 +31,56 @@ const read = async (name: string) => JSON.parse(await readFile(path.join(folder,
 test("writes what is to come and what is over, with the time of the reading", async () => {
   const data = path.join(folder, "data");
   const now = new Date("2026-12-25T09:00:00Z");
-  await writeEvents(data, { upcoming: [event("a")], past: [] }, now);
-  await writeEvents(data, { upcoming: [event("b")], past: [event("c")] }, now);
+  const details = { b: { description: "About it" } };
+  await writeEvents(data, { upcoming: [event("a")], past: [], details: {} }, now);
+  await writeEvents(data, { upcoming: [event("b")], past: [event("c")], details }, now);
   const head = { readAt: "2026-12-25T09:00:00.000Z", sources };
   expect(await read("events.json")).toEqual({ ...head, events: [event("b")] });
   // The licences ask that the sources are named, also to those who take the file.
   expect(await read("past.json")).toEqual({ ...head, events: [event("c")] });
-  expect((await readdir(data)).sort()).toEqual(["events.json", "past.json"]);
+  expect(await read("details.json")).toEqual({ readAt: head.readAt, events: details });
+  expect((await readdir(data)).sort()).toEqual(["details.json", "events.json", "past.json"]);
+});
+
+test("publishes the events when the details fail", async () => {
+  const data = path.join(folder, "data");
+  const now = new Date("2026-12-25T09:00:00Z");
+  // The reading throws.
+  const broken = {
+    get url(): string {
+      throw new Error("broken\n::add-mask::x", { cause: "what another side sent" });
+    },
+  } as MergedEvent;
+  const get: PublicGet = async () => {
+    throw new Error("not asked");
+  };
+  const { details, problems } = await detailsOrNone([broken], path.join(folder, "pages.json"), get);
+  expect(problems).toEqual([`details: none, because "broken ::add-mask::x"`]);
+  await writeEvents(data, { upcoming: [event("a")], past: [], details }, now);
+  expect(await read("events.json")).toMatchObject({ events: [event("a")] });
+  expect(await read("details.json")).toEqual({ readAt: "2026-12-25T09:00:00.000Z", events: {} });
+});
+
+test("what was read of the pages is kept at once", async () => {
+  const file = path.join(folder, "cache", "pages.json");
+  const listed_ = [{ ...listed, alsoIn: [] }];
+  const get: PublicGet = async (url) => ({
+    url,
+    type: "text/html",
+    body: Buffer.from('<meta name="description" content="About it">'),
+  });
+  expect(await readPages(file)).toEqual({});
+  const { details } = await detailsOrNone(listed_, file, get);
+  expect(details).toEqual({ [listed.id]: { description: "About it" } });
+  expect(Object.keys(await readPages(file))).toEqual([listed.url]);
+});
+
+test.each(["{", "[1]", "null", "1"])("a broken file of pages means none: %s", async (text) => {
+  const file = path.join(folder, "pages.json");
+  await writeFile(file, text);
+  expect(await readPages(file)).toEqual({});
+  await writePages(file, {});
+  expect(await readFile(file, "utf8")).toBe("{}");
 });
 
 test("what is kept is read again, and no file means nothing", async () => {

@@ -4,8 +4,9 @@ What the terms of each source say about a script that reads it once a day and sh
 place, a short excerpt, a link back and the name of the source. Read on 25 December 2026. This is our
 reading, not legal advice.
 
-A source is read only when it stands under "Used". Everything else needs the permission of its owner.
-One site gets at most one request in a second. `npm run sources:check` shows what each source gives.
+A source is read only when it stands under "Used". Everything else needs the permission of its owner,
+except the "Pages of organizers" below. One site gets at most one request in a second.
+`npm run sources:check` shows what each source gives.
 
 ## Used
 
@@ -22,6 +23,27 @@ One site gets at most one request in a second. `npm run sources:check` shows wha
 | [ethereum.org events](https://github.com/ethereum/ethereum-org-website) | The repository has the MIT licence. It is read from there only, never from the website, whose terms forbid robots | Keep the copyright and permission notice |
 | [European Commission agencies](https://commission.europa.eu/legal-notice_en): CINEA, the European Innovation Council, DG Energy and Clean Hydrogen | Their feeds and event pages. The legal notice licenses the content of the EU under CC BY 4.0 | Credit the source, link the licence, say that we shortened the text. No images. At most 30 pages of each feed, one a second for each site |
 | [Our own list](../data/local-events.json) of events in Serbia | Facts that we write down ourselves, each with a link to the organizer's own page. Nothing from a source under "Only with permission" or "Not used" | Check them by hand, on the organizer's page |
+
+## Pages of organizers
+
+The job that reads the sources also reads the page that an event to come links to: once, again after
+30 days, or after 7 when it could not be read. It takes from it only
+
+- a short excerpt, at most 300 characters of plain text, of what the page says about the event: the
+  description of its structured data, else the one in its head. An event that has a description from
+  its source keeps that one.
+- the price, only when the structured data state it: "free" or "paid", with an amount only when there
+  is exactly one, with its currency.
+
+Both are shown as the organizer's, with a link to the page. Only public `https` pages are read, that
+`robots.txt` allows. Never read: the sites under "Only with permission", "Not used" and "Not decided",
+and dev.events, whose descriptions we do not take.
+
+The organizers have not licensed this excerpt to us. A description in the head of a page is there for
+previews of links, which is how we use it. This is our reading, not legal advice. The owner of this
+project accepted the risk on 26 December 2026. An organizer who asks is left out by adding their site
+to [`scripts/refused.ts`](../scripts/refused.ts); what was read of it before is dropped on the next
+run.
 
 ## A risk that is accepted
 
