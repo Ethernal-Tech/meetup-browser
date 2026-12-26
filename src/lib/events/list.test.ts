@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { chosenText, filterGroups } from "../../components/events/filter-groups";
 import { labelOf } from "./labels";
-import { facetOptions, listOf, onNow, pageOf, placeOptions, removals, whenText, written } from "./list";
+import { chosenFilters, facetOptions, listOf, onNow, pageOf, placeOptions, removals, whenText, written } from "./list";
 import { defaultQuery, menuFacets, parseQuery, type Query } from "./query";
 import { topics } from "./topics";
 import type { MergedEvent } from "./types";
@@ -325,3 +325,33 @@ test.each(["topic=health&topic=ai", "topic=health&topic=energy&topic=ai", "topic
     expect(offered.map(({ count }) => count)).toEqual(offered.map(({ next }) => listOf(mixed, { ...query, ...next }, clock).length));
   },
 );
+
+test("picks in an address are checked", () => {
+  const search = "pick=../x&pick=<svg>&pick=gone&pick=a&pick=a";
+  expect(parseQuery(new URLSearchParams(search)).pick).toEqual(["gone", "a"]);
+  expect(found(search, [event("here")])).toEqual([]);
+});
+
+test("the view sets the other filters aside", () => {
+  const query = parseQuery(new URLSearchParams("pick=nis&pick=tokyo&country=DE"));
+  expect(listOf(events, query, clock).map(({ id }) => id)).toEqual(["tokyo", "nis"]);
+  const whole = { ...query, pick: [] };
+  for (const facet of menuFacets) {
+    expect(facetOptions(events, query, clock, facet)).toEqual(facetOptions(events, whole, clock, facet));
+  }
+  expect(placeOptions(events, query, clock)).toEqual(placeOptions(events, whole, clock));
+  expect(chosenFilters(query)).toEqual([{ of: "pick", value: "", label: "AI picks", next: { pick: [] } }]);
+});
+
+test("two ids of one event list it once", () => {
+  const list = [event("a", { alsoIds: ["b"] }), event("c")];
+  expect(found("pick=a&pick=b", list)).toEqual(["a"]);
+});
+
+test("picks pass hidden topics and the past switch", () => {
+  const picks = "pick=cooking&pick=gone&pick=nis";
+  expect(found(picks)).toEqual(["gone", "nis", "cooking"]);
+  expect(found(`${picks}&dir=desc`)).toEqual(["cooking", "nis", "gone"]);
+  expect(found(`${picks}&sort=title`)).toEqual(["cooking", "gone", "nis"]);
+  expect(found(`${picks}&sort=title&dir=desc`)).toEqual(["nis", "gone", "cooking"]);
+});

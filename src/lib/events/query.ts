@@ -18,6 +18,8 @@ export const notStated = "-";
 
 const longestText = 100;
 const mostValues = 100;
+const mostPicks = 30;
+const eventId = /^[a-z0-9-]{1,60}$/;
 
 export interface Query {
   kind: EventKind | null;
@@ -36,6 +38,8 @@ export interface Query {
   descending: boolean;
   page: number;
   size: (typeof pageSizes)[number];
+  /** Ids of picked events. While there are some, they are the list, and no filter applies. */
+  pick: string[];
 }
 
 export const defaultQuery: Query = {
@@ -51,6 +55,7 @@ export const defaultQuery: Query = {
   descending: false,
   page: 1,
   size: 25,
+  pick: [],
 };
 
 /** The latest of the past events are the ones that one looks for. */
@@ -96,6 +101,7 @@ export function parseQuery(params: URLSearchParams): Query {
     descending: direction ? direction === "desc" : descendingByDefault(sort, past),
     page: /^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1,
     size: pageSizes.find((size) => String(size) === params.get("size")) ?? 25,
+    pick: [...new Set(params.getAll("pick").filter((id) => eventId.test(id)))].slice(0, mostPicks),
   };
 }
 
@@ -117,6 +123,7 @@ export function toSearch(query: Query): string {
   }
   if (query.page > 1) params.set("page", String(query.page));
   if (query.size !== 25) params.set("size", String(query.size));
+  for (const id of query.pick) params.append("pick", id);
   return params.size ? `?${params}` : "";
 }
 
@@ -131,4 +138,12 @@ export function clearedQuery({ sort, descending, size, past }: Query): Query {
   // The order of the past by date belongs to the past, which is left too.
   const turned = past && sort === "date" ? descendingByDefault(sort, false) : descending;
   return { ...defaultQuery, sort, descending: turned, size };
+}
+
+/** What narrows the list. The order and the pages do not. */
+const filtering = ["kind", "text", "selected", "where", "when", "from", "to", "past"] as const;
+
+/** A change of a filter leaves the views too, unless it says what is picked. */
+export function viewsLeft(next: Partial<Query>): Partial<Query> {
+  return !next.pick && filtering.some((name) => name in next) ? { ...next, pick: [] } : next;
 }

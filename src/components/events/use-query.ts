@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { defaultQuery, parseQuery, toSearch, type Query } from "@/lib/events/query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { defaultQuery, parseQuery, toSearch, viewsLeft, type Query } from "@/lib/events/query";
 
 const fromAddress = () =>
   typeof window === "undefined" ? defaultQuery : parseQuery(new URLSearchParams(window.location.search));
@@ -12,9 +12,14 @@ const fromAddress = () =>
  */
 export function useQuery(): [Query, (next: Partial<Query>, replace?: boolean) => void] {
   const [query, setQuery] = useState(fromAddress);
+  // A change builds on this, so that an answer that comes late does not undo what was chosen since.
+  const latest = useRef(query);
 
   useEffect(() => {
-    const read = () => setQuery(fromAddress());
+    const read = () => {
+      latest.current = fromAddress();
+      setQuery(latest.current);
+    };
     window.addEventListener("popstate", read);
     return () => window.removeEventListener("popstate", read);
   }, []);
@@ -22,11 +27,16 @@ export function useQuery(): [Query, (next: Partial<Query>, replace?: boolean) =>
   const change = useCallback(
     // `replace` while one value is being typed, else each key would be a step back.
     (next: Partial<Query>, replace = false) => {
-      const changed = { ...query, page: 1, ...next };
+      const before = latest.current;
+      const changed = { ...before, page: 1, ...viewsLeft(next) };
+      latest.current = changed;
       setQuery(changed);
-      window.history[replace ? "replaceState" : "pushState"](null, "", `${window.location.pathname}${toSearch(changed)}`);
+      // Back returns to the picks, also from a field that replaces.
+      const left = before.pick.length > 0 && changed.pick.length === 0;
+      const how = replace && !left ? "replaceState" : "pushState";
+      window.history[how](null, "", `${window.location.pathname}${toSearch(changed)}`);
     },
-    [query],
+    [],
   );
   return [query, change];
 }

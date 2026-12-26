@@ -134,7 +134,9 @@ export function EventTable({
       </label>
 
       <table className="w-full border-collapse text-left max-xl:block xl:table-fixed xl:text-sm">
-        <caption className="sr-only">{query.past ? "Past events" : "Events to come"}</caption>
+        <caption className="sr-only">
+          {query.pick.length > 0 ? "Picked events" : query.past ? "Past events" : "Events to come"}
+        </caption>
         <thead className="max-xl:hidden">
           <tr>
             {shown.map((column) => (

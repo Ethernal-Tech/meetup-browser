@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { dayOf, listOf, pageOf, removals, written, type Clock } from "@/lib/events/list";
+import { dayOf, idsOf, listOf, pageOf, removals, written, type Clock } from "@/lib/events/list";
 import { clearedQuery, dateProblem, listChange, notStated, pageSizes, type Query } from "@/lib/events/query";
 import { EventTable } from "./event-table";
 import { eventsCount } from "./filter-groups";
@@ -14,7 +14,16 @@ import { useQuery } from "./use-query";
 export function EventBrowser() {
   const [query, change] = useQuery();
   const [upcoming, retryUpcoming] = useEvents("events", true);
-  const [past, retryPast] = useEvents("past", query.past);
+  const viewing = query.pick.length > 0;
+  // A picked event that is not to come may be over.
+  const missing = useMemo(() => {
+    if (upcoming.state !== "ready" || query.pick.length === 0) return false;
+    const here = new Set(upcoming.events.flatMap(idsOf));
+    return query.pick.some((id) => !here.has(id));
+  }, [upcoming, query.pick]);
+  // Picks take the past only when it is needed, whatever the past switch says.
+  const wantsPast = viewing ? missing : query.past;
+  const [past, retryPast] = useEvents("past", wantsPast);
   // Only in the browser is the visitor's zone known, and the page was built on another day.
   const [clock] = useState<Clock | null>(() => {
     if (typeof window === "undefined") return null;
@@ -25,8 +34,8 @@ export function EventBrowser() {
   // An event can be over for the visitor before the next refresh moves it.
   const events = useMemo(() => {
     if (upcoming.state !== "ready") return null;
-    return query.past && past.state === "ready" ? [...past.events, ...upcoming.events] : upcoming.events;
-  }, [upcoming, past, query.past]);
+    return (query.past || viewing) && past.state === "ready" ? [...past.events, ...upcoming.events] : upcoming.events;
+  }, [upcoming, past, query.past, viewing]);
   const found = useMemo(() => (events && clock ? listOf(events, query, clock) : null), [events, query, clock]);
   const priced = useMemo(() => events?.some((event) => event.price !== "unknown") ?? false, [events]);
   // Said once, for as long as no source says any of the three.
@@ -44,15 +53,17 @@ export function EventBrowser() {
   // A choice of topics leaves out the events that have none yet, which the visitor cannot know.
   const topics = query.selected.topic;
   const unsorted = useMemo(() => {
-    if (!events || !clock || !topics?.length || topics.includes(notStated)) return 0;
+    if (!events || !clock || viewing || !topics?.length || topics.includes(notStated)) return 0;
     return listOf(events, { ...query, selected: { ...query.selected, topic: [notStated] } }, clock).length;
-  }, [events, query, clock, topics]);
+  }, [events, query, clock, viewing, topics]);
 
   if (upcoming.state === "failed") return <Failed retry={retryUpcoming} />;
   if (!events || !found || !clock || upcoming.state !== "ready") return <p role="status">Loading events…</p>;
 
-  // The filters stay where they are while the past events come, and when they do not.
-  const waiting = query.past && past.state !== "ready";
+  // The filters stay where they are while the past events come, and when they do not. Picks that are
+  // found are listed at once; the others can still come.
+  const lacking = wantsPast && past.state !== "ready";
+  const waiting = lacking && (!viewing || found.length === 0);
   const page = pageOf(found, query);
   const turn = (number: number) => {
     change({ page: number });
@@ -61,9 +72,10 @@ export function EventBrowser() {
   const hours = found.some((event) => event.startsAt.length > 10);
   const filtering = { events, query, clock, change };
   const focusCount = () => count.current?.focus();
-  const problem = dateProblem(query, clock.today);
-  // Which of the two lists is shown is said with the count, for the other one is not in sight.
-  const which = query.past ? "past" : "upcoming";
+  // The days do not apply to picks.
+  const problem = viewing ? null : dateProblem(query, clock.today);
+  // Which list is shown is said with the count, for the others are not in sight.
+  const which = viewing ? "picked" : query.past ? "past" : "upcoming";
 
   return (
     <div className="flex flex-col gap-4">
@@ -81,7 +93,7 @@ export function EventBrowser() {
                 : `${page.from}–${page.to} of ${page.total} ${which} ${page.total === 1 ? "event" : "events"}`}
           </p>
           {/* A range that ended offers the past below, with its reason. */}
-          {!waiting && problem !== "past-dates" && (
+          {!waiting && !viewing && problem !== "past-dates" && (
             <button
               type="button"
               className="min-h-10 cursor-pointer text-link underline"
@@ -103,18 +115,20 @@ export function EventBrowser() {
         )}
       </div>
 
-      {waiting && past.state === "failed" && (
+      {lacking && past.state === "failed" && (
         <Failed retry={retryPast}>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              focusCount();
-              change(listChange(false));
-            }}
-          >
-            Show upcoming events
-          </button>
+          {!viewing && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                focusCount();
+                change(listChange(false));
+              }}
+            >
+              Show upcoming events
+            </button>
+          )}
         </Failed>
       )}
 
@@ -157,7 +171,9 @@ export function EventBrowser() {
       {!waiting && page.total === 0 && (
         <div data-testid="no-result" className="flex flex-col items-start gap-3 border border-line p-6">
           <p className="[overflow-wrap:anywhere]">
-            {query.text ? `Nothing matches “${query.text}” with these filters.` : "Nothing matches these filters."}
+            {query.text && !viewing
+              ? `Nothing matches “${query.text}” with these filters.`
+              : "Nothing matches these filters."}
           </p>
           <div className="flex max-w-full flex-wrap gap-2">
             {ways.map(({ of, value, label, next, count: gives }) => (
