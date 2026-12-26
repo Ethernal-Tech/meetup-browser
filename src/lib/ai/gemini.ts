@@ -6,18 +6,27 @@ const TIMEOUT_MS = 90_000;
 
 /**
  * Why there is no answer: `key` when Google refuses the key, `used-up` until the daily reset,
- * `limit` when the key had too much in one minute, `busy` when Google itself is overloaded, `failed`
- * for everything else.
+ * `limit` when the key had too much in one minute, `busy` when Google itself is overloaded, `billing`
+ * when Google wants a key with billing, `failed` for everything else.
  */
-export type NoAnswer = "key" | "used-up" | "limit" | "busy" | "failed";
+export type NoAnswer = "key" | "used-up" | "limit" | "busy" | "billing" | "failed";
 /** `detail` is safe to log: never the key, the prompt or anything the model wrote. */
 export type Answer = { ok: true; data: unknown } | { ok: false; reason: NoAnswer; detail: string };
 
+export type Part = { type: "text"; text: string } | { type: "audio"; data: string; mime_type: string };
+export type Step = { type: "user_input" | "model_output"; content: Part[] };
+
 export interface Question {
   key: string;
-  prompt: string;
+  /** A prompt alone, or the steps of a conversation. */
+  input: string | Step[];
+  system?: string;
   /** JSON Schema of the answer. Google gets it, but does not enforce all of it. */
   schema: object;
+  /** The caller's "Stop". */
+  signal?: AbortSignal;
+  /** 90,000 when not given, as the refresh has it today. */
+  timeoutMs?: number;
 }
 
 type Send = (address: string, init: RequestInit) => Promise<Response>;
@@ -61,14 +70,34 @@ function refusal(status: number, text: string): Answer {
   let reason: NoAnswer = "failed";
   if (status === 429) reason = code === "quota_exceeded" || /per ?day/i.test(text) ? "used-up" : "limit";
   else if (status === 503) reason = "busy";
+  else if (status === 400 && /billing/i.test(text)) reason = "billing";
   return { ok: false, reason, detail: `HTTP ${status}, ${code}` };
 }
 
+/**
+ * Aborts when the first of them does, with its reason. `AbortSignal.any` does this too, but not every
+ * browser that the page runs in has it.
+ */
+function either(first: AbortSignal, second: AbortSignal): AbortSignal {
+  const both = new AbortController();
+  for (const one of [first, second]) {
+    if (one.aborted) both.abort(one.reason);
+    else one.addEventListener("abort", () => both.abort(one.reason), { once: true, signal: both.signal });
+  }
+  return both.signal;
+}
+
 export async function askGemini(
-  { key, prompt, schema }: Question,
+  { key, input, system, schema, signal: stop, timeoutMs = TIMEOUT_MS }: Question,
   send: Send = fetch,
 ): Promise<Answer> {
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const time = AbortSignal.timeout(timeoutMs);
+  const signal = stop ? either(stop, time) : time;
+  const ended = (): Answer => ({
+    ok: false,
+    reason: "failed",
+    detail: !signal.aborted ? "no response" : stop && signal.reason === stop.reason ? "stopped" : "timed out",
+  });
   try {
     const response = await send(ADDRESS, {
       method: "POST",
@@ -80,15 +109,19 @@ export async function askGemini(
       headers: { "x-goog-api-key": key, "content-type": "application/json" },
       body: JSON.stringify({
         model: everydayModel,
-        input: [{ type: "text", text: prompt }],
+        system_instruction: system,
+        input: typeof input === "string" ? [{ type: "text", text: input }] : input,
         // Otherwise Google keeps the question and the answer for later requests to build on.
         store: false,
         response_format: { type: "text", mime_type: "application/json", schema },
       }),
     });
-    if (!response.ok) return refusal(response.status, await response.text().catch(() => ""));
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      return signal.aborted ? ended() : refusal(response.status, text);
+    }
     return read(((await response.json()) ?? {}) as Interaction);
   } catch {
-    return { ok: false, reason: "failed", detail: signal.aborted ? "timed out" : "no response" };
+    return ended();
   }
 }

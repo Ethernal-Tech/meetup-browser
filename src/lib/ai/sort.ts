@@ -124,7 +124,7 @@ export async function sortTopics(
     }
     if (wait) await pause(wait);
     const batch = events.slice(asked * AT_ONCE, (asked + 1) * AT_ONCE);
-    const answer = await ask({ key, prompt: prompt(batch), schema });
+    const answer = await ask({ key, input: prompt(batch), schema });
     asked += 1;
     wait = PAUSE_MS;
     const named = answer.ok ? read(answer.data, batch) : null;
