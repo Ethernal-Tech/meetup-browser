@@ -7,3 +7,16 @@
 - Decided (class 3): a quick period is said to the model as its days; language, price, provider, source and the past switch are not said. Evidence: the task file's rule on what is written from `query`; the answer's schema has no such filter. Undo: drop row S16.
 - An answer whose `filters` has nothing in it takes all filters off (row S29, Plan revision). Why: "show me everything" changed nothing while the reply said it had. Approved by: the owner.
 - For task 03: `reply.filters` can be a part with nothing in it; applied from `clearedQuery` as any other, it takes all filters off. Why: review of task 01. Approved by: main session.
+- Decided (class 3): an event with no `endsAt` has an empty last day, and the rules say it ends on its first. Evidence: S22. Undo: write the first day in `line`.
+- Decided (class 3): turned or past day ranges are dropped from the model's answer only; days from the address are told as they stand. Evidence: the drop is a rule of reading the answer. Undo: call `filtersOf` in `filtersOn`.
+- Decided (class 3): the filters that are on, and those in `record`, use the JSON form of the answer. Evidence: the task fixes no text form. Undo: change `filtersOn` and `asAnswered`.
+- Decided (class 3): the format `unknown` stays in the schema and the rules say what it means. Evidence: it is one of `eventFormats` and a filter of the page. Undo: take it out of both lists.
+- Decided (class 3): earlier questions are cut to `MOST_QUESTION`, and a valid pick with no usable `why` stays with an empty one. Evidence: the task is silent. Undo: one line each in `conversation` and `read`.
+- Decided (class 3): the rules ask for plain text and for events to be named by title. Evidence: the spec shows `reply` as text only. Undo: drop the sentence in `rules`.
+- Decided (class 3): an answer that names any pick, usable or not, takes no filters off. Evidence: S29 says "without picks". Undo: drop the check in `read`.
+- Decided (class 4): the nullable `kind` is `anyOf` of the enum and `null`. Evidence: https://aistudio.google.com/docs/structured-output. Undo: change `oneOrNone`.
+- Decided (class 4): the caller's signal and the timeout are joined by `either()` instead of `AbortSignal.any`. Evidence: the implementer's recollection that older Safari lacks it, not checked. Undo: use `AbortSignal.any`.
+- Decided (class 4): the day counts of the quick periods are repeated in `chat.ts`. Evidence: they are local to `list.ts`, which task 02 edits in the same wave. Undo: export them after both merge.
+- For task 03: make `mark` with `crypto.randomUUID()`; the separation of the material rests on nobody guessing it. Why: security review of task 01. Approved by: main session.
+- For task 03: use `heard` only as what a recording said. Why: review of task 01. Approved by: main session.
+- For task 04: `filters.text`, up to 100 characters chosen by the model, goes into the address; consider it once a profile is sent. Why: security review of task 01. Approved by: main session.
