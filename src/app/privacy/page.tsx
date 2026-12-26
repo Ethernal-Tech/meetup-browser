@@ -62,7 +62,8 @@ export default function Privacy() {
         <h2>What your browser keeps</h2>
         <p>
           While this site shares its address, other sites of the same owner can read what your browser keeps here, such
-          as the theme that you chose. The conversation is not kept: it is gone when you reload or close the page.
+          as the theme that you chose. The conversation is not kept: it is gone when you reload or close the page, or go to
+          another page of this site.
         </p>
 
         <p className="mt-4">

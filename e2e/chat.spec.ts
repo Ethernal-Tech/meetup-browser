@@ -711,7 +711,7 @@ test("the privacy page says what happens", async ({ page }) => {
       "may look at what is flagged.",
     "is gone when you reload or close the page.",
     "forgets it in this tab and removes the copy saved on your device.",
-    "it is gone when you reload or close the page.",
+    "it is gone when you reload or close the page, or go to another page of this site.",
     "are counted in your time zone, which what is sent can show.",
     "such as your IP address and your browser.",
   ]) {
