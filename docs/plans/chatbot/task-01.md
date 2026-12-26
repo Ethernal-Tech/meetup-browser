@@ -171,6 +171,7 @@ billing stays `limit` or `used-up`); `detail` is `stopped` when the caller's sig
 | S26 (round 0) | negative | Given a 400 with both `API_KEY_INVALID` and "billing", then `key`; given a 429 with "billing" and "per day", then `used-up` | test `says why there is no answer` (red at Step 2) |
 | S27 (round 0) | boundary | Given no upcoming event, when asked, then the request has an empty marked list, nothing throws, and any pick is dropped | test `an empty list can be asked about` (red at Step 2) |
 | S28 (round 0) | negative | Given no `GEMINI_API_KEY`, when `scripts/try-chat.ts` is run, then it says what is missing, sends nothing and exits with an error | command `env -u GEMINI_API_KEY npx jiti scripts/try-chat.ts` |
+| S30 | happy | Given a question of the chat, when asked, then the request has `generation_config.thinking_level` `high`, and a prompt alone, as the sorting of topics sends it, has none | tests `the chat thinks before it answers` and `a prompt alone goes out as before` |
 | S29 | interaction | Given an answer without picks whose `filters` has every property, each `null` or an empty array, when read, then `filters` is the cleared `Query` part and not `null`; `filters: null`, and an object whose values were all dropped as invalid, stay `null`; the rules say which is which | test `empty filters take the filters off` |
 
 ## Steps

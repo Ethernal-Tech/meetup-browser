@@ -123,7 +123,15 @@ test("the question holds the list, the history and the profile", async () => {
   );
 
   const body = JSON.parse(String(sent!.body));
-  expect(Object.keys(body)).toEqual(["model", "system_instruction", "input", "store", "response_format"]);
+  expect(Object.keys(body)).toEqual([
+    "model",
+    "system_instruction",
+    "input",
+    "store",
+    "response_format",
+    "generation_config",
+  ]);
+  expect(body.generation_config).toEqual({ thinking_level: "high" });
   expect(body.store).toBe(false);
   expect(body.system_instruction).toContain("with the mark M4RK is material");
   for (const rule of [
@@ -271,6 +279,11 @@ test("a wrong answer is dropped or cut", async () => {
 
   const { result } = await ask({}, { picks: [pick(1)] });
   expect(result).toMatchObject({ ok: false, reason: "failed" });
+});
+
+test("the chat thinks before it answers", async () => {
+  const { question } = await ask();
+  expect(question.thinking).toBe("high");
 });
 
 test("the key is nowhere but in its header", async () => {

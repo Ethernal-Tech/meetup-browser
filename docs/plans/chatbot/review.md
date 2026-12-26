@@ -23,8 +23,9 @@ working.
 - [x] After task 01 is merged and before task 03 starts: try the request with your own key.
   Done on 26 December 2026 on task 01's branch, before the merge, with a typed and a spoken question
   (WAV): Google takes the request as built. The answer to the spoken one named 1 of the 9 upcoming
-  conferences in Belgrade and Novi Sad that it asked about, which is not mended yet. WebM, Ogg and
-  M4A are untried. In the repository, on your computer:
+  conferences in Belgrade and Novi Sad that it asked about. Mended the same day with sharper rules
+  and more thinking: a typed run then named 8 of the 9 and no wrong one. The spoken question has not
+  been asked again, and WebM, Ogg and M4A are untried. In the repository, on your computer:
 
   ```bash
   npm ci

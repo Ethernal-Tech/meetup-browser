@@ -17,6 +17,7 @@
 - Decided (class 4): the nullable `kind` is `anyOf` of the enum and `null`. Evidence: https://aistudio.google.com/docs/structured-output. Undo: change `oneOrNone`.
 - Decided (class 4): the caller's signal and the timeout are joined by `either()` instead of `AbortSignal.any`. Evidence: the implementer's recollection that older Safari lacks it, not checked. Undo: use `AbortSignal.any`.
 - Decided (class 4): the day counts of the quick periods are repeated in `chat.ts`. Evidence: they are local to `list.ts`, which task 02 edits in the same wave. Undo: export them after both merge.
+- The chat asks with thinking level `high` (row S30), its rules ask to go through the whole list and to write every letter of the language, and `scripts/try-chat.ts --compare` sends one question to three variants. Why: in the owner's typed run of 26 December 2026 the model as first built named 10 events around a city, 2 of them far from it, and with `high` 8 of the 9 right ones and no wrong one, after 13 s instead of 4 s. Approved by: the owner.
 - For task 03: make `mark` with `crypto.randomUUID()`; the separation of the material rests on nobody guessing it. Why: security review of task 01. Approved by: main session.
 - For task 03: use `heard` only as what a recording said. Why: review of task 01. Approved by: main session.
 - For task 04: `filters.text`, up to 100 characters chosen by the model, goes into the address; consider it once a profile is sent. Why: security review of task 01. Approved by: main session.

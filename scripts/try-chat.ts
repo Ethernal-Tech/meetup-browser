@@ -28,8 +28,8 @@ const sounds: Record<string, string> = {
 
 /** What `--compare` sends the question to. The first is what the site asks. */
 const variants: { name: string; model: string; thinking?: string }[] = [
-  { name: `${everydayModel}, as the site asks`, model: everydayModel },
-  { name: `${everydayModel}, thinking high`, model: everydayModel, thinking: "high" },
+  { name: `${everydayModel}, as the site asks`, model: everydayModel, thinking: "high" },
+  { name: `${everydayModel}, without thinking first`, model: everydayModel },
   { name: "gemini-3.8-flash", model: "gemini-3.8-flash" },
 ];
 

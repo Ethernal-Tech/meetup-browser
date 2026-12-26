@@ -27,6 +27,8 @@ export interface Question {
   signal?: AbortSignal;
   /** 90,000 when not given, as the refresh has it today. */
   timeoutMs?: number;
+  /** How long the model thinks before it answers; its own default, next to none, when not given. */
+  thinking?: "high";
 }
 
 type Send = (address: string, init: RequestInit) => Promise<Response>;
@@ -89,7 +91,7 @@ function either(first: AbortSignal, second: AbortSignal): AbortSignal {
 }
 
 export async function askGemini(
-  { key, input, system, schema, signal: stop, timeoutMs = TIMEOUT_MS }: Question,
+  { key, input, system, schema, signal: stop, timeoutMs = TIMEOUT_MS, thinking }: Question,
   send: Send = fetch,
 ): Promise<Answer> {
   const time = AbortSignal.timeout(timeoutMs);
@@ -115,6 +117,7 @@ export async function askGemini(
         // Otherwise Google keeps the question and the answer for later requests to build on.
         store: false,
         response_format: { type: "text", mime_type: "application/json", schema },
+        generation_config: thinking && { thinking_level: thinking },
       }),
     });
     if (!response.ok) {

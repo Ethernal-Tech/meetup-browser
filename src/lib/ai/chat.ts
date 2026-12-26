@@ -354,6 +354,8 @@ export async function askChat(asking: Asking, ask: typeof askGemini = askGemini)
     schema,
     signal: asking.signal,
     timeoutMs: TIMEOUT_MS,
+    // Without it a small model picks by the first events it finds, and takes far towns for near ones.
+    thinking: "high",
   });
   if (!answer.ok) return answer;
   const reply = read(answer.data, sent, asking);
