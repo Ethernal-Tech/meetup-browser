@@ -350,8 +350,17 @@ function priceOf({ offers, aggregate }: EventFacts, today: string): Detail["pric
   return exact && one.currency ? { kind: "paid", amount: one.price, currency: one.currency } : { kind: "paid" };
 }
 
-/** A title as events are told apart: without its year. One without a letter or a digit stays whole. */
-const titleOf = (title: string) => nameOf(title) || title;
+/**
+ * A name as events are told apart: `nameOf`, which drops the year and every sign, with the `+` and
+ * `#` that end a word, for C++ and C# are not C. Empty without a letter or a digit.
+ */
+function keyOf(title: string): string {
+  const name = nameOf(title);
+  return name && name + (title.match(/(?<=\p{L})[+#]+(?!\p{L})/gu)?.join("") ?? "");
+}
+
+/** As `keyOf`, but a title without a letter or a digit stays whole. */
+const titleOf = (title: string) => keyOf(title) || title;
 
 /**
  * `shared` says whether an event with another title has the address, and has it on the same day. An
@@ -365,8 +374,8 @@ export function detailOf(
 ): Detail | null {
   const ofTheDay = shared.day ? [] : facts.events.filter((one) => one.day === firstDay(event));
   const [only] = ofTheDay;
-  const name = nameOf(event.title);
-  const own = ofTheDay.length === 1 && name !== "" && nameOf(only!.name ?? "") === name ? only : undefined;
+  const name = keyOf(event.title);
+  const own = ofTheDay.length === 1 && name !== "" && keyOf(only!.name ?? "") === name ? only : undefined;
   const description = event.description === null ? (own?.description ?? (shared.address ? null : facts.head)) : null;
   const price = own && priceOf(own, new Date(now).toISOString().slice(0, 10));
   if (!description && !price) return null;

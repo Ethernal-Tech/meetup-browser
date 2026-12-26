@@ -246,6 +246,17 @@ test("takes an object only when it names the event", () => {
   expect(of(script([data({ offers: eur(5) }), data({ name: "qcon", offers: eur(5) })]))).toBeNull();
 });
 
+test("tells names apart by the signs that end a word", async () => {
+  const object = (name: string) => script(data({ name, description: "Of the object" }));
+  const plus = event("C++ Meetup", "https://cpp.example/");
+  expect(of(object("C++ Meetup 2027"), plus)).toEqual({ description: "Of the object" });
+  for (const name of ["C# Meetup", "C Meetup"]) expect(of(object(name), plus), name).toBeNull();
+
+  const address = "https://group.example/next";
+  const both = [event("C++ Meetup", address), event("C# Meetup", address, { startsAt: "2027-04-01" })];
+  expect((await read(both, serves(html(meta("Of one of them"))))).details).toEqual({});
+});
+
 test("counts the events that are over as others of an address", async () => {
   const address = "https://group.example/next";
   const over = (title: string, url = address) => event(title, url, { startsAt: "2026-12-01" });
