@@ -17,9 +17,20 @@ beforeEach(async () => {
 });
 afterEach(() => rm(folder, { recursive: true, force: true }));
 
+const read = async () =>
+  parse(await readFile(path.join(import.meta.dirname, "../.github/workflows/site.yml"), "utf8"));
+
+// The key that sorts the topics is ours and secret. What is built into the site is public.
+test("only the refresh has the Gemini key", async () => {
+  const { jobs, ...rest } = await read();
+  const { data, ...others } = jobs;
+  expect(JSON.stringify(data)).toContain("secrets.GEMINI_API_KEY");
+  expect(JSON.stringify([rest, others])).not.toContain("GEMINI_API_KEY");
+});
+
 /** What is committed, or `null` when the file is refused. */
 async function taken(json: string): Promise<string | null> {
-  const workflow = parse(await readFile(path.join(import.meta.dirname, "../.github/workflows/site.yml"), "utf8"));
+  const workflow = await read();
   const step = (workflow.jobs.remember.steps as { run?: string }[]).find(({ run }) => run?.includes("jq "))!;
   await writeFile(path.join(folder, "topics/topics.json"), json);
   try {

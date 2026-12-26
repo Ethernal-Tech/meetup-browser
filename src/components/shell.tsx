@@ -37,7 +37,10 @@ export function Shell({ children }: { children: ReactNode }) {
       </main>
       <footer className="mt-16 border-t border-line text-sm text-muted">
         <p className={`${width} py-6`}>
-          Made by Ethernal. Events belong to their organisers: check the details on their own page.
+          Made by Ethernal. Events belong to their organisers: check the details on their own page.{" "}
+          <Link href="/privacy/" className="text-link underline">
+            Privacy
+          </Link>
         </p>
       </footer>
     </div>

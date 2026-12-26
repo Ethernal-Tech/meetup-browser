@@ -1,7 +1,10 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { AskField } from "@/components/chat/ask-field";
+import { ChatPanel } from "@/components/chat/chat-panel";
+import { useChat } from "@/components/chat/use-chat";
 import { dayOf, idsOf, listOf, pageOf, removals, written, type Clock } from "@/lib/events/list";
 import { clearedQuery, dateProblem, listChange, notStated, pageSizes, type Query } from "@/lib/events/query";
 import { EventTable } from "./event-table";
@@ -10,8 +13,11 @@ import { Filters } from "./filters";
 import { useEvents } from "./use-events";
 import { useQuery } from "./use-query";
 
-/** The list with its filters. What it shows stands in the address. */
-export function EventBrowser() {
+/**
+ * The list with its filters. What it shows stands in the address. The heading, what stands under it
+ * and the chat are there in every state of the list.
+ */
+export function EventBrowser({ heading, children }: { heading: ReactNode; children: ReactNode }) {
   const [query, change] = useQuery();
   const [upcoming, retryUpcoming] = useEvents("events", true);
   const viewing = query.pick.length > 0;
@@ -57,8 +63,31 @@ export function EventBrowser() {
     return listOf(events, { ...query, selected: { ...query.selected, topic: [notStated] } }, clock).length;
   }, [events, query, clock, viewing, topics]);
 
-  if (upcoming.state === "failed") return <Failed retry={retryUpcoming} />;
-  if (!events || !found || !clock || upcoming.state !== "ready") return <p role="status">Loading events…</p>;
+  const loaded = upcoming.state === "ready" ? upcoming.events : null;
+  const chat = useChat({ events: loaded, clock, query, change });
+  const field = useRef<HTMLInputElement>(null);
+  const frame = (list: ReactNode) => (
+    <>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        {heading}
+        <AskField chat={chat} disabled={!loaded || !clock} ref={field} />
+      </div>
+      {children}
+      {list}
+      <ChatPanel
+        chat={chat}
+        events={loaded ?? []}
+        zone={clock?.zone ?? "UTC"}
+        field={field}
+        showList={() => count.current?.focus()}
+      />
+    </>
+  );
+
+  if (upcoming.state === "failed") return frame(<Failed retry={retryUpcoming} />);
+  if (!events || !found || !clock || upcoming.state !== "ready") {
+    return frame(<p role="status">Loading events…</p>);
+  }
 
   // The filters stay where they are while the past events come, and when they do not. Picks that are
   // found are listed at once; the others can still come.
@@ -77,7 +106,7 @@ export function EventBrowser() {
   // Which list is shown is said with the count, for the others are not in sight.
   const which = viewing ? "picked" : query.past ? "past" : "upcoming";
 
-  return (
+  return frame(
     <div className="flex flex-col gap-4">
       <Filters filtering={filtering} priced={priced} found={waiting ? null : found.length} focusCount={focusCount} />
 
@@ -240,7 +269,7 @@ export function EventBrowser() {
           </div>
         </nav>
       )}
-    </div>
+    </div>,
   );
 }
 

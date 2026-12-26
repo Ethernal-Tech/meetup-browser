@@ -1,0 +1,93 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type FormEvent, type Ref } from "react";
+import { isShared, saveKey } from "@/lib/ai/key";
+import { basePath, siteUrl } from "@/lib/site";
+
+const problems = {
+  box: "Tick the box to go on.",
+  key: "That is not a key: it has 20 to 200 characters, without spaces.",
+};
+
+/** Asks the visitor for their own key of Google. */
+export function KeyForm({ onSaved, ref }: { onSaved: () => void; ref: Ref<HTMLInputElement> }) {
+  const [key, setKey] = useState("");
+  const [adult, setAdult] = useState(false);
+  const [remember, setRemember] = useState(false);
+  const [problem, setProblem] = useState<keyof typeof problems | null>(null);
+  const shared = isShared(basePath, siteUrl);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!adult) return setProblem("box");
+    if (!saveKey(key, remember)) return setProblem("key");
+    onSaved();
+  };
+
+  return (
+    <form className="flex flex-col gap-3 border border-edge p-3" onSubmit={submit}>
+      <p>
+        To ask, you need your own Gemini API key. You get one in{" "}
+        <a
+          className="text-link underline"
+          href="https://aistudio.google.com/apikey"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Google AI Studio<span className="sr-only"> (opens in a new tab)</span>
+        </a>
+        .
+      </p>
+      <p className="text-sm text-muted">
+        What you ask goes to Google.{" "}
+        <Link className="text-link underline" href="/privacy/" target="_blank" rel="noopener">
+          Read about privacy<span className="sr-only"> (opens in a new tab)</span>
+        </Link>
+        .
+      </p>
+      <label className="flex flex-col gap-1">
+        Your Gemini API key
+        <input
+          ref={ref}
+          type="password"
+          className="field w-full"
+          autoComplete="off"
+          spellCheck={false}
+          value={key}
+          onChange={(event) => setKey(event.target.value)}
+        />
+      </label>
+      <label className="flex cursor-pointer items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 shrink-0 accent-link"
+          checked={adult}
+          onChange={(event) => setAdult(event.target.checked)}
+        />
+        <span>
+          I am 18 or older. If I am in the EU, the EEA, Switzerland or the United Kingdom, my key belongs to a Google
+          project with billing turned on, because Google&apos;s terms ask for that there. Google may then charge me for
+          what I use.
+        </span>
+      </label>
+      {shared ? (
+        <p className="text-sm text-muted">The key is kept only while this page is open: after a reload you enter it again.</p>
+      ) : (
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 accent-link"
+            checked={remember}
+            onChange={(event) => setRemember(event.target.checked)}
+          />
+          Remember on this device
+        </label>
+      )}
+      {problem && <p role="alert">{problems[problem]}</p>}
+      <button type="submit" className="btn btn-primary self-start">
+        Save the key
+      </button>
+    </form>
+  );
+}
