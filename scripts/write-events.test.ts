@@ -54,7 +54,7 @@ test("publishes the events when the details fail", async () => {
   const get: PublicGet = async () => {
     throw new Error("not asked");
   };
-  const { details, problems } = await detailsOrNone([broken], path.join(folder, "pages.json"), get);
+  const { details, problems } = await detailsOrNone([broken], path.join(folder, "pages.json"), get, []);
   expect(problems).toEqual([`details: none, because "broken ::add-mask::x"`]);
   await writeEvents(data, { upcoming: [event("a")], past: [], details }, now);
   expect(await read("events.json")).toMatchObject({ events: [event("a")] });
@@ -70,9 +70,12 @@ test("what was read of the pages is kept at once", async () => {
     body: Buffer.from('<meta name="description" content="About it">'),
   });
   expect(await readPages(file)).toEqual({});
-  const { details } = await detailsOrNone(listed_, file, get);
+  const { details } = await detailsOrNone(listed_, file, get, []);
   expect(details).toEqual({ [listed.id]: { description: "About it" } });
   expect(Object.keys(await readPages(file))).toEqual([listed.url]);
+  // One that is over had the address, so what the page says may be of that one.
+  const over = { ...listed_[0]!, id: "owasp-000000000000", title: "Another talk", startsAt: "2026-01-10" };
+  expect((await detailsOrNone(listed_, file, get, [over])).details).toEqual({});
 });
 
 test.each(["{", "[1]", "null", "1"])("a broken file of pages means none: %s", async (text) => {

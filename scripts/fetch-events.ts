@@ -3,7 +3,7 @@
 import path from "node:path";
 import { sortTopics } from "../src/lib/ai/sort";
 import { combine } from "./combine";
-import { detailsOrNone } from "./details";
+import { detailsOrNone, withDetails } from "./details";
 import { politeGet } from "./get";
 import { directLinks, readLinks } from "./links";
 import { publicGet } from "./public-get";
@@ -56,17 +56,15 @@ if (key) {
   console.log(`${Object.keys(found).length} events sorted by ${asked} questions`);
 }
 
-// Of events to come only. It never fails: without details the events are published all the same.
-const { details, problems } = await detailsOrNone(upcoming, pagesFile, publicGet());
+// Of events to come only; those that are over say whose a page may also be. It never fails: without
+// details the events are published all the same.
+const { details, problems } = await detailsOrNone(upcoming, pagesFile, publicGet(), past);
 for (const problem of problems) console.log(`${warning}${problem}`);
 console.log(`${Object.keys(details).length} events with details of their organizers`);
-const described = upcoming.map((event) =>
-  Object.hasOwn(details, event.id) ? { ...event, details: true as const } : event,
-);
 
 await writeEvents(
   path.join(root, "public/data"),
-  { upcoming: withTopics(described, remembered), past: withTopics(past, remembered), details },
+  { upcoming: withTopics(withDetails(upcoming, details), remembered), past: withTopics(past, remembered), details },
   now,
 );
 if (key) {

@@ -31,7 +31,7 @@ const plain = (text: string) =>
     .replace(/[^\p{L}\p{N}]/gu, "");
 
 /** A title without its year, which some lists write and some do not. */
-const nameOf = (title: string) => plain(title.replace(/\b20\d\d\b|['’]\d\d\b/g, ""));
+export const nameOf = (title: string) => plain(title.replace(/\b20\d\d\b|['’]\d\d\b/g, ""));
 
 const agree = (a: string | null, b: string | null) => a === null || b === null || plain(a) === plain(b);
 const samePlace = (a: ListedEvent, b: ListedEvent) => agree(a.city, b.city) && agree(a.country, b.country);

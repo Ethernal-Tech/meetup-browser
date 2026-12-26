@@ -1,7 +1,7 @@
 // What an organizer's page says about an event: a short description and a price. The pages are written
 // by others, so none of this runs a regular expression that can take long on one, and nothing of
 // HTML is published. See docs/sources.md.
-import { firstDay, addressOf } from "../src/lib/events/merge";
+import { addressOf, firstDay, nameOf } from "../src/lib/events/merge";
 import { excerpt, quoted } from "../src/lib/events/new-event";
 import type { Detail, MergedEvent } from "../src/lib/events/types";
 import { plainText } from "../src/lib/sources/gather";
@@ -12,10 +12,19 @@ import { readPages, writePages } from "./write-events";
 interface Offer {
   price: number;
   currency: string | null;
+  /** The last day of the offer, `null` when none is stated */
+  ends: string | null;
 }
 export interface PageFacts {
   head: string | null;
-  events: { day: string | null; description: string | null; offers: Offer[] | null; aggregate: boolean }[];
+  events: {
+    day: string | null;
+    /** What the object calls itself */
+    name: string | null;
+    description: string | null;
+    offers: Offer[] | null;
+    aggregate: boolean;
+  }[];
 }
 type EventFacts = PageFacts["events"][number];
 /** By the address. `url` is where it led; `facts` is null when the page could not be read. */
@@ -33,7 +42,12 @@ const retryAfter = 7 * day;
 /** An event that is missing from a list may come back. */
 const forgetAfter = 30 * day;
 const mostObjects = 20;
+const mostOffers = 50;
+/** As long as a title can be. */
+const longestName = 200;
 const deepest = 6;
+/** For the end of an offer that states one which cannot be read. */
+const longOver = "0000-00-00";
 
 /**
  * A description as it may be published, or nothing. Entities can spell a tag, and invisible
@@ -50,6 +64,12 @@ function cleaned(value: string): string | null {
 }
 
 const described = (value: unknown) => (typeof value === "string" ? cleaned(plainText(value)) : null);
+
+/**
+ * The name of an object, to be held against a title, never to be shown. A long one is not cut to fit:
+ * a part of it could be the title of another event.
+ */
+const namedBy = (value: string) => (value.length <= longestName ? excerpt(value) : null);
 
 /** Elements whose content is not part of the page that a visitor gets. */
 const opaque = new Set([
@@ -150,15 +170,27 @@ function* elements(html: string) {
 const typesOf = (object: object) =>
   [(object as Record<string, unknown>)["@type"]].flat().filter((type) => typeof type === "string");
 
-/** A price, or `null` when it is not one that can be read for sure. */
+/** A price, or `null` when it is not one that can be read for sure. A number has the limits of text. */
 function readPrice(value: unknown): number | null {
-  if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : null;
-  if (typeof value !== "string") return null;
-  const text = value.trim();
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  const text = String(value).trim();
   return /^\d{1,7}(\.\d{1,2})?$/.test(text) ? Number(text) : null;
 }
 
 const readCurrency = (value: unknown) => (typeof value === "string" && /^[A-Z]{3}$/.test(value) ? value : null);
+
+const isDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+/** The earliest end that an offer states, or `null` when it states none. */
+function endOf({ validThrough, priceValidUntil }: Record<string, unknown>): string | null {
+  const ends = [validThrough, priceValidUntil]
+    .filter((end) => end !== undefined && end !== null && end !== "")
+    .map((end) => {
+      const day = typeof end === "string" ? end.slice(0, 10) : null;
+      return isDay(day) ? day : longOver;
+    });
+  return ends.sort()[0] ?? null;
+}
 
 /** The offers of an event. One that cannot be read makes all of them unreadable. */
 function offersOf(value: unknown): Pick<EventFacts, "offers" | "aggregate"> {
@@ -180,7 +212,9 @@ function offersOf(value: unknown): Pick<EventFacts, "offers" | "aggregate"> {
       aggregate = true;
     }
     const currency = readCurrency(priceCurrency);
-    for (const read of prices) offers.set(`${read} ${currency}`, { price: read, currency });
+    const ends = endOf(one as Record<string, unknown>);
+    for (const read of prices) offers.set(`${read} ${currency} ${ends}`, { price: read, currency, ends });
+    if (offers.size > mostOffers) return unreadable;
   }
   // An empty list says nothing, and must not pass for "all offers are 0".
   return offers.size > 0 ? { offers: [...offers.values()], aggregate } : unreadable;
@@ -195,9 +229,10 @@ function eventsIn(value: unknown, depth: number, into: Map<string, EventFacts>):
   }
   const object = value as Record<string, unknown>;
   if (typesOf(object).some((type) => type.endsWith("Event"))) {
-    const { startDate, description, offers } = object;
+    const { startDate, name, description, offers } = object;
     const facts = {
       day: typeof startDate === "string" ? startDate.slice(0, 10) : null,
+      name: typeof name === "string" ? namedBy(plainText(name)) : null,
       description: described(description),
       ...offersOf(offers),
     };
@@ -215,7 +250,29 @@ function atMost(all: EventFacts[]): EventFacts[] {
   return all.slice(0, mostObjects).map((one) => (others.has(one.day) ? { ...one, day: null } : one));
 }
 
+/** Whether a `meta` tag for robots asks that nothing of the page be quoted. */
+function forbidsSnippets(content: string): boolean {
+  return content
+    .toLowerCase()
+    .split(",")
+    .flatMap((part) =>
+      part
+        .split(":")
+        .map((side) => side.trim())
+        .join(":")
+        .split(/\s+/),
+    )
+    .some(
+      (rule) =>
+        rule === "nosnippet" ||
+        rule === "none" ||
+        (rule.startsWith("max-snippet:") && Number(rule.slice("max-snippet:".length)) === 0),
+    );
+}
+
 export function factsOf(html: string): PageFacts {
+  /** Then no description of the page is taken. */
+  let unquoted = false;
   /** For previews of links, which is what we show. */
   let preview: string | null = null;
   let plain: string | null = null;
@@ -225,6 +282,7 @@ export function factsOf(html: string): PageFacts {
       const content = attributes.get("content");
       const keys = [attributes.get("property"), attributes.get("name")].map((key) => key?.toLowerCase());
       if (content === undefined) continue;
+      if (attributes.get("name")?.toLowerCase() === "robots") unquoted ||= forbidsSnippets(content);
       if (keys.includes("og:description")) preview ??= described(content);
       else if (keys.includes("description")) plain ??= described(content);
     } else if (name === "script") {
@@ -237,7 +295,9 @@ export function factsOf(html: string): PageFacts {
       }
     }
   }
-  return { head: preview ?? plain, events: atMost([...events.values()]) };
+  const found = atMost([...events.values()]);
+  if (!unquoted) return { head: preview ?? plain, events: found };
+  return { head: null, events: found.map((one) => ({ ...one, description: null })) };
 }
 
 const charsetIn = (value: string) => /charset\s*=\s*["']?([^\s;"']+)/i.exec(value)?.[1];
@@ -277,35 +337,46 @@ function factsOfAnswer(body: Buffer, type: string): PageFacts {
   return factsOf(text.replace(/[\u0080-\u009f]/g, (char) => windows1252[char.charCodeAt(0) - 0x80]!));
 }
 
-/** Only what all offers agree on. */
-function priceOf({ offers, aggregate }: EventFacts): Detail["price"] {
+/** Only what all offers agree on. `today` is the day of publishing. */
+function priceOf({ offers, aggregate }: EventFacts, today: string): Detail["price"] {
   const [one] = offers ?? [];
   if (!offers || !one) return undefined;
-  if (offers.every(({ price }) => price === 0)) return aggregate ? undefined : { kind: "free" };
+  // An early ticket says nothing about what one pays now. On its last day it can have ended.
+  const ended = offers.some(({ ends }) => ends !== null && ends <= today);
+  if (offers.every(({ price }) => price === 0)) return aggregate || ended ? undefined : { kind: "free" };
   if (!offers.every(({ price }) => price > 0)) return undefined;
   const exact =
-    !aggregate && offers.every(({ price, currency }) => price === one.price && currency === one.currency);
+    !aggregate && !ended && offers.every(({ price, currency }) => price === one.price && currency === one.currency);
   return exact && one.currency ? { kind: "paid", amount: one.price, currency: one.currency } : { kind: "paid" };
 }
 
-/** `shared` says whether an event with another title has the address, and has it on the same day. */
-export function detailOf(event: MergedEvent, facts: PageFacts, shared: { address: boolean; day: boolean }): Detail | null {
+/** A title as events are told apart: without its year. One without a letter or a digit stays whole. */
+const titleOf = (title: string) => nameOf(title) || title;
+
+/**
+ * `shared` says whether an event with another title has the address, and has it on the same day. An
+ * object of the structured data is of the event when it is the only one of its day and has its name.
+ */
+export function detailOf(
+  event: MergedEvent,
+  facts: PageFacts,
+  shared: { address: boolean; day: boolean },
+  now: number = Date.now(),
+): Detail | null {
   const ofTheDay = shared.day ? [] : facts.events.filter((one) => one.day === firstDay(event));
-  const own = ofTheDay.length === 1 ? ofTheDay[0] : undefined;
+  const [only] = ofTheDay;
+  const name = nameOf(event.title);
+  const own = ofTheDay.length === 1 && name !== "" && nameOf(only!.name ?? "") === name ? only : undefined;
   const description = event.description === null ? (own?.description ?? (shared.address ? null : facts.head)) : null;
-  const price = own && priceOf(own);
+  const price = own && priceOf(own, new Date(now).toISOString().slice(0, 10));
   if (!description && !price) return null;
   return { ...(description && { description }), ...(price && { price }) };
 }
 
-/**
- * Whether what a page said may be shown. A site can be refused after its page was read. dev.events is
- * a list and no organizer: docs/sources.md forbids taking its descriptions.
- */
+/** Whether what a page said may be shown. A site can be refused after its page was read. */
 function mayShow(address: string): boolean {
   const host = URL.parse(address)?.hostname;
-  if (host === undefined || refusedHost(host)) return false;
-  return !/(^|\.)dev\.events(\.|$)/.test(host);
+  return host !== undefined && !refusedHost(host);
 }
 
 /** The address of the page of an event, or `null` when it is not asked for. */
@@ -320,11 +391,15 @@ function addressToRead(address: string): string | null {
 const isText = (value: unknown): value is string | null => value === null || typeof value === "string";
 
 function rememberedOffers(offers: unknown[]): Offer[] | null {
-  const read = offers.map((offer) => {
-    const { price, currency } = (offer ?? {}) as Partial<Offer>;
-    return { price: readPrice(price), currency: readCurrency(currency) };
-  });
-  return read.every((offer): offer is Offer => offer.price !== null) ? read : null;
+  if (offers.length > mostOffers) return null;
+  const read: Offer[] = [];
+  for (const offer of offers) {
+    const { price, currency, ends } = (offer ?? {}) as Partial<Offer>;
+    const known = readPrice(price);
+    if (known === null || (ends !== null && !isDay(ends))) return null;
+    read.push({ price: known, currency: readCurrency(currency), ends });
+  }
+  return read;
 }
 
 function rememberedFacts(value: unknown): PageFacts | null {
@@ -332,11 +407,12 @@ function rememberedFacts(value: unknown): PageFacts | null {
   if (!isText(head) || !Array.isArray(events) || events.length > mostObjects) return null;
   const read: EventFacts[] = [];
   for (const event of events as unknown[]) {
-    const { day, description, offers, aggregate } = (event ?? {}) as Partial<EventFacts>;
-    if (!isText(day) || !isText(description) || typeof aggregate !== "boolean") return null;
+    const { day, name, description, offers, aggregate } = (event ?? {}) as Partial<EventFacts>;
+    if (!isText(day) || !isText(name) || !isText(description) || typeof aggregate !== "boolean") return null;
     if (offers !== null && !Array.isArray(offers)) return null;
     read.push({
       day,
+      name: name === null ? null : namedBy(name),
       description: description === null ? null : cleaned(description),
       offers: offers && rememberedOffers(offers),
       aggregate,
@@ -436,54 +512,70 @@ function ask(
 /** One page, however its address is written: without "www.", tracking and the place on it. */
 const samePage = (address: string) => addressOf(address).split("#")[0]!;
 
-/** The details of the events that have an address with something to say. */
-function detailsOf(listed: { event: MergedEvent; address: string | null }[], pages: Pages): Record<string, Detail> {
+type Listed = { event: MergedEvent; address: string | null };
+
+/**
+ * The details of the events to come that have an address with something to say. Those that are over
+ * count only as others of an address: what a page says may still be about one of them.
+ */
+function detailsOf(listed: Listed[], past: Listed[], pages: Pages, now: number): Record<string, Detail> {
   const atAddress = new Map<string, Set<string>>();
   const onDay = new Map<string, Set<string>>();
   const add = (titles: Map<string, Set<string>>, key: string, title: string) =>
     titles.set(key, (titles.get(key) ?? new Set()).add(title));
-  const found = listed.map(({ event, address }) => {
+  const keysOf = ({ event, address }: Listed) => {
     const page = address === null ? undefined : pages[address];
     // Also where it led: two addresses can lead to one page.
     const keys = [samePage(event.url), ...(page?.url ? [samePage(page.url)] : [])];
     for (const key of keys) {
-      add(atAddress, key, event.title);
-      add(onDay, `${key} ${firstDay(event)}`, event.title);
+      add(atAddress, key, titleOf(event.title));
+      add(onDay, `${key} ${firstDay(event)}`, titleOf(event.title));
     }
     return { event, page, keys };
-  });
+  };
+  past.forEach(keysOf);
 
   const details: Record<string, Detail> = {};
-  for (const { event, page, keys } of found) {
+  for (const { event, page, keys } of listed.map(keysOf)) {
     if (!page?.facts) continue;
-    const detail = detailOf(event, page.facts, {
+    const shared = {
       address: keys.some((key) => atAddress.get(key)!.size > 1),
       day: keys.some((key) => onDay.get(`${key} ${firstDay(event)}`)!.size > 1),
-    });
+    };
+    const detail = detailOf(event, page.facts, shared, now);
     if (detail) details[event.id] = detail;
   }
   return details;
 }
 
+/** The events that have an entry in `details`, marked as the page looks for them. */
+export const withDetails = (events: MergedEvent[], details: Record<string, Detail>): MergedEvent[] =>
+  events.map((event) => (Object.hasOwn(details, event.id) ? { ...event, details: true } : event));
+
 /**
- * Reads the pages of events to come that are due. It can return before the last calls of `get` do, so
- * a caller that is done must end the process.
+ * Reads the pages of events to come that are due. The pages of `past` events are not asked for. It can
+ * return before the last calls of `get` do, so a caller that is done must end the process.
  */
 export async function readDetails(
   events: MergedEvent[],
   before: Pages,
   get: PublicGet,
   now: () => number = Date.now,
+  past: MergedEvent[] = [],
 ): Promise<{ details: Record<string, Detail>; pages: Pages; problems: string[] }> {
   const started = now();
-  const listed = events.map((event) => ({ event, address: addressToRead(event.url) }));
+  const withAddress = (event: MergedEvent) => ({ event, address: addressToRead(event.url) });
+  const listed = events.map(withAddress);
+  const over = past.map(withAddress);
   const addresses = new Set(listed.map(({ address }) => address).filter((address) => address !== null));
+  // Where the page of an event that is over led is still of use.
+  const stillListed = new Set([...addresses, ...over.map(({ address }) => address)]);
 
   const pages: Pages = {};
   for (const [address, value] of Object.entries(before)) {
     const page = mayShow(address) ? remembered(value, started) : null;
     if (!page) continue;
-    if (addresses.has(address)) page.listed = started;
+    if (stillListed.has(address)) page.listed = started;
     if (started - page.listed < forgetAfter) pages[address] = page;
   }
 
@@ -499,7 +591,7 @@ export async function readDetails(
   }
 
   const problems = await ask(due, pages, get, now, started);
-  return { details: detailsOf(listed, pages), pages, problems };
+  return { details: detailsOf(listed, over, pages, now()), pages, problems };
 }
 
 /** `readDetails` with the cache of the job. Whatever goes wrong, the events are still published. */
@@ -507,9 +599,11 @@ export async function detailsOrNone(
   events: MergedEvent[],
   cacheFile: string,
   get: PublicGet,
+  past: MergedEvent[],
+  now: () => number = Date.now,
 ): Promise<{ details: Record<string, Detail>; problems: string[] }> {
   try {
-    const { details, pages, problems } = await readDetails(events, await readPages(cacheFile), get);
+    const { details, pages, problems } = await readDetails(events, await readPages(cacheFile), get, now, past);
     // At once: the pages took minutes to read, and what follows can still fail.
     await writePages(cacheFile, pages);
     return { details, problems };

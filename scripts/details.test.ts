@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { newEvent } from "../src/lib/events/new-event";
 import type { EventDraft, MergedEvent } from "../src/lib/events/types";
-import { detailOf, factsOf, readDetails, type PageFacts, type Pages } from "./details";
+import { detailOf, factsOf, readDetails, withDetails, type PageFacts, type Pages } from "./details";
 import { Refused, type PublicGet } from "./public-get";
 
 const day = 86_400_000;
@@ -28,6 +28,7 @@ const script = (data: unknown, attributes = `type="application/ld+json"`) =>
 const data = (more: object = {}) => ({
   "@context": "https://schema.org",
   "@type": "Event",
+  name: "devcon",
   startDate: "2027-03-05T09:00:00+01:00",
   ...more,
 });
@@ -69,7 +70,7 @@ test("reads the forms that pages use", async () => {
   expect(head(`<meta name="keywords" content="a, b">`)).toBeNull();
 
   const found = (page: string) => factsOf(page).events;
-  const one = { day: "2027-03-05", description: "Talks", offers: null, aggregate: false };
+  const one = { day: "2027-03-05", name: "devcon", description: "Talks", offers: null, aggregate: false };
   const talks = data({ description: "<p>Talks</p>" });
   for (const page of [
     script({ ...talks, "@type": ["Thing", "BusinessEvent"] }),
@@ -145,7 +146,19 @@ test("shows no price that is not clear", () => {
   ];
   for (const offers of none) expect(priceOf(offers), JSON.stringify(offers)).toBeUndefined();
   // JSON reads a long number as infinity.
-  expect(of(script(`{"@type":"Event","startDate":"2027-03-05","offers":{"price":1e999}}`))).toBeNull();
+  const infinite = `{"@type":"Event","name":"devcon","startDate":"2027-03-05","offers":{"price":1e999}}`;
+  expect(of(script(infinite))).toBeNull();
+  // Numbers have the limits of text.
+  for (const number of [1e300, 99.123456789, 10_000_000, 0.001, 1e-7]) {
+    expect(priceOf(eur(number)), String(number)).toBeUndefined();
+  }
+  for (const number of [99.99, 0.5, 9_999_999.99]) expect(priceOf(eur(number))).toMatchObject({ amount: number });
+
+  // More offers than are read say nothing. Equal ones count once.
+  const tickets = (count: number) => Array.from({ length: count }, (_, i) => eur(i + 1));
+  expect(priceOf(tickets(50))).toEqual({ kind: "paid" });
+  expect(priceOf(tickets(51))).toBeUndefined();
+  expect(priceOf(Array.from({ length: 60 }, () => eur(5)))).toMatchObject({ amount: 5 });
 
   expect(priceOf({ price: 99 })).toEqual({ kind: "paid" });
   expect(priceOf({ price: 99, priceCurrency: "eur" })).toEqual({ kind: "paid" });
@@ -203,6 +216,144 @@ test("takes nothing that may be of another event", async () => {
   expect(Object.values((await read(series, serves(html(meta("Of the series"))))).details)).toHaveLength(2);
 });
 
+test("takes an object only when it names the event", () => {
+  const object = (name: unknown) => script(data({ name, description: "Of the object", offers: eur(5) }));
+  const whole = { description: "Of the object", price: { kind: "paid", amount: 5, currency: "EUR" } };
+  for (const name of ["devcon", "DevCon 2027", "Dev-Con!", "DevCon '27", "<b>DevCon</b>"]) {
+    expect(of(object(name)), name).toEqual(whole);
+  }
+  for (const name of [
+    "devcon workshops",
+    "dev",
+    "qcon",
+    "",
+    undefined,
+    ["devcon"],
+    // Longer than a title can be. Cut to fit, it would be the title.
+    `devcon ${"x".repeat(400)}`,
+    `devcon ${"!".repeat(400)} workshops`,
+    "devcon &lt;workshops&gt;",
+  ]) {
+    expect(of(object(name)), String(name)).toBeNull();
+    // The description of the head has its own rule.
+    expect(of(meta("Of the site") + object(name))).toEqual({ description: "Of the site" });
+  }
+  const summit = event("R&D Summit", "https://rd.example/");
+  expect(of(object("R&amp;D Summit 2027"), summit)).toEqual(whole);
+  // A title without a letter or a digit names nothing.
+  expect(of(object("!!!"), event("???", "https://q.example/"))).toBeNull();
+  // Two of the day stay two, also when only one is named as the event.
+  expect(of(script([data({ offers: eur(5) }), data({ name: "qcon", offers: eur(5) })]))).toBeNull();
+});
+
+test("counts the events that are over as others of an address", async () => {
+  const address = "https://group.example/next";
+  const over = (title: string, url = address) => event(title, url, { startsAt: "2026-12-01" });
+  const next = event("Meeting B", address);
+  // Remembered from when the other one was to come.
+  const before: Pages = {
+    [address]: { url: address, facts: only({ head: "Of meeting A" }), at: at - day, listed: at - day },
+  };
+  const get = serves(html(meta("Of meeting A")));
+  const readWith = (listed: MergedEvent, past: MergedEvent[], pages = before) =>
+    readDetails([listed], pages, get, () => at, past);
+  expect((await readWith(next, [over("Meeting A")])).details).toEqual({});
+  // Those that are over are never asked for.
+  await readWith(next, [over("Meeting A"), over("Gone", "https://gone.example/")]);
+  expect(get).not.toHaveBeenCalled();
+  // The same event of another year is not another one.
+  const yearly = event("Meeting 2027", address);
+  expect((await readWith(yearly, [over("Meeting 2026"), over("MEETING")])).details).toEqual({
+    [yearly.id]: { description: "Of meeting A" },
+  });
+  // Where the page of one that is over led is remembered as long as it is listed.
+  const moved = over("Meeting A", "https://old.example/a");
+  const led: Pages = {
+    "https://old.example/a": { url: address, facts: only({}), at: at - 40 * day, listed: at - 40 * day },
+    ...before,
+  };
+  const { details, pages } = await readWith(next, [moved], led);
+  expect(details).toEqual({});
+  expect(pages["https://old.example/a"]).toMatchObject({ listed: at });
+});
+
+test("shows no amount of an offer that has ended", async () => {
+  const offer = (more: object, price = 99) => ({ ...eur(price), ...more });
+  const told = (offers: unknown) => detailOf(event("devcon"), factsOf(script(data({ offers }))), alone, at)?.price;
+  const amount = { kind: "paid", amount: 99, currency: "EUR" };
+  for (const ended of [
+    offer({ validThrough: "2026-12-01" }),
+    offer({ priceValidUntil: "2026-12-25T23:59:00+01:00" }),
+    // On its last day it can have ended already.
+    offer({ validThrough: "2026-12-26" }),
+    offer({ validThrough: "soon" }),
+    offer({ validThrough: "2027-02-01", priceValidUntil: "2026-12-01" }),
+    offer({ priceValidUntil: "2027-02-01", validThrough: "2026-12-01" }),
+    [offer({}), offer({ validThrough: "2026-12-01" })],
+  ]) {
+    expect(told(ended), JSON.stringify(ended)).toEqual({ kind: "paid" });
+  }
+  expect(told(offer({ validThrough: "2026-12-27" }))).toEqual(amount);
+  expect(told(offer({ validThrough: "", priceValidUntil: null }))).toEqual(amount);
+  // "Free" may have been an early ticket.
+  expect(told(offer({ validThrough: "2026-12-01" }, 0))).toBeUndefined();
+
+  // Also an offer that ended after its page was read.
+  const listed = [event("devcon")];
+  const get = serves(html(script(data({ offers: offer({ validThrough: "2027-01-10" }) }))));
+  const first = await read(listed, get);
+  expect(first.details[listed[0]!.id]).toEqual({ price: amount });
+  get.mockClear();
+  const later = await read(listed, get, JSON.parse(JSON.stringify(first.pages)), at + 20 * day);
+  expect(get).not.toHaveBeenCalled();
+  expect(later.details[listed[0]!.id]).toEqual({ price: { kind: "paid" } });
+
+  // The cache is checked: an end of another form, or too many offers, and there is no price.
+  const cached = async (offers: unknown[]) => {
+    const facts = { head: null, events: [{ day: "2027-03-05", name: "devcon", description: null, offers, aggregate: false }] };
+    const pages = { [listed[0]!.url]: { url: listed[0]!.url, facts, at, listed: at } } as unknown as Pages;
+    return (await read(listed, get, pages)).details[listed[0]!.id]?.price;
+  };
+  const kept = (price: number, ends: unknown = null) => ({ price, currency: "EUR", ends });
+  expect(await cached([kept(99)])).toEqual(amount);
+  expect(await cached([kept(99, "2026-12-01")])).toEqual({ kind: "paid" });
+  expect(await cached([kept(99, 5)])).toBeUndefined();
+  expect(await cached([kept(99, "soon")])).toBeUndefined();
+  expect(await cached([kept(1e300)])).toBeUndefined();
+  expect(await cached(Array.from({ length: 51 }, (_, i) => kept(i + 1)))).toBeUndefined();
+});
+
+test("takes no description of a page that forbids snippets", () => {
+  const rest = meta("Of the site") + script(data({ description: "Of the object", offers: eur(5) }));
+  const robots = (content: string, name = "robots") => `<meta name="${name}" content="${content}">`;
+  const price = { kind: "paid", amount: 5, currency: "EUR" };
+  for (const content of [
+    "nosnippet",
+    "NOINDEX, NoSnippet",
+    "none",
+    "max-snippet:0",
+    "noarchive, max-snippet : 0",
+    "noindex nosnippet",
+  ]) {
+    for (const page of [robots(content) + rest, rest + robots(content, "ROBOTS")]) {
+      expect(of(page), content).toEqual({ price });
+      expect(of(meta("Of the site") + robots(content)), content).toBeNull();
+    }
+  }
+  for (const content of ["all", "max-snippet:-1", "max-snippet:50", "noindex, nofollow", "max-image-preview: none"]) {
+    expect(of(robots(content) + rest), content).toEqual({ description: "Of the object", price });
+  }
+  // Only what is said to all.
+  expect(of(robots("nosnippet", "googlebot") + rest)).toEqual({ description: "Of the object", price });
+});
+
+test("marks the events that have details", () => {
+  const events = [event("a"), event("b"), { ...event("c"), id: "constructor" }];
+  const marked = withDetails(events, { [events[1]!.id]: { description: "About it" }, other: {} });
+  expect(marked).toEqual([events[0], { ...events[1], details: true }, events[2]]);
+  expect(events[1]).not.toHaveProperty("details");
+});
+
 test("reads a hostile page at once, as text", () => {
   const long = (part: string) => part.repeat(Math.ceil(2_000_000 / part.length));
   const json = `<script type="application/ld+json">`;
@@ -233,8 +384,10 @@ test("reads a hostile page at once, as text", () => {
   ];
   for (const page of pages) {
     const started = performance.now();
-    factsOf(page);
+    const facts = factsOf(page);
     expect(performance.now() - started, page.slice(0, 40)).toBeLessThan(1000);
+    // And what is remembered of it is small.
+    expect(JSON.stringify(facts).length, page.slice(0, 40)).toBeLessThan(100_000);
   }
 
   const image = "img src=x onerror=alert(1)";
@@ -376,18 +529,20 @@ test("trusts nothing of its cache", async () => {
   ].map((name) => event(name));
   const meetup = event("meetup", "https://www.meetup.com/a/events/1/");
   const fine = (facts: object, url: string) => ({ url, facts, at, listed: at });
-  const events = (offers: unknown) => [{ day: "2027-03-05", description: null, offers, aggregate: false }];
+  const events = (name: string, offers: unknown) => [
+    { day: "2027-03-05", name, description: null, offers, aggregate: false },
+  ];
   const before = {
     [form!.url]: fine({ head: 1, events: [] }, form!.url),
     [future!.url]: { ...fine(only({ head: "Future" }), future!.url), at: at + 1 },
     [long!.url]: fine(
-      { head: `<img src=x>${"long ".repeat(1_000)}`, events: events([{ price: "TBA", currency: null }]) },
+      { head: `<img src=x>${"long ".repeat(1_000)}`, events: events("long", [{ price: "TBA", currency: null, ends: null }]) },
       long!.url,
     ),
     [meetup.url]: fine(only({ head: "Refused" }), meetup.url),
     [refused!.url]: fine(only({ head: "Led to a refused site" }), "https://lu.ma/x"),
     [led!.url]: fine(only({ head: "Led to a list" }), "https://dev.events/x"),
-    [money!.url]: fine({ head: null, events: events([{ price: 5, currency: "<b>" }]) }, money!.url),
+    [money!.url]: fine({ head: null, events: events("money", [{ price: 5, currency: "<b>", ends: null }]) }, money!.url),
     [junk!.url]: null,
     "not an address": fine(only({}), "https://a.example/"),
     "https://www.meetup.com/unlisted": fine(only({}), "https://www.meetup.com/unlisted"),

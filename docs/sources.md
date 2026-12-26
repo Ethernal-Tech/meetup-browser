@@ -31,9 +31,14 @@ The job that reads the sources also reads the page that an event to come links t
 
 - a short excerpt, at most 300 characters of plain text, of what the page says about the event: the
   description of its structured data, else the one in its head. An event that has a description from
-  its source keeps that one.
+  its source keeps that one. A page whose `robots` meta tag says `nosnippet`, `none` or
+  `max-snippet:0` gives no description.
 - the price, only when the structured data state it: "free" or "paid", with an amount only when there
-  is exactly one, with its currency.
+  is exactly one, with its currency. Once an offer has ended, no amount and never "free".
+
+Structured data count only when they are about one event of that day and name it as we do, the year
+aside. A head description is not used for an address that events of other names have had, also past
+ones.
 
 Both are shown as the organizer's, with a link to the page. Only public `https` pages are read, that
 `robots.txt` allows. Never read: the sites under "Only with permission", "Not used" and "Not decided",
