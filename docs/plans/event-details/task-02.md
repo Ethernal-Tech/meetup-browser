@@ -82,6 +82,18 @@ export function detailsOrNone(events: MergedEvent[], cacheFile: string, get: Pub
 - `fetch-events.ts` calls `detailsOrNone` after `combine`, sets `details: true` on the events that
   have an entry, then writes the files.
 
+*The time limit is the caller's own*
+
+A call of `publicGet` cannot be called off, and it may take longer than 60 s because waiting for
+other calls is not counted. So:
+
+- At most 8 calls are started at any time, each with a `catch` of its own.
+- When the 10 minutes are over, no more are started, `readDetails` returns what it has without
+  waiting for the rest, and `fetch-events.ts` ends the process once its files are written.
+- A page cut off this way is not remembered. Every rejection of `get`, `Refused` too, is a failed
+  page, tried again after 7 days.
+- Of an error only `message` is logged: its `cause` holds what the other side sent.
+
 *The rest*
 
 - `site.yml`: `timeout-minutes` of `data` from 45 to 60, and its comment names the pages.
@@ -103,10 +115,11 @@ export function detailsOrNone(events: MergedEvent[], cacheFile: string, get: Pub
 | S7 | interaction | Given `readDetails` that throws, when the job writes, then the events and an empty `details.json` are written | test `publishes the events when the details fail` (red at Step 2) |
 | S8 | interaction | Given an event whose source has a description, then only the price of its page is added | test `keeps the description of the source` (red at Step 2) |
 | S9 | negative | Given a cache of another form, a future `at`, a long remembered text, and a remembered page whose host or final host is now refused, then each is dropped or cut and nothing is asked of a refused one | test `trusts nothing of its cache` (red at Step 2) |
+| S10 | negative | Given a `get` that never answers and a clock past the limit, then `readDetails` returns the other facts, has started no more than 8 calls and remembers nothing of the page | test `does not wait for a page past its time` (red at Step 2) |
 
 ## Steps
 
-- [ ] **Step 1: Write the failing tests** of S1–S9 in `scripts/details.test.ts` and
+- [ ] **Step 1: Write the failing tests** of S1–S10 in `scripts/details.test.ts` and
   `scripts/write-events.test.ts`, with small HTML strings and a `get` of the test.
 - [ ] **Step 2: Run them and see them fail.** `npm test -- details write-events`. Expected: fails.
 - [ ] **Step 3: Implement** as above.
