@@ -55,14 +55,14 @@ export default function Privacy() {
           The key goes only to Google. While this site shares its address with other sites, as on github.io or under a
           path, the key is kept only in the memory of the open page, and is gone when you reload or close the page. On an
           address of its own it is kept for the tab, or on your device when you ask for that, and “Remove the key” forgets
-          it in this tab.
+          it in this tab and removes the copy saved on your device. Another open tab can keep it until you close that tab.
         </p>
         <p>If your browser offers to save the key as a password, decline.</p>
 
         <h2>What your browser keeps</h2>
         <p>
           While this site shares its address, other sites of the same owner can read what your browser keeps here, such
-          as the theme that you chose. The conversation is not kept: it is gone when you reload or leave the page.
+          as the theme that you chose. The conversation is not kept: it is gone when you reload or close the page.
         </p>
 
         <p className="mt-4">

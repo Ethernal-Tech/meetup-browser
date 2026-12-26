@@ -483,6 +483,48 @@ test("while the answer is awaited", async ({ page }) => {
   await expect(next(page)).toHaveValue("");
 });
 
+/** A faded button can still be pressed: it takes the press and does nothing with it. */
+async function pressFaded(page: Page, button: ReturnType<Page["getByRole"]>, into: ReturnType<Page["getByRole"]>) {
+  await into.fill("kept");
+  await expect(button).toHaveAttribute("aria-disabled", "true");
+  await button.click({ force: true });
+  await expect(into).toHaveValue("kept");
+  await page.waitForTimeout(300);
+}
+
+for (const width of [1280, 390]) {
+  test(`a press on "Send" keeps the focus at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const sent = await open(page, [said("One."), held().answer]);
+    await askFirst(page);
+    await expect(log(page)).toContainText("One.");
+    const send = inPanel(page, "Send");
+    await next(page).fill("clicked");
+    await send.click();
+    await expect(log(page)).toContainText("Thinking…");
+    await expect(send).toBeFocused();
+    await pressFaded(page, send, next(page));
+    expect(sent).toHaveLength(2);
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
+  });
+}
+
+test('a press on "Ask AI" keeps the focus', async ({ page }) => {
+  // Wide enough for the button to stand beside the panel.
+  await page.setViewportSize({ width: 1700, height: 900 });
+  const sent = await open(page, [said("One."), held().answer]);
+  await askFirst(page);
+  await expect(log(page)).toContainText("One.");
+  const send = button(page, "Ask AI");
+  await field(page).fill("clicked");
+  await send.click();
+  await expect(log(page)).toContainText("Thinking…");
+  await expect(send).toBeFocused();
+  await pressFaded(page, send, field(page));
+  expect(sent).toHaveLength(2);
+});
+
 test("an answer behind a folded panel", async ({ page }) => {
   const first = held();
   const second = held();
@@ -668,7 +710,8 @@ test("the privacy page says what happens", async ({ page }) => {
       "answers to improve its products, but it still keeps them for a limited time to detect misuse, and its staff " +
       "may look at what is flagged.",
     "is gone when you reload or close the page.",
-    "forgets it in this tab.",
+    "forgets it in this tab and removes the copy saved on your device.",
+    "it is gone when you reload or close the page.",
     "are counted in your time zone, which what is sent can show.",
     "such as your IP address and your browser.",
   ]) {

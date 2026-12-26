@@ -317,7 +317,8 @@ function Panel({ chat, events, zone, field, showList }: Props) {
                 value={chat.draft}
                 onChange={(event) => chat.setDraft(event.target.value)}
               />
-              <button type="submit" className="btn btn-primary shrink-0 disabled:opacity-40" disabled={chat.busy}>
+              {/* Only faded: a button that turns `disabled` under the focus drops it, and Esc with it. */}
+              <button type="submit" className="btn btn-primary shrink-0 aria-disabled:opacity-40" aria-disabled={chat.busy}>
                 Send
               </button>
             </div>
