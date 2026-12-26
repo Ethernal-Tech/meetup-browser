@@ -210,7 +210,7 @@ so the page changes nothing while the reply says that the filters are gone. **Wh
 hold:** "When nothing is left, `filters` is `null`" covers both an empty object and one whose values
 were all invalid.
 
-- [ ] **Step 6: Tell the two apart** (S29). An answer without picks whose `filters` has every
+- [x] **Step 6: Tell the two apart** (S29). An answer without picks whose `filters` has every
   property, each `null` or an empty array, gives the cleared part (`kind`, `when`, `from`, `to`
   `null`, `text` `""`, `selected` `{}`, `where` `[]`, `past` `false`). The rules tell the model that
   such an object takes all filters off, and to give `null` when nothing is to change.
