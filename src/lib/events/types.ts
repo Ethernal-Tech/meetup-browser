@@ -58,6 +58,8 @@ export interface Detail {
 export interface MergedEvent extends ListedEvent {
   /** The other sources that list it. Their licences ask to be named too. */
   alsoIn: string[];
+  /** The ids of their listings, so that the event is found by each of them */
+  alsoIds?: string[];
   /** Set when `details.json` has an entry for the event */
   details?: true;
 }

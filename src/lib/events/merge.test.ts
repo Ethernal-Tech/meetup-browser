@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
+import { idsOf, listOf } from "./list";
 import { merge } from "./merge";
+import { parseQuery } from "./query";
 import type { ListedEvent } from "./types";
 
 function event(rest: Partial<ListedEvent>): ListedEvent {
@@ -104,6 +106,7 @@ test("the source that counts first gives the values, the others fill what it lef
     language: "sr",
     price: "paid",
     alsoIn: ["confs-tech", "dev-events"],
+    alsoIds: ["confs-tech-1", "dev-events-1"],
   });
 });
 
@@ -130,4 +133,22 @@ test.each([
 ])("an end is taken only when it fits the start: %s, %s", (startsAt, endsAt, expected) => {
   const [merged] = merge([event({ startsAt }), event({ ...renamed, startsAt, endsAt })]);
   expect(merged!.endsAt).toBe(expected);
+});
+
+test("a merged event is found by each id", () => {
+  const merged = merge([event({}), event(elsewhere)]);
+  expect(merged[0]!.alsoIds).toEqual(["confs-tech-1"]);
+  const found = (id: string) =>
+    listOf(merged, parseQuery(new URLSearchParams(`pick=${id}`)), { today: "2026-12-25", zone: "UTC" });
+  expect(found("confs-tech-1")).toEqual(merged);
+  expect(found("owasp-1")).toEqual(merged);
+  expect(found("dev-events-1")).toEqual([]);
+});
+
+test("every merged id is kept", () => {
+  const alone = event({ id: "owasp-2", title: "Java days", url: "https://java.example/" });
+  const [three, one] = merge([event({}), event(elsewhere), event({ ...renamed, sourceId: "dev-events" }), alone]);
+  expect(idsOf(three!)).toEqual(["owasp-1", "confs-tech-1", "dev-events-1"]);
+  expect(one!.alsoIds).toBeUndefined();
+  expect(idsOf(one!)).toEqual(["owasp-2"]);
 });

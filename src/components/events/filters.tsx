@@ -30,11 +30,15 @@ export function Filters({
 }) {
   const { query, change } = filtering;
   const [shown, setShown] = useState(false);
+  const viewing = query.pick.length > 0;
 
   // A chip for each choice. The tabs and the search show their own.
   const chips = [
-    ...chosenFilters(query).filter(({ of }) => of !== "kind" && of !== "text"),
-    ...(query.past ? [{ label: "Past events", next: listChange(false) }] : []),
+    ...chosenFilters(query)
+      .filter(({ of }) => of !== "kind" && of !== "text")
+      // How many of the picks there are, once it is known.
+      .map((chip) => (chip.of === "pick" && found !== null ? { ...chip, label: `${chip.label} (${found})` } : chip)),
+    ...(query.past && !viewing ? [{ label: "Past events", next: listChange(false) }] : []),
   ];
   const filtered = chips.length > 0 || query.kind || query.text;
   // What is above the count goes first, then the focus moves to where the count now is.
@@ -151,7 +155,7 @@ export function Filters({
         </div>
       )}
 
-      {region && !query.where.includes("online") && !query.selected.country?.includes(notStated) && (
+      {region && !viewing && !query.where.includes("online") && !query.selected.country?.includes(notStated) && (
         <p className="text-sm text-muted">
           Serbia &amp; region is {regionCountries.map(countryName).join(", ")}. Events without a country, such as most
           online ones, are not included.

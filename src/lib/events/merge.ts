@@ -69,6 +69,7 @@ function fill(event: MergedEvent, other: ListedEvent) {
   if (other.topics) event.topics = [...new Set([...(event.topics ?? []), ...other.topics])];
   // Never `provider`: it belongs to the address, which stays.
   event.alsoIn.push(other.sourceId);
+  (event.alsoIds ??= []).push(other.id);
 }
 
 /**

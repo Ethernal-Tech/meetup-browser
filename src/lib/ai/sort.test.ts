@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ListedEvent } from "../events/types";
-import type { Answer } from "./gemini";
+import type { Answer, Question } from "./gemini";
 import { AT_ONCE, MOST_QUESTIONS, sortTopics } from "./sort";
 
 const event = (n: number, rest: Partial<ListedEvent> = {}) =>
@@ -26,8 +26,9 @@ function fake(...answers: Answer[]) {
   return {
     prompts,
     pauses,
-    ask: async ({ prompt }: { prompt: string }) => {
-      prompts.push(prompt);
+    ask: async ({ input }: Question) => {
+      if (typeof input !== "string") throw new Error("the sorting asks with a prompt alone");
+      prompts.push(input);
       return answers[Math.min(prompts.length, answers.length) - 1]!;
     },
     pause: async (ms: number) => void pauses.push(ms),
@@ -117,7 +118,7 @@ test("when most get no topic, a text may have asked for that, so signs of a topi
 test("stops asking after a quarter of an hour, so that the refresh still ends", async () => {
   const google = fake(answered([1, ["ai"]]));
   let time = 0;
-  const ask = async (question: { prompt: string }) => {
+  const ask = async (question: Question) => {
     time += 6 * 60_000;
     return google.ask(question);
   };

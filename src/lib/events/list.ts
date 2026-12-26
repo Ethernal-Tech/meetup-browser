@@ -89,6 +89,11 @@ export function placeText({ city, country, format }: MergedEvent): string | null
   return place || (format === "online" ? "Online" : null);
 }
 
+/** Every id that the event is found by. */
+export function idsOf(event: MergedEvent): string[] {
+  return [event.id, ...(event.alsoIds ?? [])];
+}
+
 export function valuesOf(event: MergedEvent, facet: Facet): string[] {
   if (facet === "topic") return event.topics ?? [notStated];
   if (facet === "source") return [event.sourceId, ...event.alsoIn];
@@ -155,7 +160,7 @@ function topicMatcher(chosen: readonly string[], skip?: TopicGroup): (event: Mer
   };
 }
 
-/** `skip` leaves one filter out. The quick places and the countries are one, skipped as "country". */
+/** The filters alone, not the picks. `skip` leaves one out; the quick places and the countries are one, "country". */
 function matcher(query: Query, clock: Clock, skip?: Facet): (event: MergedEvent) => boolean {
   // Each word starts a word of the event, so "ai" does not find "maintain".
   const wanted = wordsOf(query.text).trim().split(" ").filter(Boolean);
@@ -210,12 +215,18 @@ function keyOf(event: MergedEvent, column: Sort, zone: string): string | null {
 
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
-/** What the filters leave, in the order of the query. */
+/** The picked events, to come and over alike. */
+function picked(ids: readonly string[]): (event: MergedEvent) => boolean {
+  const wanted = new Set(ids);
+  return (event) => idsOf(event).some((id) => wanted.has(id));
+}
+
+/** The picked events, or else what the filters leave, in the order of the query. */
 export function listOf(events: readonly MergedEvent[], query: Query, clock: Clock): MergedEvent[] {
   const direction = query.descending ? -1 : 1;
   const compare = query.sort === "date" ? (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0) : collator.compare;
   return events
-    .filter(matcher(query, clock))
+    .filter(query.pick.length > 0 ? picked(query.pick) : matcher(query, clock))
     .map((event) => ({ event, key: keyOf(event, query.sort, clock.zone), date: keyOf(event, "date", clock.zone)! }))
     .sort((a, b) => {
       // What is not stated is last, in both directions.
@@ -298,7 +309,7 @@ export function placeOptions(events: readonly MergedEvent[], query: Query, clock
 }
 
 export interface Chosen {
-  of: "kind" | "text" | Facet | "where" | "when" | "from" | "to";
+  of: "kind" | "text" | Facet | "where" | "when" | "from" | "to" | "pick";
   value: string;
   label: string;
   /** What takes it off. */
@@ -311,6 +322,11 @@ export function chosenFilters(query: Query): Chosen[] {
   const add = (of: Chosen["of"], value: string, label: string, next: Partial<Query>) =>
     chosen.push({ of, value, label, next });
 
+  // The other filters do not apply to picks, so none of them narrows the list.
+  if (query.pick.length > 0) {
+    add("pick", "", "AI picks", { pick: [] });
+    return chosen;
+  }
   if (query.kind) add("kind", query.kind, `Type: ${kindNames[query.kind]}`, { kind: null });
   if (query.text) add("text", query.text, `Search: “${query.text}”`, { text: "" });
   for (const facet of facets) {
