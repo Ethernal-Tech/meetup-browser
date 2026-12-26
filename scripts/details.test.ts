@@ -52,7 +52,7 @@ test("takes the description and the price of the event", () => {
   const page = html(meta("All about the site") + script(data({ description: "Two days of talks.", offers: eur("99") })));
   expect(of(page)).toEqual({
     description: "Two days of talks.",
-    price: { kind: "paid", amount: 99, currency: "EUR" },
+    price: { kind: "paid" },
   });
 });
 
@@ -152,13 +152,13 @@ test("shows no price that is not clear", () => {
   for (const number of [1e300, 99.123456789, 10_000_000, 0.001, 1e-7]) {
     expect(priceOf(eur(number)), String(number)).toBeUndefined();
   }
-  for (const number of [99.99, 0.5, 9_999_999.99]) expect(priceOf(eur(number))).toMatchObject({ amount: number });
+  for (const number of [99.99, 0.5, 9_999_999.99]) expect(priceOf(eur(number))).toEqual({ kind: "paid" });
 
   // More offers than are read say nothing. Equal ones count once.
   const tickets = (count: number) => Array.from({ length: count }, (_, i) => eur(i + 1));
   expect(priceOf(tickets(50))).toEqual({ kind: "paid" });
   expect(priceOf(tickets(51))).toBeUndefined();
-  expect(priceOf(Array.from({ length: 60 }, () => eur(5)))).toMatchObject({ amount: 5 });
+  expect(priceOf(Array.from({ length: 60 }, () => eur(5)))).toEqual({ kind: "paid" });
 
   expect(priceOf({ price: 99 })).toEqual({ kind: "paid" });
   expect(priceOf({ price: 99, priceCurrency: "eur" })).toEqual({ kind: "paid" });
@@ -169,7 +169,7 @@ test("shows no price that is not clear", () => {
   expect(priceOf({ "@type": "AggregateOffer", lowPrice: 50, priceCurrency: "EUR" })).toEqual({ kind: "paid" });
   expect(priceOf({ "@type": "AggregateOffer", highPrice: 50, priceCurrency: "EUR" })).toEqual({ kind: "paid" });
   expect(priceOf({ lowPrice: 50, highPrice: 50, priceCurrency: "EUR" })).toEqual({ kind: "paid" });
-  expect(priceOf([eur(" 99.00 "), eur(99)])).toEqual({ kind: "paid", amount: 99, currency: "EUR" });
+  expect(priceOf([eur(" 99.00 "), eur(99)])).toEqual({ kind: "paid" });
   expect(priceOf([eur(0), { price: "0.00" }])).toEqual({ kind: "free" });
 });
 
@@ -218,7 +218,7 @@ test("takes nothing that may be of another event", async () => {
 
 test("takes an object only when it names the event", () => {
   const object = (name: unknown) => script(data({ name, description: "Of the object", offers: eur(5) }));
-  const whole = { description: "Of the object", price: { kind: "paid", amount: 5, currency: "EUR" } };
+  const whole = { description: "Of the object", price: { kind: "paid" } };
   for (const name of ["devcon", "DevCon 2027", "Dev-Con!", "DevCon '27", "<b>DevCon</b>"]) {
     expect(of(object(name)), name).toEqual(whole);
   }
@@ -288,56 +288,59 @@ test("counts the events that are over as others of an address", async () => {
   expect(pages["https://old.example/a"]).toMatchObject({ listed: at });
 });
 
-test("shows no amount of an offer that has ended", async () => {
-  const offer = (more: object, price = 99) => ({ ...eur(price), ...more });
+test("never says free once an offer has ended", async () => {
+  const offer = (more: object, price: number) => ({ ...eur(price), ...more });
   const told = (offers: unknown) => detailOf(event("devcon"), factsOf(script(data({ offers }))), alone, at)?.price;
-  const amount = { kind: "paid", amount: 99, currency: "EUR" };
+  const free = { kind: "free" };
+  const paid = { kind: "paid" };
   for (const ended of [
-    offer({ validThrough: "2026-12-01" }),
-    offer({ priceValidUntil: "2026-12-25T23:59:00+01:00" }),
+    (price: number) => offer({ validThrough: "2026-12-01" }, price),
+    (price: number) => offer({ priceValidUntil: "2026-12-25T23:59:00+01:00" }, price),
     // On its last day it can have ended already.
-    offer({ validThrough: "2026-12-26" }),
-    offer({ validThrough: "soon" }),
-    offer({ validThrough: "2027-02-01", priceValidUntil: "2026-12-01" }),
-    offer({ priceValidUntil: "2027-02-01", validThrough: "2026-12-01" }),
-    [offer({}), offer({ validThrough: "2026-12-01" })],
+    (price: number) => offer({ validThrough: "2026-12-26" }, price),
+    (price: number) => offer({ validThrough: "soon" }, price),
+    (price: number) => offer({ validThrough: "2027-02-01", priceValidUntil: "2026-12-01" }, price),
+    (price: number) => offer({ priceValidUntil: "2027-02-01", validThrough: "2026-12-01" }, price),
+    (price: number) => [offer({}, price), offer({ validThrough: "2026-12-01" }, price)],
   ]) {
-    expect(told(ended), JSON.stringify(ended)).toEqual({ kind: "paid" });
+    // "Free" may have been an early ticket. What had a price then still has one.
+    expect(told(ended(0)), JSON.stringify(ended(0))).toBeUndefined();
+    expect(told(ended(99)), JSON.stringify(ended(99))).toEqual(paid);
   }
-  expect(told(offer({ validThrough: "2026-12-27" }))).toEqual(amount);
-  expect(told(offer({ validThrough: "", priceValidUntil: null }))).toEqual(amount);
-  // "Free" may have been an early ticket.
-  expect(told(offer({ validThrough: "2026-12-01" }, 0))).toBeUndefined();
+  expect(told(offer({ validThrough: "2026-12-27" }, 0))).toEqual(free);
+  expect(told(offer({ validThrough: "", priceValidUntil: null }, 0))).toEqual(free);
 
   // Also an offer that ended after its page was read.
   const listed = [event("devcon")];
-  const get = serves(html(script(data({ offers: offer({ validThrough: "2027-01-10" }) }))));
+  const get = serves(html(script(data({ offers: offer({ validThrough: "2027-01-10" }, 0) }))));
   const first = await read(listed, get);
-  expect(first.details[listed[0]!.id]).toEqual({ price: amount });
+  expect(first.details[listed[0]!.id]).toEqual({ price: free });
   get.mockClear();
   const later = await read(listed, get, JSON.parse(JSON.stringify(first.pages)), at + 20 * day);
   expect(get).not.toHaveBeenCalled();
-  expect(later.details[listed[0]!.id]).toEqual({ price: { kind: "paid" } });
+  expect(later.details).toEqual({});
 
-  // The cache is checked: an end of another form, or too many offers, and there is no price.
+  // The cache is checked: an end of another form, no offers or too many, and there is no price.
   const cached = async (offers: unknown[]) => {
     const facts = { head: null, events: [{ day: "2027-03-05", name: "devcon", description: null, offers, aggregate: false }] };
     const pages = { [listed[0]!.url]: { url: listed[0]!.url, facts, at, listed: at } } as unknown as Pages;
     return (await read(listed, get, pages)).details[listed[0]!.id]?.price;
   };
   const kept = (price: number, ends: unknown = null) => ({ price, currency: "EUR", ends });
-  expect(await cached([kept(99)])).toEqual(amount);
-  expect(await cached([kept(99, "2026-12-01")])).toEqual({ kind: "paid" });
+  expect(await cached([kept(99)])).toEqual(paid);
+  expect(await cached([kept(0)])).toEqual(free);
+  expect(await cached([kept(0, "2026-12-01")])).toBeUndefined();
   expect(await cached([kept(99, 5)])).toBeUndefined();
   expect(await cached([kept(99, "soon")])).toBeUndefined();
   expect(await cached([kept(1e300)])).toBeUndefined();
+  expect(await cached([])).toBeUndefined();
   expect(await cached(Array.from({ length: 51 }, (_, i) => kept(i + 1)))).toBeUndefined();
 });
 
 test("takes no description of a page that forbids snippets", () => {
   const rest = meta("Of the site") + script(data({ description: "Of the object", offers: eur(5) }));
   const robots = (content: string, name = "robots") => `<meta name="${name}" content="${content}">`;
-  const price = { kind: "paid", amount: 5, currency: "EUR" };
+  const price = { kind: "paid" };
   for (const content of [
     "nosnippet",
     "NOINDEX, NoSnippet",
@@ -524,7 +527,7 @@ test("keeps the description of the source", async () => {
   const listed = [event("devcon", undefined, { description: "As the source says" })];
   const page = html(meta("Of the site") + script(data({ description: "Of the page", offers: eur(5) })));
   const { details } = await read(listed, serves(page));
-  expect(details).toEqual({ [listed[0]!.id]: { price: { kind: "paid", amount: 5, currency: "EUR" } } });
+  expect(details).toEqual({ [listed[0]!.id]: { price: { kind: "paid" } } });
   expect((await read(listed, serves(html(meta("Of the site"))))).details).toEqual({});
 });
 

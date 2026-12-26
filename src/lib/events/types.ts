@@ -51,7 +51,7 @@ export interface Detail {
   /** Plain text */
   description?: string;
   /** Only what the page states as data */
-  price?: { kind: "free" | "paid"; amount?: number; currency?: string };
+  price?: { kind: "free" | "paid" };
 }
 
 /** An event as it is published, once for all the sources that list it. */

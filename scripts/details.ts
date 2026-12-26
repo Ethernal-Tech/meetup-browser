@@ -337,17 +337,14 @@ function factsOfAnswer(body: Buffer, type: string): PageFacts {
   return factsOf(text.replace(/[\u0080-\u009f]/g, (char) => windows1252[char.charCodeAt(0) - 0x80]!));
 }
 
-/** Only what all offers agree on. `today` is the day of publishing. */
+/** Only "free" or "paid": an amount of an organizer can be outdated. `today` is the day of publishing. */
 function priceOf({ offers, aggregate }: EventFacts, today: string): Detail["price"] {
-  const [one] = offers ?? [];
-  if (!offers || !one) return undefined;
-  // An early ticket says nothing about what one pays now. On its last day it can have ended.
+  // No offers say nothing, and must not pass for "all offers are 0".
+  if (!offers?.length) return undefined;
+  if (offers.every(({ price }) => price > 0)) return { kind: "paid" };
+  // "Free" may have been an early ticket. On its last day it can have ended.
   const ended = offers.some(({ ends }) => ends !== null && ends <= today);
-  if (offers.every(({ price }) => price === 0)) return aggregate || ended ? undefined : { kind: "free" };
-  if (!offers.every(({ price }) => price > 0)) return undefined;
-  const exact =
-    !aggregate && !ended && offers.every(({ price, currency }) => price === one.price && currency === one.currency);
-  return exact && one.currency ? { kind: "paid", amount: one.price, currency: one.currency } : { kind: "paid" };
+  return !aggregate && !ended && offers.every(({ price }) => price === 0) ? { kind: "free" } : undefined;
 }
 
 /**

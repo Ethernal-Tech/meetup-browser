@@ -33,8 +33,8 @@ The job that reads the sources also reads the page that an event to come links t
   description of its structured data, else the one in its head. An event that has a description from
   its source keeps that one. A page whose `robots` meta tag says `nosnippet`, `none` or
   `max-snippet:0` gives no description.
-- the price, only when the structured data state it: "free" or "paid", with an amount only when there
-  is exactly one, with its currency. Once an offer has ended, no amount and never "free".
+- the price, only when the structured data state it: "free" or "paid", never an amount or a
+  currency. Once an offer has ended, never "free".
 
 Structured data count only when they are about one event of that day and name it as we do, the year
 aside. A head description is not used for an address that events of other names have had, also past
