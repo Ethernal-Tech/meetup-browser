@@ -4,7 +4,7 @@
 import { useEffect, useId, useRef } from "react";
 import { detailOf, priceText } from "@/lib/events/details";
 import { formatNames, kindNames, labelOf } from "@/lib/events/labels";
-import { onNow, placeText, whenText, type Clock } from "@/lib/events/list";
+import { idsOf, onNow, placeText, whenText, type Clock } from "@/lib/events/list";
 import type { MergedEvent } from "@/lib/events/types";
 import { linkOf, Place, sourcesOf, topicsOf } from "./event-table";
 import { useDetails, type Details } from "./use-details";
@@ -26,7 +26,8 @@ export function OpenedEvent({
   close: () => void;
   focusCount: () => void;
 }) {
-  const event = events.find((one) => one.id === id);
+  // By the id of any of its sources: an older address may name the one that is no longer first.
+  const event = id ? events.find((one) => idsOf(one).includes(id)) : undefined;
   const [details, retry] = useDetails(event?.details === true);
 
   const shown = event?.id;

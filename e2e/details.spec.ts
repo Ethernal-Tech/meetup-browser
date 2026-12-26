@@ -193,6 +193,28 @@ test("loads the details only when asked", async ({ page }) => {
   expect([box.x + box.width, box.y, box.height]).toEqual([1280, 0, 800]);
 });
 
+test("opens from an id of another of its sources", async ({ page }) => {
+  const other = idOf("Summit, as another source lists it");
+  const merged = event("Summit", { startsAt: day(10), details: true, alsoIds: [other] });
+  await serveEvents(page, [merged]);
+  await serveDetails(page, { [merged.id]: detail });
+  await page.goto(`./?event=${other}`);
+  await expect(panel(page)).toHaveAccessibleName("Summit");
+  await expect(panel(page)).toContainText(detail.description);
+});
+
+test("opens over picked events and returns to them", async ({ page }) => {
+  const picked = event("Summit", { startsAt: day(10), details: true });
+  await serveEvents(page, [picked, event("Other", { startsAt: day(11) })]);
+  await serveDetails(page, { [picked.id]: detail });
+  await page.goto(`./?pick=${picked.id}`);
+  await button(page, "Summit").click();
+  await expect(page).toHaveURL(new RegExp(`\\?pick=${picked.id}&event=${picked.id}$`));
+  await close(page).click();
+  await expect(page).toHaveURL(new RegExp(`\\?pick=${picked.id}$`));
+  await expect(count(page)).toContainText("picked");
+});
+
 test("opens from a shared address", async ({ page }) => {
   const many = Array.from({ length: 30 }, (_, i) =>
     event(`Talk ${String(i + 1).padStart(2, "0")}`, { startsAt: day(i + 1), organizer: "Ops Ltd" }),
