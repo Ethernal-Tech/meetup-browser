@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
-import { askGemini } from "./gemini";
+import { askGemini, type Question } from "./gemini";
+import { everydayModel } from "./models";
 
-const key = "secret-key";
+/** Made up, in the form of a real key: 39 characters of a word. */
+const key = "Fake0Key".padEnd(39, "x");
 const ask = (respond: (url: string, init: RequestInit) => Response | Promise<Response>) =>
-  askGemini({ key, prompt: "Sort.", schema: { type: "object" } }, async (url, init) =>
+  askGemini({ key, input: "Sort.", schema: { type: "object" } }, async (url, init) =>
     respond(String(url), init!),
   );
 
@@ -40,18 +42,102 @@ test.each([
 
 test.each([
   ["a cut off answer", () => answer('{"a":1}', "incomplete")],
-  ["text that is not JSON", () => answer("Sure! secret-key")],
-  ["another form", () => Response.json({ hello: "secret-key" })],
-  ["no answer", () => Promise.reject(new Error("secret-key"))],
+  ["text that is not JSON", () => answer(`Sure! ${key}`)],
+  ["another form", () => Response.json({ hello: key })],
+  ["a status that is the key", () => Response.json({ status: key })],
+  ["no answer", () => Promise.reject(new Error(key))],
 ])("fails on %s, and repeats nothing of it", async (_, respond) => {
   const result = await ask(respond);
   expect(result).toMatchObject({ ok: false, reason: "failed" });
-  expect(JSON.stringify(result)).not.toContain("secret-key");
+  expect(JSON.stringify(result)).not.toContain(key);
 });
 
-test("a word of Google's error is repeated only when it is plain", async () => {
-  const result = await ask(
-    () => new Response('{"error":{"code":"::error::secret-key"}}', { status: 400 }),
+test("a word of Google's error is repeated only when it has the form of a code", async () => {
+  const detail = async (code: string) => {
+    const result = await ask(() => new Response(JSON.stringify({ error: { code } }), { status: 400 }));
+    return result.ok ? "" : result.detail;
+  };
+  expect(await detail("invalid_request")).toBe("HTTP 400, invalid_request");
+  expect(await detail("INVALID_ARGUMENT")).toBe("HTTP 400, INVALID_ARGUMENT");
+  for (const code of [key, `::error::${key}`, "Mixed_Case", "code42"]) {
+    expect(await detail(code)).toBe("HTTP 400, unknown");
+  }
+});
+
+/** Google that does not answer before the request is given up. */
+const silent = (_: string, init: RequestInit) =>
+  new Promise<Response>((_, reject) => {
+    const give = () => reject(new Error("aborted"));
+    if (init.signal!.aborted) give();
+    init.signal!.addEventListener("abort", give);
+  });
+
+const asked = (rest: Partial<Question>, send: (address: string, init: RequestInit) => Promise<Response>) =>
+  askGemini({ key, input: "Sort.", schema: { type: "object" }, ...rest }, send);
+
+test("a prompt alone goes out as before", async () => {
+  let body = "";
+  await ask((_, init) => {
+    body = String(init.body);
+    return answer("{}");
+  });
+  expect(body).toBe(
+    JSON.stringify({
+      model: everydayModel,
+      input: [{ type: "text", text: "Sort." }],
+      store: false,
+      response_format: { type: "text", mime_type: "application/json", schema: { type: "object" } },
+    }),
   );
-  expect(result).toEqual({ ok: false, reason: "failed", detail: "HTTP 400, unknown" });
+});
+
+test("says why there is no answer", async () => {
+  const refused = (status: number, body: string) => ask(() => new Response(body, { status }));
+  expect(await refused(400, '{"error":{"message":"Billing is not enabled"}}')).toMatchObject({ reason: "billing" });
+  expect(await refused(429, "check your plan and billing details")).toMatchObject({ reason: "limit" });
+  expect(await refused(429, "billing: requests per day")).toMatchObject({ reason: "used-up" });
+  expect(await refused(400, "API_KEY_INVALID, billing")).toMatchObject({ reason: "key" });
+
+  const stop = new AbortController();
+  stop.abort();
+  expect(await asked({ signal: stop.signal }, silent)).toEqual({ ok: false, reason: "failed", detail: "stopped" });
+});
+
+test("a stop is not a timeout", async () => {
+  const running = new AbortController();
+  expect(await asked({ signal: running.signal, timeoutMs: 10 }, silent)).toEqual({
+    ok: false,
+    reason: "failed",
+    detail: "timed out",
+  });
+
+  const waiting = new AbortController();
+  const answered = asked({ signal: waiting.signal }, silent);
+  waiting.abort();
+  expect(await answered).toMatchObject({ detail: "stopped" });
+
+  // The headers have come, and the visitor stops while the body is read.
+  for (const status of [200, 500]) {
+    const reading = new AbortController();
+    const body = () => {
+      reading.abort();
+      return Promise.reject(new Error("aborted"));
+    };
+    const response = { ok: status === 200, status, json: body, text: body } as unknown as Response;
+    expect(await asked({ signal: reading.signal }, async () => response)).toEqual({
+      ok: false,
+      reason: "failed",
+      detail: "stopped",
+    });
+  }
+});
+
+test("a refusal whose body does not come is told by its status", async () => {
+  const hanging = async (address: string, init: RequestInit) =>
+    ({ ok: false, status: 401, text: () => silent(address, init) }) as unknown as Response;
+  expect(await asked({ signal: new AbortController().signal, timeoutMs: 10 }, hanging)).toEqual({
+    ok: false,
+    reason: "key",
+    detail: "HTTP 401, key refused",
+  });
 });
