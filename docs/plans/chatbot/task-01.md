@@ -171,18 +171,19 @@ billing stays `limit` or `used-up`); `detail` is `stopped` when the caller's sig
 | S26 (round 0) | negative | Given a 400 with both `API_KEY_INVALID` and "billing", then `key`; given a 429 with "billing" and "per day", then `used-up` | test `says why there is no answer` (red at Step 2) |
 | S27 (round 0) | boundary | Given no upcoming event, when asked, then the request has an empty marked list, nothing throws, and any pick is dropped | test `an empty list can be asked about` (red at Step 2) |
 | S28 (round 0) | negative | Given no `GEMINI_API_KEY`, when `scripts/try-chat.ts` is run, then it says what is missing, sends nothing and exits with an error | command `env -u GEMINI_API_KEY npx jiti scripts/try-chat.ts` |
+| S29 | interaction | Given an answer without picks whose `filters` has every property, each `null` or an empty array, when read, then `filters` is the cleared `Query` part and not `null`; `filters: null`, and an object whose values were all dropped as invalid, stay `null`; the rules say which is which | test `empty filters take the filters off` |
 
 ## Steps
 
-- [ ] **Step 1: Write the failing tests** of the table in `chat.test.ts` and `gemini.test.ts`, with a
+- [x] **Step 1: Write the failing tests** of the table in `chat.test.ts` and `gemini.test.ts`, with a
   made `send`, never the network.
-- [ ] **Step 2: See them fail.** `npx vitest run src/lib/ai`. Expected: the new tests fail.
-- [ ] **Step 3: Implement** `gemini.ts`, change the one call in `sort.ts`, the two fakes of
+- [x] **Step 2: See them fail.** `npx vitest run src/lib/ai`. Expected: the new tests fail.
+- [x] **Step 3: Implement** `gemini.ts`, change the one call in `sort.ts`, the two fakes of
   `sort.test.ts` that read `prompt` (field `input`, of a `Question`) and the `ask` helper of
   `gemini.test.ts`, then `chat.ts` and `scripts/try-chat.ts`.
-- [ ] **Step 4: See everything pass.** `npm test && npm run typecheck && npm run lint`. Expected:
+- [x] **Step 4: See everything pass.** `npm test && npm run typecheck && npm run lint`. Expected:
   all pass.
-- [ ] **Step 5: Commit.**
+- [x] **Step 5: Commit.**
 
   ```bash
   git add src/lib/ai scripts/try-chat.ts
@@ -201,3 +202,15 @@ Expected: all pass; proves S1–S9.
 
 - One call builds the question as the rules say (S1, S3, S6, S8) and returns a checked answer (S2, S4).
 - The key stays in its header, sorting is unchanged, and every refusal has its reason (S5, S7, S9).
+
+## Plan revision
+
+**Problem.** An answer cannot take all filters off: an object with nothing in it is read as `null`,
+so the page changes nothing while the reply says that the filters are gone. **Why the steps did not
+hold:** "When nothing is left, `filters` is `null`" covers both an empty object and one whose values
+were all invalid.
+
+- [ ] **Step 6: Tell the two apart** (S29). An answer without picks whose `filters` has every
+  property, each `null` or an empty array, gives the cleared part (`kind`, `when`, `from`, `to`
+  `null`, `text` `""`, `selected` `{}`, `where` `[]`, `past` `false`). The rules tell the model that
+  such an object takes all filters off, and to give `null` when nothing is to change.

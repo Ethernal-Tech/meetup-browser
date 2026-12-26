@@ -31,8 +31,9 @@ export interface Question {
 
 type Send = (address: string, init: RequestInit) => Promise<Response>;
 
-/** Words come from outside, so only plain ones are repeated. */
-const word = (value: unknown) => (typeof value === "string" && /^\w{1,40}$/.test(value) ? value : "unknown");
+/** Words come from outside, so only what has the form of a code is repeated. A key has another. */
+const word = (value: unknown) =>
+  typeof value === "string" && /^([a-z_]{1,40}|[A-Z_]{1,40})$/.test(value) ? value : "unknown";
 
 function parsed(text: string): unknown {
   try {
@@ -117,8 +118,9 @@ export async function askGemini(
       }),
     });
     if (!response.ok) {
+      // When the body does not come in time, the status still says why there is no answer.
       const text = await response.text().catch(() => "");
-      return signal.aborted ? ended() : refusal(response.status, text);
+      return stop?.aborted ? ended() : refusal(response.status, text);
     }
     return read(((await response.json()) ?? {}) as Interaction);
   } catch {

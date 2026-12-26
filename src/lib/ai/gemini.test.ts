@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 import { askGemini, type Question } from "./gemini";
 import { everydayModel } from "./models";
 
-const key = "secret-key";
+/** Made up, in the form of a real key: 39 characters of a word. */
+const key = "Fake0Key".padEnd(39, "x");
 const ask = (respond: (url: string, init: RequestInit) => Response | Promise<Response>) =>
   askGemini({ key, input: "Sort.", schema: { type: "object" } }, async (url, init) =>
     respond(String(url), init!),
@@ -41,20 +42,26 @@ test.each([
 
 test.each([
   ["a cut off answer", () => answer('{"a":1}', "incomplete")],
-  ["text that is not JSON", () => answer("Sure! secret-key")],
-  ["another form", () => Response.json({ hello: "secret-key" })],
-  ["no answer", () => Promise.reject(new Error("secret-key"))],
+  ["text that is not JSON", () => answer(`Sure! ${key}`)],
+  ["another form", () => Response.json({ hello: key })],
+  ["a status that is the key", () => Response.json({ status: key })],
+  ["no answer", () => Promise.reject(new Error(key))],
 ])("fails on %s, and repeats nothing of it", async (_, respond) => {
   const result = await ask(respond);
   expect(result).toMatchObject({ ok: false, reason: "failed" });
-  expect(JSON.stringify(result)).not.toContain("secret-key");
+  expect(JSON.stringify(result)).not.toContain(key);
 });
 
-test("a word of Google's error is repeated only when it is plain", async () => {
-  const result = await ask(
-    () => new Response('{"error":{"code":"::error::secret-key"}}', { status: 400 }),
-  );
-  expect(result).toEqual({ ok: false, reason: "failed", detail: "HTTP 400, unknown" });
+test("a word of Google's error is repeated only when it has the form of a code", async () => {
+  const detail = async (code: string) => {
+    const result = await ask(() => new Response(JSON.stringify({ error: { code } }), { status: 400 }));
+    return result.ok ? "" : result.detail;
+  };
+  expect(await detail("invalid_request")).toBe("HTTP 400, invalid_request");
+  expect(await detail("INVALID_ARGUMENT")).toBe("HTTP 400, INVALID_ARGUMENT");
+  for (const code of [key, `::error::${key}`, "Mixed_Case", "code42"]) {
+    expect(await detail(code)).toBe("HTTP 400, unknown");
+  }
 });
 
 /** Google that does not answer before the request is given up. */
@@ -123,4 +130,14 @@ test("a stop is not a timeout", async () => {
       detail: "stopped",
     });
   }
+});
+
+test("a refusal whose body does not come is told by its status", async () => {
+  const hanging = async (address: string, init: RequestInit) =>
+    ({ ok: false, status: 401, text: () => silent(address, init) }) as unknown as Response;
+  expect(await asked({ signal: new AbortController().signal, timeoutMs: 10 }, hanging)).toEqual({
+    ok: false,
+    reason: "key",
+    detail: "HTTP 401, key refused",
+  });
 });

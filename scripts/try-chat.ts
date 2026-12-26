@@ -1,6 +1,8 @@
-// Sends one real question of the chat, to see that Google takes it as it is built. Only the owner of
-// the key runs it: GEMINI_API_KEY=… npx jiti scripts/try-chat.ts [recording]
-// It reads the events of `npm run data`, and prints the checked answer or why there is none.
+// Sends one real question of the chat, to see that Google takes it as it is built. It reads the
+// events of `npm run data`, and prints the checked answer or why there is none. Only the owner of the
+// key runs it, and types the key unseen, so that no history of commands holds it:
+//   read -rs GEMINI_API_KEY && export GEMINI_API_KEY
+//   npx jiti scripts/try-chat.ts [recording]
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { askChat } from "../src/lib/ai/chat";

@@ -109,8 +109,9 @@ What you answer:
 - "Near" without a place means Serbia and its neighbours (${regionCountries.join(", ")}). Say that you took it so.
 
 Filters and picks:
-- Use "filters" when they can say the wish, and "picks" when they cannot. Never both. A question that asks for no change of the list gets "filters": null and no picks.
+- Use "filters" when they can say the wish, and "picks" when they cannot. Never both. When nothing is to change, give "filters": null and no picks.
 - "filters" replace those that are on: give every filter that shall be on, also those that stay. What has no value is null or an empty list.
+- A "filters" object in which everything is null or an empty list takes all filters off: give it only when the visitor wants to see everything again.
 - "topics" are these: ${Object.entries(topics).map(([id, name]) => `"${id}" (${name})`).join(", ")}.
 - "where": "online" is online or hybrid, "region" is Serbia and its neighbours. They add up with "countries". The format "unknown" is for events of which it is not stated.
 - "text" only for a name that the visitor said.
@@ -248,6 +249,18 @@ function filtersOn({ kind, text, selected, where, when, from, to }: Query, today
   return toSearch(on) ? asAnswered(on) : null;
 }
 
+/**
+ * Every filter, each `null` or an empty list: the model takes them all off. It is not the same as
+ * values that are all dropped, which leave the filters as they are.
+ */
+function takesAllOff(answered: unknown): boolean {
+  const given = (answered ?? {}) as Record<string, unknown>;
+  return Object.keys(asAnswered(defaultQuery)).every((name) => {
+    const value = given[name];
+    return value === null || (Array.isArray(value) && value.length === 0);
+  });
+}
+
 /** The filters of an answer, or `null` when nothing of them is left. */
 function filtersOf(answered: unknown, today: string): Query | null {
   const query = known(answered);
@@ -295,22 +308,27 @@ function conversation(asking: Asking, sent: readonly MergedEvent[], lines: strin
 }
 
 /** What of the answer can be used, or `null` when it has no reply. */
-function read(data: unknown, sent: readonly MergedEvent[], today: string): Reply | null {
+function read(data: unknown, sent: readonly MergedEvent[], { clock, audio }: Asking): Reply | null {
   const answer = (data ?? {}) as { reply?: unknown; heard?: unknown; picks?: unknown; filters?: unknown };
   if (typeof answer.reply !== "string") return null;
   const reply = cut(answer.reply, MOST_REPLY);
-  const heard = typeof answer.heard === "string" ? cut(answer.heard, MOST_HEARD) : null;
+  // Only a recording can be heard.
+  const heard = audio && typeof answer.heard === "string" ? cut(answer.heard, MOST_HEARD) : null;
 
+  const named: unknown[] = Array.isArray(answer.picks) ? answer.picks : [];
   const picked = new Map<number, string>();
-  for (const pick of Array.isArray(answer.picks) ? (answer.picks as unknown[]) : []) {
+  for (const pick of named) {
     const { number, why } = (pick ?? {}) as { number?: unknown; why?: unknown };
     if (picked.size === MOST_PICKS) break;
     if (typeof number !== "number" || !sent[number - 1] || picked.has(number)) continue;
     picked.set(number, typeof why === "string" ? cut(why, MOST_WHY) : "");
   }
 
-  // With both, the picks count.
-  const found = picked.size > 0 ? null : filtersOf(answer.filters, today);
+  // With both, the picks count. An answer that meant to pick takes no filters off, even when none of
+  // its picks can be used.
+  let found: Query | null = null;
+  if (named.length === 0 && takesAllOff(answer.filters)) found = known({});
+  else if (picked.size === 0) found = filtersOf(answer.filters, clock.today);
   const numbered = [...picked].map(([number, why]) => ({ number, why }));
   let filters: Reply["filters"] = null;
   if (found) {
@@ -337,6 +355,6 @@ export async function askChat(asking: Asking, ask: typeof askGemini = askGemini)
     timeoutMs: TIMEOUT_MS,
   });
   if (!answer.ok) return answer;
-  const reply = read(answer.data, sent, asking.clock.today);
+  const reply = read(answer.data, sent, asking);
   return reply ? { ok: true, reply } : { ok: false, reason: "failed", detail: "the answer cannot be read" };
 }
