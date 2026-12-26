@@ -46,12 +46,22 @@ export interface ListedEvent {
   sourceId: string;
 }
 
+/** What the organizer's page says about an event. It comes from others: never render it as HTML. */
+export interface Detail {
+  /** Plain text */
+  description?: string;
+  /** Only what the page states as data */
+  price?: { kind: "free" | "paid"; amount?: number; currency?: string };
+}
+
 /** An event as it is published, once for all the sources that list it. */
 export interface MergedEvent extends ListedEvent {
   /** The other sources that list it. Their licences ask to be named too. */
   alsoIn: string[];
   /** The ids of their listings, so that the event is found by each of them */
   alsoIds?: string[];
+  /** Set when `details.json` has an entry for the event */
+  details?: true;
 }
 
 /** A file of events that the page loads. */
