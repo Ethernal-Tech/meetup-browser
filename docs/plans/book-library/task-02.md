@@ -155,31 +155,31 @@ names without these cases.
 
 **New steps** (tests first for each):
 
-- [ ] **Step 7: A removal stays.** `data/library-excluded.json` holds ids and entries
+- [x] **Step 7: A removal stays.** `data/library-excluded.json` holds ids and entries
   `{ "title": string, "author"?: string }`. A listing matches an entry when the titles are equal as
   `mergeBooks` compares them and either the entry names no author, the listing has none, or they
   share a last name. A group with a matching member is left out. Any other shape of the file is a
   problem and nothing is published. An excluded book stays out after the source that first listed it
   is lost. `docs/sources.md` says how to remove a book, with this form first. `allBooks` and
   `mergeBooks` take these entries; the index's Shared interfaces says so.
-- [ ] **Step 8: A page is an address.** `page`, when set, is compared as a link is (not for the
+- [x] **Step 8: A page is an address.** `page`, when set, is compared as a link is (not for the
   same-host rule).
-- [ ] **Step 9: No bridge.** Books with authors are grouped first; one without authors joins only
+- [x] **Step 9: No bridge.** Books with authors are grouped first; one without authors joins only
   when exactly one group matches it. The result does not depend on the order (S23 still holds).
-- [ ] **Step 10: Names of groups of people.** A name with contributors, foundation, community, team,
+- [x] **Step 10: Names of groups of people.** A name with contributors, foundation, community, team,
   press, project or documentation is compared whole, not by its last word.
-- [ ] **Step 11: The merge stays fast.** The names of a book are a set, at most 20 after the split.
+- [x] **Step 11: The merge stays fast.** The names of a book are a set, at most 20 after the split.
   Books are joined through maps by name, address and host, not by comparing every pair. A test: 5,000
   books of one title with many names merge within a few seconds.
-- [ ] **Step 12: One book for each id in a weekly memory.** A weekly file is taken with one book for
+- [x] **Step 12: One book for each id in a weekly memory.** A weekly file is taken with one book for
   each id, and only ids of its own source, before anything is counted. A test: a file of 1,000 copies
   and a normal read give every listed book and a new `readAt`.
-- [ ] **Step 13: A removal finds the person.** For removal only, both sides are compared by the whole
+- [x] **Step 13: A removal finds the person.** For removal only, both sides are compared by the whole
   name and by the last name of each part split at "and" or "&". Merging keeps the narrow names. Tests:
   "Ada Example and Sample University" matches `Ada Example`; "William H. Press" matches `W. H. Press`.
-- [ ] **Step 14: An address before a host.** A book without authors looks for a group by address
+- [x] **Step 14: An address before a host.** A book without authors looks for a group by address
   first, and by host only when no address matches. Test: two groups on one host, the third book with
   the address of one.
-- [ ] **Step 15: What the removal promises.** `docs/sources.md` says: for a book with more than one
+- [x] **Step 15: What the removal promises.** `docs/sources.md` says: for a book with more than one
   source, leave out `author` or add an entry for each author its listings name; a listing without
   authors can take a namesake's book of that title with it. The "stays out" sentence claims no more.
