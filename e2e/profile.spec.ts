@@ -8,17 +8,19 @@ test.use({ timezoneId: "UTC" });
 const madeKey = "made-up-key-for-tests-0001";
 const words = "I write Rust and I am moving to security.";
 const kept = "Kept in this browser and sent to Google with each question.";
-const readByOthers = "Other sites of the same owner can read it.";
+const readByOthers = "Other sites of the same owner can read and change it.";
 const notKept = "Your browser will not keep it, so it is held only until you leave the page.";
 const mayStay = "Your browser may still keep it.";
 const oldMayStay = "Your browser may still keep the old one.";
 const notSaved = "Not saved yet. Only the saved text is sent.";
 const forgotten = "Forgotten. It is no longer sent with your questions.";
+const mayRepeat = "Earlier answers may still repeat it until you start a new conversation.";
 
 const panel = (page: Page) => page.locator("aside[data-chat]");
 const opener = (page: Page) => page.getByRole("button", { name: /^Ask AI($| · )/ });
 const inPanel = (page: Page, name: string) => panel(page).getByRole("button", { name, exact: true });
-const aboutButton = (page: Page) => inPanel(page, "About you");
+/** By either of its names: it says when a profile is saved. */
+const aboutButton = (page: Page) => panel(page).getByRole("button", { name: /^About you( · saved)?$/ });
 const profile = (page: Page) => panel(page).getByRole("textbox", { name: "What you do and where you want to grow" });
 const question = (page: Page) =>
   panel(page).getByRole("textbox", { name: /^(Describe what you want to find|Next question)$/ });
@@ -342,6 +344,67 @@ test("an old profile that may stay is said", async ({ page }) => {
   await expect(profile(page)).toHaveValue(words);
 });
 
+test("a forgotten profile may stand in earlier answers", async ({ page }) => {
+  const quoting = `As you said, “${words}”, look at security days.`;
+  const sent = await open(page, [said(quoting), said("Two."), said("Three.")]);
+  await remember(page);
+  await askFirst(page, "first");
+  await expect(log(page)).toContainText(quoting);
+
+  await inPanel(page, "Forget").click();
+  await expect(line(page)).toHaveText(`${forgotten} ${mayRepeat}`);
+
+  // The answer that repeats it still goes with a follow-up, as part of the conversation.
+  await ask(page, "and then?");
+  await expect(log(page)).toContainText("Two.");
+  expect(profileOf(sent[1]!)).toBeNull();
+  expect(sent[1]!.input[1]!.content[0]!.text).toContain(words);
+  await expect(line(page)).toHaveText(`${forgotten} ${mayRepeat}`);
+
+  // A new conversation has no such answer, and nothing of it is sent.
+  await inPanel(page, "New conversation").click();
+  await expect(line(page)).toHaveText(forgotten);
+  await ask(page, "anew");
+  await expect(log(page)).toContainText("Three.");
+  expect(JSON.stringify(sent[2])).not.toContain(words);
+});
+
+test("the header says that a profile is saved", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await opener(page).click();
+  await expect(aboutButton(page)).toHaveText("About you");
+  await aboutButton(page).click();
+  await profile(page).fill(words);
+  // Only what is saved.
+  await expect(aboutButton(page)).toHaveText("About you");
+  await inPanel(page, "Save").click();
+  await expect(aboutButton(page)).toHaveText("About you · saved");
+
+  // Also one that was stored before the page was opened, with the section closed.
+  await page.reload();
+  await loaded(page);
+  await opener(page).click();
+  await expect(aboutButton(page)).toHaveText("About you · saved");
+  await expect(aboutButton(page)).toHaveAttribute("aria-expanded", "false");
+  // It stands in one line beside the heading and "Close", also on the narrowest phone.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const heading = (await panel(page).getByRole("heading", { name: "Ask AI" }).boundingBox())!;
+    const about = (await aboutButton(page).boundingBox())!;
+    const close = (await inPanel(page, "Close").boundingBox())!;
+    expect(heading.height).toBeLessThan(32);
+    expect(about.height).toBe(close.height);
+    expect(about.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+    expect(close.x).toBeGreaterThanOrEqual(about.x + about.width);
+    expect(close.x + close.width).toBeLessThanOrEqual(width);
+  }
+
+  await aboutButton(page).click();
+  await inPanel(page, "Forget").click();
+  await expect(aboutButton(page)).toHaveText("About you");
+});
+
 test("a browser that will not keep the profile says so", async ({ page }) => {
   await page.addInitScript(() => {
     for (const method of ["setItem", "removeItem"] as const) {
@@ -374,6 +437,12 @@ test("the privacy page names the profile", async ({ page }) => {
   const text = page.getByRole("main");
   await expect(text.getByRole("listitem").filter({ hasText: "“About you”" })).toHaveCount(1);
   await expect(text).toContainText("What you save under “About you” is kept in this browser, on your device");
+  // Each is checked, whatever the others give.
+  await expect.soft(text).toContainText(mayRepeat);
+  await expect.soft(text).toContainText("other sites of the same owner can read and change what your browser keeps here");
+  await expect
+    .soft(text)
+    .toContainText("Do not put into a question, or under “About you”, what you would not want others to read.");
 });
 
 for (const { width, height, withKey } of [

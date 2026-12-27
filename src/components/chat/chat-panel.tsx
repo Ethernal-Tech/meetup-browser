@@ -17,6 +17,7 @@ import { createPortal, flushSync } from "react-dom";
 import { MOST_QUESTION } from "@/lib/ai/chat";
 import { everydayModel } from "@/lib/ai/models";
 import type { MergedEvent } from "@/lib/events/types";
+import { useProfile } from "@/lib/profile";
 import { AboutYou } from "./about-you";
 import { Busy } from "./busy";
 import { KeyForm } from "./key-form";
@@ -116,6 +117,8 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   const questionField = useRef<HTMLTextAreaElement>(null);
   const keyField = useRef<HTMLInputElement>(null);
   const aboutId = useId();
+  /** Whether a profile goes with the next question, which is said also while its section is closed. */
+  const profiled = useProfile() !== "";
 
   /**
    * Into the field of the key while there is none, else into that of the question. On a narrow
@@ -325,22 +328,30 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
       className="fixed inset-0 z-30 flex flex-col overflow-y-auto overscroll-contain bg-surface lg:left-auto lg:w-(--chat-width) lg:border-l lg:border-ink"
       onKeyDown={keys}
     >
-      <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+      {/* Tighter on the narrowest phone, where "About you · saved" would else break. */}
+      <div className="flex items-center gap-2 border-b border-line px-4 py-2 whitespace-nowrap max-[22.5rem]:px-2">
         <h2 className="mr-auto text-lg">Ask AI</h2>
         <button
           type="button"
-          className={chat.aboutOpen ? "chip chip-on" : "chip"}
+          className={`chip max-[22.5rem]:px-2${chat.aboutOpen ? " chip-on" : ""}`}
           aria-expanded={chat.aboutOpen}
           aria-controls={chat.aboutOpen ? aboutId : undefined}
           onClick={chat.toggleAbout}
         >
-          About you
+          {profiled ? "About you · saved" : "About you"}
         </button>
-        <button type="button" className="chip" onClick={() => leave(chat.close)}>
+        <button type="button" className="chip max-[22.5rem]:px-2" onClick={() => leave(chat.close)}>
           Close
         </button>
       </div>
-      {chat.aboutOpen && <AboutYou id={aboutId} draft={chat.aboutDraft} onDraft={chat.setAboutDraft} />}
+      {chat.aboutOpen && (
+        <AboutYou
+          id={aboutId}
+          draft={chat.aboutDraft}
+          onDraft={chat.setAboutDraft}
+          answered={turns.some(({ reply }) => reply)}
+        />
+      )}
 
       <div ref={scroller} className="flex min-h-32 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3">
         {first && (

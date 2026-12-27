@@ -27,6 +27,13 @@ function attempt<T>(action: () => T): T | null {
 }
 
 /**
+ * At most as long as a profile may be, and well-formed: another site of the same owner can write what
+ * is kept, with halves of characters anywhere in it. With the `u` flag a whole character of two
+ * halves is one, so only a lone half matches.
+ */
+const clean = (text: string) => cut(text.replace(/\p{Surrogate}/gu, "\uFFFD"), MOST_PROFILE);
+
+/**
  * The saved profile, or an empty text. It is read anew each time, so that what another tab forgot is
  * not sent.
  */
@@ -34,7 +41,7 @@ export function currentProfile(): string {
   if (held !== null) return held;
   // Whatever stands there, it need not be what this page wrote.
   const stored: unknown = attempt(() => localStorage.getItem(name));
-  return typeof stored === "string" && stored.trim() ? cut(stored, MOST_PROFILE) : "";
+  return typeof stored === "string" && stored.trim() ? clean(stored) : "";
 }
 
 /**
@@ -68,7 +75,7 @@ export function useUnkept() {
 /** `false` when the browser will not keep it, so that it is held only for the visit. */
 export function saveProfile(text: string): boolean {
   if (!text.trim()) return forgetProfile();
-  const profile = cut(text, MOST_PROFILE);
+  const profile = clean(text);
   try {
     localStorage.setItem(name, profile);
     held = null;

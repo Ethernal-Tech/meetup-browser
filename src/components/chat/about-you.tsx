@@ -11,11 +11,14 @@ export function AboutYou({
   id,
   draft,
   onDraft,
+  answered,
 }: {
   id: string;
   /** What is typed and not saved, or `null` while the field shows what is saved. */
   draft: string | null;
   onDraft: (draft: string | null) => void;
+  /** Whether the conversation has answers, which go with the next question. */
+  answered: boolean;
 }) {
   const saved = useProfile();
   const unkept = useUnkept();
@@ -38,7 +41,10 @@ export function AboutYou({
     if (unkept === "held") return held;
     if (unkept === "held-old") return `${held} Your browser may still keep the old one.`;
     // Said also when nothing was edited, so that a press changes the line.
-    if (gone) return "Forgotten. It is no longer sent with your questions.";
+    if (gone) {
+      const repeated = answered ? " Earlier answers may still repeat it until you start a new conversation." : "";
+      return `Forgotten. It is no longer sent with your questions.${repeated}`;
+    }
     return "Kept in this browser and sent to Google with each question.";
   };
 
@@ -69,7 +75,7 @@ export function AboutYou({
       <p aria-live="polite" className="text-sm text-muted">
         {says()}
         {/* Nothing of a text that is only held, or forgotten, can be read by them. */}
-        {unkept !== "held" && !gone && isShared(basePath, siteUrl) && " Other sites of the same owner can read it."}
+        {unkept !== "held" && !gone && isShared(basePath, siteUrl) && " Other sites of the same owner can read and change it."}
       </p>
     </div>
   );
