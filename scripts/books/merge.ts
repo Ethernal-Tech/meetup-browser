@@ -65,6 +65,19 @@ function namesIn(author: string): string[] {
     .filter((found) => found !== undefined);
 }
 
+/**
+ * For removal the names are wide, so that the person is found: the whole name, and the last name of
+ * each one in it, also beside a school or for a name such as Press. A merge by these would join too
+ * much.
+ */
+function wideNamesIn(author: string): string[] {
+  // Who is not named stays nobody.
+  if (namesIn(author).length === 0) return [];
+  const name = author.toLowerCase();
+  const people = name.split(" at ")[0]!.replace(andOthers, "").split(/ (?:and|&) /);
+  return [wordsOf(name).join(" "), ...people.map(lastName).filter((found) => found !== undefined)];
+}
+
 /** The names of the authors, each once. A list can name any number. */
 const namesOf = (authors: string[]) => [...new Set(authors.flatMap(namesIn))].slice(0, mostNames);
 
@@ -126,8 +139,9 @@ function joined(books: Marked[], keysOf: (book: Marked) => string[]): Marked[][]
 
 /**
  * The books of one title that are one. Those with authors are grouped first, by a name or an address.
- * One without authors then joins the only group that shares an address or a host with it, so that it
- * never makes one of two. In this way the order of the books does not matter.
+ * One without authors then joins the only group that shares an address with it, or a host where no
+ * group shares an address, so that it never makes one of two. In this way the order of the books does
+ * not matter.
  */
 function groupsOfTitle(books: Marked[]): Marked[][] {
   const groups = joined(
@@ -143,10 +157,16 @@ function groupsOfTitle(books: Marked[]): Marked[][] {
       }
     }
   }
+  const groupsAt = (keys: string[]) => {
+    const at = new Set(keys.map((key) => found.get(key)));
+    at.delete(undefined);
+    return at;
+  };
   const alone: Marked[] = [];
   for (const one of books.filter(({ book }) => book.authors.length === 0)) {
-    const matching = new Set([...one.addresses, ...one.hosts].map((key) => found.get(key)));
-    matching.delete(undefined);
+    let matching = groupsAt(one.addresses);
+    // A host can hold many books, so it counts only where no address says which.
+    if (matching.size === 0) matching = groupsAt(one.hosts);
     const [group] = matching;
     if (matching.size === 1 && group) group.push(one);
     else alone.push(one);
@@ -170,21 +190,25 @@ function groupsOf(books: Book[]): Marked[][] {
 /** Whether a listing is one that was removed. */
 function removedBy(excluded: ReadonlySet<Excluded>) {
   const ids = new Set<string>();
-  /** By the title, the names of each entry for it */
+  /** By the title, the wide names of each entry for it */
   const titles = new Map<string, string[][]>();
   for (const entry of excluded) {
     if (typeof entry === "string") ids.add(entry);
     else if (titleKey(entry.title)) {
-      const names = namesOf(entry.author === undefined ? [] : [entry.author]);
+      const names = entry.author === undefined ? [] : wideNamesIn(entry.author);
       titles.set(titleKey(entry.title), [...(titles.get(titleKey(entry.title)) ?? []), names]);
     }
   }
-  return ({ book, title, names }: Marked) =>
-    ids.has(book.id) ||
-    (titles.get(title) ?? []).some(
-      // Without a name on one side they cannot be told apart, so the book is removed.
+  return ({ book, title }: Marked) => {
+    if (ids.has(book.id)) return true;
+    const entries = titles.get(title);
+    if (!entries) return false;
+    const names = book.authors.flatMap(wideNamesIn);
+    // Without a name on one side they cannot be told apart, so the book is removed.
+    return entries.some(
       (wanted) => wanted.length === 0 || names.length === 0 || wanted.some((name) => names.includes(name)),
     );
+  };
 }
 
 const byId = (a: Book, b: Book) => (a.id < b.id ? -1 : 1);

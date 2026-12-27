@@ -104,10 +104,19 @@ A book is removed on request by adding an entry to
 [{ "title": "The Title of the Book", "author": "Ada Example" }]
 ```
 
-The next publishing leaves out every listing of that title by that author, and those that name no
-author, so the book stays out also when the source that listed it first is lost. Without `author`,
-every book of that title is left out. Titles are compared without case, punctuation or edition, and a
-person by the last name.
+The next publishing leaves out every listing of that title that names this author or no author, and
+whatever is shown as one book with such a listing. A listing that matches stays out also when the
+source that listed the book first is lost.
+
+- **A book with more than one source:** leave out `author`, or add an entry for each author that its
+  listings name. A listing that names only others is published again once the listings it was shown
+  with are lost.
+- **A namesake:** a listing without authors is left out by every entry of its title, and it can take
+  with it a book of that title by another author, the one it is shown as one with.
+- **Without `author`** every book of that title is left out.
+
+Titles are compared without case, punctuation or edition. Authors are compared by the whole name or
+by its last word, so an author such as "Sample University" also matches other universities.
 
 The `id` of a book in `books.json`, as a plain string, works too, but only while the listing with that
 id is remembered. A file of any other shape is a warning, and `books.json` is then not written.

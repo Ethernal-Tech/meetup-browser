@@ -154,7 +154,7 @@ test("removes a book by its title and author", () => {
   // A school is named whole.
   const school = book("fpb", "e", { authors: ["Sample University"] });
   expect(merged([school], [{ title: "Algorithms", author: "Sample University" }])).toEqual([]);
-  expect(merged([school], [{ title: "Algorithms", author: "Other University" }])).toHaveLength(1);
+  expect(merged([school], [{ title: "Algorithms", author: "Cy Unrelated" }])).toHaveLength(1);
 });
 
 test("compares the page of a book as a link", () => {
@@ -213,4 +213,38 @@ test("merges a hostile list fast", { timeout: 300_000 }, () => {
   // No more than 20 names of a book count.
   const long = book("otl", "a", { authors: [...names(0), "Zed Last"] });
   expect(merged([long, book("fpb", "b", { authors: ["Zed Last"] })])).toHaveLength(2);
+});
+
+test("finds the person when a book is removed", () => {
+  const by = (author: string) => [book("fpb", "a", { authors: [author] })];
+  const entry = (author: string) => [{ title: "Algorithms", author }];
+  for (const [named, asked] of [
+    ["Ada Example and Sample University", "Ada Example"],
+    ["Ada Example", "Ada Example and Sample University"],
+    ["Ada Example & Sample Team", "Ada Example"],
+    ["William H. Press", "W. H. Press"],
+    ["Ada Example at Sample University", "A. Example"],
+  ] as const) {
+    expect(merged(by(named), entry(asked)), `${named} / ${asked}`).toEqual([]);
+  }
+  // Those who are not named are still nobody.
+  expect(merged(by("Ada Example and contributors"), entry("Bob Other and contributors"))).toHaveLength(1);
+  // The merge keeps the narrow names.
+  for (const [one, two] of [
+    ["Ada Example and Sample University", "Bob Other and Sample University"],
+    ["William H. Press", "Sample Press"],
+  ] as const) {
+    expect(merged([book("otl", "a", { authors: [one] }), book("fpb", "b", { authors: [two] })]), one).toHaveLength(2);
+  }
+});
+
+test("joins a book without authors by address before host", () => {
+  const on = (path: string) => link(`https://one.example.org/${path}`);
+  const a = book("otl", "a", on("a"));
+  const c = book("openstax", "c", { authors: ["Cy Other"], ...on("c") });
+  const b = book("fpb", "b", { authors: [], ...on("a") });
+  const result = merged([a, b, c]);
+  expect(result).toHaveLength(2);
+  expect(result.find(({ id }) => id === a.id)!.alsoIn).toEqual(["fpb"]);
+  expect(merged([c, b, a])).toEqual(result);
 });
