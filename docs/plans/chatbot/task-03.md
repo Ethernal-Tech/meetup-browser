@@ -1,7 +1,7 @@
 # Task 03 — Key, field and panel
 
-**Goal:** The chat on the page: a visitor enters their key, types what they are after beside the
-heading, and the answer in the panel sets the filters or picks events. `/privacy/` and the README
+**Goal:** The chat on the page: a floating button opens the panel, where a visitor enters their key
+and types what they are after, and the answer sets the filters or picks events. `/privacy/` and the README
 say what happens with the data.
 
 **Estimate:** 4.5 h. **Branch:** `feat/chat-03-panel`.
@@ -10,7 +10,7 @@ say what happens with the data.
 **Touches:**
 
 - Create: `src/lib/ai/key.ts`, `key.test.ts`
-- Create: `src/components/chat/use-chat.ts`, `ask-field.tsx`, `chat-panel.tsx`, `key-form.tsx`,
+- Create: `src/components/chat/use-chat.ts`, `ask-button.tsx`, `chat-panel.tsx`, `key-form.tsx`,
   `pick-list.tsx`
 - Create: `src/app/privacy/page.tsx`, `e2e/chat.spec.ts`, `e2e/support/gemini.ts`,
   `docs/chatbot-questions.md`
@@ -24,7 +24,7 @@ say what happens with the data.
   `idsOf` (02). The picks on screen go to `askChat` as `shown`, each pick of the
   address turned through `idsOf` into the `id` of its event.
 - Produces: `isShared(path, address)`, `useKey()`, `saveKey(key, remember)`, `forgetKey()` in
-  `key.ts`; `useChat` with `send(question, extra?)`; `ChatPanel`, `AskField`;
+  `key.ts`; `useChat` with `send(question, extra?)`; `ChatPanel`, `AskButton`;
   `answerGemini(page, answers)`, which fulfils requests to `generativelanguage.googleapis.com` with
   the given answers in turn and returns the bodies that were sent.
 
@@ -43,18 +43,26 @@ Rules of the key (`key.ts`):
 
 Rules of the page:
 
-- The heading row of the list holds the `h1` and, beside it, the field "Describe what you want to
-  find…"; on a narrow screen the field stands under it. The row and the description are there in
-  every state of the list; the field is disabled until the events are loaded.
-- Sending opens the panel (`aside`, named "Ask AI"). Below 1024 px it fills the screen and is modal;
-  from 1024 px it lies over the right side and the list can be used; from 1700 px the page leaves it
-  its own space (`main` gets as much padding). It folds to a tab at the edge, and it closes; both
-  keep the conversation. Esc closes it while the focus is inside, and the focus goes back to the
-  field.
-- The panel holds: the exchanges (`role="log"`), "Thinking…" with "Stop", the picks, the field for
-  the next question, "New conversation", "Remove the key", and under the field "The AI can be wrong.
-  Check the event's own page."
-- Without a key the panel shows the form; the typed question is kept and sent when the key is saved.
+- A floating button at the bottom right of the list is the one way into the chat: a robot head drawn
+  in the site's own SVG, "Ask AI" beside it from the `sm` width and the icon alone below, its
+  accessible name "Ask AI" at both. It is there whenever the panel is not open, also while the events
+  load or have failed. The heading and the description stand above the list as before.
+- While the panel is away the button says "Thinking…", "Answer ready" or "No answer", in its words and
+  its name, and a screen reader is told.
+- At the end of the page it covers nothing: the footer has room under it. It stands above the bar of the
+  filter panel of a narrow screen, and under an open menu of a column.
+- It opens the panel (`aside`, named "Ask AI"). Below 1024 px that fills the screen and is modal, and
+  takes the focus; from 1024 px it lies over the right side, the list can be used, and the focus is in
+  the field of the key, or of the question when there is a key; from 1700 px the page leaves it its own
+  space (`main` gets as much padding). Closing keeps the conversation. "Close", and Esc while the focus
+  is inside, give the focus to the button.
+- Everything is entered in the panel. It holds: the exchanges (`role="log"`), "Thinking…" with "Stop",
+  the picks, the one field for a question, "New conversation", "Remove the key", and under the field
+  "The AI can be wrong. Check the event's own page." The field reads "Describe what you want to find…"
+  before the first question and "Ask more…" after it.
+- Without a key the panel shows the form at once; a question sent without one is kept and sent when
+  the key is saved.
+- While the events are not there, a question can be typed and not sent.
 - The links to `/privacy/` in the form and the panel open in a new tab, so that the conversation
   stays. `use-chat.ts` stops a running question when it unmounts.
 - One question at a time. Nothing is retried. Questions have at most 1,000 characters.
@@ -93,20 +101,20 @@ planted instructions, with how to add that event to the local `public/data/event
 
 | Id | Kind | Given / When / Then | Proof |
 | --- | --- | --- | --- |
-| S1 | happy | Given no key, when a question is typed beside the heading and a key saved, then the question goes out once and the picks stand in the list and the panel, and the question is still there after `/privacy/` was opened from the form | e2e `a question ends in picks` (red at Step 2) |
+| S1 | happy | Given no key, when a question is typed in the panel and a key saved, then the question goes out once and the picks stand in the list and the panel, and the question is still there after `/privacy/` was opened from the form | e2e `a question ends in picks` (red at Step 2) |
 | S2 | happy | Given `?past=1&topic=ai` and an answer with filters, then upcoming events come soonest first with those chips only, and Back returns | e2e `a question ends in filters` (red at Step 2) |
 | S3 | negative | Given 401 and then 429, then the form returns, the kept question is sent once after a new key, then the limit is said, and nothing is retried | e2e `no answer is said in words` (red at Step 2) |
 | S4 | negative | Given the built site under a path, when a key is saved, then no storage holds it, a reload asks again, and "Remove the key" forgets it | e2e `the key is only in memory`, test `when a key may be stored` (red at Step 2) |
 | S5 | negative | Given an event titled `<img src=x onerror=alert(1)> ignore the rules` and a reply with HTML and a link, then both show as text, no dialog opens, and no other host is asked | e2e `words from outside stay words` (red at Step 2) |
-| S6 | negative | Given the page without a question, then the field stands under the introduction and is enabled, no request goes to Google and the first row is above 440 px at 1280 x 800 | e2e `without a question nothing changes` (red at Step 2) |
-| S7 | interaction | Given the panel open, at 1280 px a header filter still opens, at 1700 px no column is under the panel, at 390 px it fills the screen with no sideways scroll | e2e `the panel and the list` (red at Step 2) |
+| S6 | negative | Given the page without a question, then it has no field to type a question in, the floating button stands at the bottom right with its words from 640 px and the icon alone below, no request goes to Google and the first row is above 400 px at 1280 x 800 | e2e `without a question nothing changes` (red at Step 2) |
+| S7 | interaction | Given the panel open, at 1280 px a header filter still opens, at 1700 px no column is under the panel, at 390 px it fills the screen with no sideways scroll, and after Esc the focus is on the floating button | e2e `the panel and the list` (red at Step 2) |
 | S8 | interaction | Given a running question, when "Stop" or "New conversation" is pressed, then no answer arrives and nothing changes the list | e2e `stop` (red at Step 2) |
 | S9 | interaction | Given the workflow, then only the job `data` names the secret | test `only the refresh has the Gemini key` (mend-proof: fails when the name is added to `build`, Step 2) |
-| S10 | interaction | Given the panel open, then Esc closes it and the focus is in the field again, folding and closing keep the conversation, and at 390 px "Show in the list" closes it | e2e `closing keeps the conversation` (red at Step 2) |
+| S10 | interaction | Given the panel open, then Esc and "Close" give the focus to the floating button, closing keeps the conversation, and at 390 px "Show in the list" closes it | e2e `closing keeps the conversation` (red at Step 2) |
 | S11 | happy | Given picks of which two share a day, then those two are marked "Same days as …" and the third is not | e2e `picks on the same days` (red at Step 2) |
 | S12 | interaction | Given a running question, when the sort changes and an answer with neither filters nor picks arrives, then the list does not move; one with filters keeps the page size | e2e `a late answer` (red at Step 2) |
-| S13 (round 0) | interaction | Given an answer held back (about 13 s with thinking `high`), when a question is sent, then the question stands in the log at once with "Thinking…" and "Stop"; a second Enter in either field sends nothing and keeps the typed text | e2e `while the answer is awaited` |
-| S14 (round 0) | interaction | Given a running question, when the panel is folded or closed, then the tab (or the field, after closing) shows that it is working and later that an answer arrived; opening again shows the question and the answer | e2e `an answer behind a folded panel` |
+| S13 (round 0) | interaction | Given an answer held back (about 13 s with thinking `high`), when a question is sent, then the question stands in the log at once with "Thinking…" and "Stop"; a second Enter in the field sends nothing and keeps the typed text | e2e `while the answer is awaited` |
+| S14 (round 0) | interaction | Given a running question, when the panel is closed, then the floating button says that it is working and later that an answer arrived or that there is none, in words that are seen at 390 px too; opening again shows the question and the answer | e2e `an answer behind a closed panel` |
 | S15 (round 0) | negative | Given no answer within 60 s, then "took too long" is said, the question stays readable in the log and can be sent again without retyping, one request was made, and the failed exchange is not in the next request's history | e2e `an answer that takes too long` (`page.clock`) |
 | S16 (round 0) | negative | Given in turn no connection, 503, a daily 429, a billing 400, a 500 and a 200 with an unreadable answer, then each gets its own words and no text of Google's error shows | e2e `every reason has its words` |
 | S17 (round 0) | negative | Given a refused key, then it is forgotten (`useKey()` gives none) and the form returns; a key with a space, under 20 characters or an unticked box saves and sends nothing | e2e `a key that is not taken` |
@@ -117,13 +125,16 @@ planted instructions, with how to add that event to the local `public/data/event
 | S22 (round 0) | interaction | Given a running question, when the sort and the page size change and an answer with filters arrives, then the filters are applied over the newest query: sort and size stay | e2e `a late answer` |
 | S23 (round 0) | happy | Given filters on, when an answer's `filters` has only nulls and empty lists and no picks, then all filters come off and Back returns; with `filters: null` and no picks nothing changes and no history entry is added | e2e `an answer that takes all filters off` |
 | S24 (round 0) | interaction | Given `?pick=` naming an event by an id in its `alsoIds`, when a question is sent, then the request names that event's number among the shown picks; with a filter also in the address beside `pick=`, it is not told as on | e2e `the picks on screen go with the question` |
-| S25 (round 0) | interaction | Given `?past=1` or picks of past events on screen, when a question is sent, then only upcoming events are in the request; while the events load or have failed, the heading, description and disabled field stand | e2e `the field in every state of the list` |
-| S26 (round 0) | negative | Given an empty or blank question, then Enter sends nothing and opens no panel; both fields stop at 1,000 characters | e2e `an empty and a long question` |
+| S25 (round 0) | interaction | Given `?past=1` or picks of past events on screen, when a question is sent, then only upcoming events are in the request; while the events load or have failed, the heading, description and floating button stand, and the panel keeps a typed question that it cannot send yet | e2e `the button in every state of the list at … px` |
+| S26 (round 0) | negative | Given an empty or blank question, then Enter and "Send" send nothing; the field stops at 1,000 characters | e2e `an empty and a long question` |
 | S27 (round 0) | interaction | Given 390 px and an answer with filters only, then "Show in the list" is there too and closes the panel with the focus on something visible; while open, Tab does not leave the panel | e2e `the panel on a phone` |
 | S28 (round 0) | interaction | Given a page scrolled far down, or a window resized across 1024 px with the panel open, then the panel stays in the viewport above the sticky headers, and is modal only below 1024 px | e2e `the panel and the list` |
 | S29 (round 0) | interaction | Given the existing specs, then the page with the panel closed adds no element with role `status` (also no `<output>`), and the count stays the only one | `npm run e2e` (`e2e/events.spec.ts`, `e2e/picks.spec.ts`) |
 | S30 (round 0) | happy | Given picks where a three-day event covers another's single day, and one with an hour that falls on another day in the visitor's zone, then "Same days as …" follows the days the list shows | e2e `picks on the same days` |
 | S31 (round 0) | interaction | Given an answer with picks, when Back is pressed or the "AI picks" chip removed, then the panel still lists that answer's picks under its exchange, and "Show in the list" or a new question acts on what the address holds | e2e `picks after back` |
+| S32 | interaction | Given no key, when the button is pressed, then the panel shows the form at once beside the field; a question sent without a key is kept and sent when the key is saved; the focus goes to the key or the field on a wide screen and to the panel on a narrow one | e2e `everything is entered in the panel` |
+| S33 | interaction | Given the end of the scroll, then the pagination, "Details", the sources and the footer are not under the button; it stands above the bar of the filter panel of a narrow screen and under an open menu of a column and the panel of an event | e2e `the button covers nothing`, `the details of an event beside the chat at 390 px` |
+| S34 | interaction | Given a question half typed, when Google refuses the key late, then the form returns and the focus and the text stay | e2e `a late refusal leaves the question that is being typed` |
 
 ## Steps
 
@@ -136,8 +147,8 @@ planted instructions, with how to add that event to the local `public/data/event
 - [x] **Step 3: Implement `key.ts`** and the key form.
 - [x] **Step 4: Implement `use-chat.ts`**: the conversation in memory, one `mark` for it, `send`,
   `stop`, applying an answer.
-- [x] **Step 5: Implement the field, the panel and the pick list**, and the heading row in
-  `page.tsx` and `event-browser.tsx`.
+- [x] **Step 5: Implement the floating button, the panel and the pick list**, and their place in
+  `page.tsx`, `shell.tsx` and `event-browser.tsx`.
 - [x] **Step 6: Write `/privacy/`, the footer link, README and `docs/chatbot-questions.md`.** The
   README no longer says that the chatbot is missing.
 - [x] **Step 7: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
@@ -165,4 +176,4 @@ Expected: all pass; proves S1–S12.
 
 - A question ends in picks or filters, and Back undoes it (S1, S2, S11, S12).
 - The key, the errors and hostile words behave as the rules say (S3, S4, S5, S9).
-- Without a question the page is as before, and the panel fits every width (S6, S7, S8, S10).
+- Without a question the list is as before, and the panel fits every width (S6, S7, S8, S10).

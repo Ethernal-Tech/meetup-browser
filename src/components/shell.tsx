@@ -6,7 +6,14 @@ import { ThemeSwitch } from "./theme-switch";
 const width = "mx-auto w-full max-w-[120rem] px-4 sm:px-6 lg:px-10";
 
 /** Page frame: header with the logo, the content, and who made it. */
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({
+  children,
+  floating = false,
+}: {
+  children: ReactNode;
+  /** Whether a button floats at the bottom right of this page. */
+  floating?: boolean;
+}) {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="border-b border-line">
@@ -32,11 +39,14 @@ export function Shell({ children }: { children: ReactNode }) {
           <ThemeSwitch />
         </div>
       </header>
+      {/* Ahead of the content, so that the keyboard reaches the button early. */}
+      {floating && <div id="floating" />}
       <main className="@container flex-1">
         <div className={`${width} py-8`}>{children}</div>
       </main>
       <footer className="mt-16 border-t border-line text-sm text-muted">
-        <p className={`${width} py-6`}>
+        {/* Room for the button at the end of the page, so that it covers nothing there. */}
+        <p className={`${width} pt-6 ${floating ? "pb-[calc(5rem+var(--ask-lift))]" : "pb-6"}`}>
           Made by Ethernal. Events belong to their organisers: check the details on their own page.{" "}
           <Link href="/privacy/" className="text-link underline">
             Privacy

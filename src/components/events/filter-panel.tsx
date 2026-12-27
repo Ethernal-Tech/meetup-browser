@@ -62,7 +62,7 @@ export function FilterPanel({
             );
           })}
       </div>
-      <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-line bg-surface py-2">
+      <div data-filter-bar className="sticky bottom-0 flex flex-wrap gap-2 border-t border-line bg-surface py-2">
         <button type="button" className="btn btn-primary" onClick={show}>
           {found === null ? "Show events" : `Show ${eventsCount(found)}`}
         </button>

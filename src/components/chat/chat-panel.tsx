@@ -70,53 +70,36 @@ interface Props {
   chat: Chat;
   events: readonly MergedEvent[];
   zone: string;
-  /** The field under the introduction, where the focus goes back to. */
-  field: RefObject<HTMLInputElement | null>;
+  /** Whether the events are there, without which no question goes out. */
+  ready: boolean;
+  /** The floating button, where the focus goes back to. */
+  button: RefObject<HTMLButtonElement | null>;
   /** Puts the focus on the list. */
   showList: () => void;
 }
 
-/** The panel when it is open, its tab at the edge when it is folded. */
+/** The panel, while it is open. */
 export function ChatPanel(props: Props) {
-  const { chat } = props;
-  const tab = useRef<HTMLButtonElement>(null);
-  const folded = chat.panel === "folded";
-
-  if (chat.panel === "closed") return null;
+  if (!props.chat.isOpen) return null;
   // In the body itself, so that all else can be set aside while it fills the screen.
-  return createPortal(
-    folded ? (
-      <button
-        ref={tab}
-        type="button"
-        autoFocus
-        className={`fixed top-1/2 right-0 z-30 flex -translate-y-1/2 cursor-pointer items-center gap-2 border border-r-0 border-ink px-2 py-4 font-semibold [writing-mode:vertical-rl] ${
-          chat.status ? "bg-link text-page" : "bg-surface"
-        }`}
-        onClick={chat.open}
-      >
-        {chat.status === "Thinking…" && <Busy />}
-        AI chat{chat.status && ` · ${chat.status}`}
-      </button>
-    ) : (
-      <Panel {...props} />
-    ),
-    document.body,
-  );
+  return createPortal(<Panel {...props} />, document.body);
 }
 
-function Panel({ chat, events, zone, field, showList }: Props) {
+function Panel({ chat, events, zone, ready, button, showList }: Props) {
   const { key, turns, unsent } = chat;
   const modal = !useSyncExternalStore(watchWidth, isWide, () => true);
   const panel = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const exchanges = useRef<HTMLDivElement>(null);
-  const nextField = useRef<HTMLInputElement>(null);
+  const questionField = useRef<HTMLInputElement>(null);
   const keyField = useRef<HTMLInputElement>(null);
 
-  /** Into the field that is there. On a narrow screen a field would bring up the keyboard over the panel. */
+  /**
+   * Into the field of the key while there is none, else into that of the question. On a narrow
+   * screen a field would bring up the keyboard over the panel.
+   */
   const focusStart = () => {
-    if (isWide()) (nextField.current ?? keyField.current)?.focus();
+    if (isWide()) (keyField.current ?? questionField.current)?.focus();
     else panel.current?.focus();
   };
 
@@ -127,6 +110,8 @@ function Panel({ chat, events, zone, field, showList }: Props) {
     // Google can refuse a key late: the visitor is not taken away from what they are at by then.
     const at = document.activeElement;
     if (opened.current && at !== document.body && !panel.current!.contains(at)) return;
+    // Nor from a question that is being typed.
+    if (opened.current && at === questionField.current && questionField.current?.value) return;
     opened.current = true;
     focusStart();
   }, [hasKey]);
@@ -156,7 +141,7 @@ function Panel({ chat, events, zone, field, showList }: Props) {
 
   const leave = (how: () => void) => {
     flushSync(how);
-    field.current?.focus();
+    button.current?.focus();
   };
 
   const keys = (event: KeyboardEvent) => {
@@ -172,7 +157,10 @@ function Panel({ chat, events, zone, field, showList }: Props) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (chat.send(chat.draft)) chat.setDraft("");
+    if (!chat.send(chat.draft)) return;
+    chat.setDraft("");
+    // Without a key, on to what the question waits for.
+    if (!hasKey) focusStart();
   };
 
   /** What the button was for goes away, so the focus moves on. */
@@ -253,6 +241,8 @@ function Panel({ chat, events, zone, field, showList }: Props) {
     </p>
   );
 
+  const first = turns.length === 0 && !unsent;
+
   return (
     <aside
       ref={panel}
@@ -266,27 +256,19 @@ function Panel({ chat, events, zone, field, showList }: Props) {
     >
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
         <h2 className="mr-auto text-lg">Ask AI</h2>
-        <button
-          type="button"
-          className="chip"
-          // The tab takes the focus.
-          onClick={chat.fold}
-        >
-          Fold
-        </button>
         <button type="button" className="chip" onClick={() => leave(chat.close)}>
           Close
         </button>
       </div>
 
       <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
-        {turns.length === 0 && !unsent && (
+        {first && (
           <p className="text-muted">
             Say what you are after or how you want to grow, such as “AI conferences near Serbia in spring”.
           </p>
         )}
         {/* Always here, so that a screen reader says what is added. */}
-        <div ref={exchanges} role="log" aria-label="Conversation" className="flex flex-col gap-4">
+        <div ref={exchanges} role="log" aria-label="Conversation" className="flex flex-col gap-4 empty:-mt-4">
           {turns.map((turn) => (
             <div key={turn.id} className="flex flex-col gap-2">
               {asked(turn.asked)}
@@ -304,27 +286,29 @@ function Panel({ chat, events, zone, field, showList }: Props) {
       </div>
 
       <div className="border-t border-line px-4 pt-3 pb-2">
-        {hasKey && (
-          <form onSubmit={submit}>
-            <div className="flex gap-2">
-              <input
-                ref={nextField}
-                type="text"
-                className="field min-w-0 flex-1"
-                aria-label="Next question"
-                placeholder="Ask more…"
-                maxLength={MOST_QUESTION}
-                value={chat.draft}
-                onChange={(event) => chat.setDraft(event.target.value)}
-              />
-              {/* Only faded: a button that turns `disabled` under the focus drops it, and Esc with it. */}
-              <button type="submit" className="btn btn-primary shrink-0 aria-disabled:opacity-40" aria-disabled={chat.busy}>
-                Send
-              </button>
-            </div>
-            <p className="mt-2 text-sm text-muted">The AI can be wrong. Check the event&apos;s own page.</p>
-          </form>
-        )}
+        <form onSubmit={submit}>
+          <div className="flex gap-2">
+            <input
+              ref={questionField}
+              type="text"
+              className="field min-w-0 flex-1"
+              aria-label={first ? "Describe what you want to find" : "Next question"}
+              placeholder={first ? "Describe what you want to find…" : "Ask more…"}
+              maxLength={MOST_QUESTION}
+              value={chat.draft}
+              onChange={(event) => chat.setDraft(event.target.value)}
+            />
+            {/* Only faded: a button that turns `disabled` under the focus drops it, and Esc with it. */}
+            <button
+              type="submit"
+              className="btn btn-primary shrink-0 aria-disabled:opacity-40 max-sm:px-3"
+              aria-disabled={chat.busy || !ready}
+            >
+              Send
+            </button>
+          </div>
+          <p className="mt-2 text-sm text-muted">The AI can be wrong. Check the event&apos;s own page.</p>
+        </form>
         <div className="flex flex-wrap items-center gap-x-4 text-sm">
           <button type="button" className="min-h-10 cursor-pointer text-link underline" onClick={then(chat.newConversation)}>
             New conversation

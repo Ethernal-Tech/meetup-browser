@@ -55,7 +55,7 @@ export function useChat(list: {
   const [turns, setTurns] = useState<readonly Turn[]>([]);
   /** A question that waits for a key. */
   const [pending, setPending] = useState<Asked | null>(null);
-  const [panel, setPanel] = useState<"closed" | "open" | "folded">("closed");
+  const [isOpen, setOpen] = useState(false);
   /** An answer came that was not looked at. */
   const [unseen, setUnseen] = useState(false);
   const [draft, setDraft] = useState("");
@@ -67,9 +67,9 @@ export function useChat(list: {
   const mark = useRef<string | null>(null);
   const lastId = useRef(0);
   // An answer comes late, and builds on what the list shows then.
-  const now = useRef({ ...list, panel });
+  const now = useRef({ ...list, isOpen });
   useLayoutEffect(() => {
-    now.current = { ...list, panel };
+    now.current = { ...list, isOpen };
   });
 
   /** Whether the waiting question is the one that stands last, refused with the old key. */
@@ -149,11 +149,11 @@ export function useChat(list: {
       forgetKey();
       setPending({ asked, extra });
     }
-    if (now.current.panel !== "open") setUnseen(true);
+    if (!now.current.isOpen) setUnseen(true);
   }
 
   function open() {
-    setPanel("open");
+    setOpen(true);
     setUnseen(false);
   }
 
@@ -188,15 +188,14 @@ export function useChat(list: {
     pending,
     /** A question that waits for the key and is not in the log yet. */
     unsent: refused(turns.at(-1)) ? null : pending,
-    panel,
+    isOpen,
     unseen,
     draft,
     setDraft,
     send,
     stop,
     open,
-    fold: () => setPanel("folded"),
-    close: () => setPanel("closed"),
+    close: () => setOpen(false),
     /** Sends the question that waited for the key. */
     keySaved() {
       if (!pending) return;

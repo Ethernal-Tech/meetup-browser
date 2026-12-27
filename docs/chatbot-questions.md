@@ -10,7 +10,7 @@ npm run data   # today's events
 npm run dev    # http://localhost:3100
 ```
 
-Type the key into the form that opens with the first question. The development server has no
+Open the panel with the "Ask AI" button and type the key into its form. The development server has no
 address of its own set, so the key is only in the memory of the page and is asked again after a
 reload. Press "New conversation" before each question, unless it follows the one before.
 

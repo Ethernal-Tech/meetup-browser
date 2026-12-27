@@ -13,6 +13,15 @@
   --link: light-dark(#5b2fa9, #f5c451);
   /* Of the chat on the right side. */
   --chat-width: 26rem;
+  /* How much higher than usual the floating button of the chat stands. */
+  --ask-lift: 0rem;
+}
+
+/* The bar of the filters of a narrow screen stays at the bottom, and the button stands above it. */
+@media (width < 80rem) {
+  :root:has([data-filter-bar]) {
+    --ask-lift: 4rem;
+  }
 }
 
 /* From 1700 px there is room beside the list, and the page leaves the open chat its own. */

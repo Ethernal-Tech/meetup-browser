@@ -15,16 +15,24 @@ const declineSaving = "If your browser offers to save the key as a password, dec
 const titles = (page: Page) => page.locator("tbody tr a > [data-title]");
 const count = (page: Page) => page.getByRole("status");
 const chips = (page: Page) => page.locator("[data-chip]");
-const field = (page: Page) => page.getByRole("textbox", { name: "Describe what you want to find" });
 const panel = (page: Page) => page.locator("aside[data-chat]");
+/** The one field of a question, by its name before the first question and after it. */
+const field = (page: Page) => panel(page).getByRole("textbox", { name: "Describe what you want to find" });
 const next = (page: Page) => panel(page).getByRole("textbox", { name: "Next question" });
+const question = (page: Page) =>
+  panel(page).getByRole("textbox", { name: /^(Describe what you want to find|Next question)$/ });
 const log = (page: Page) => panel(page).getByRole("log");
 const keyField = (page: Page) => panel(page).getByLabel("Your Gemini API key");
 const ageBox = (page: Page) => panel(page).getByRole("checkbox", { name: /^I am 18 or older\./ });
 const inPanel = (page: Page, name: string | RegExp) => panel(page).getByRole("button", { name, exact: true });
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
-const showChat = (page: Page) => page.getByRole("button", { name: /^Show chat/ });
-const tab = (page: Page) => page.getByRole("button", { name: /^AI chat/ });
+/** The floating button, by any of the names that say what the chat is doing. */
+const opener = (page: Page) => page.getByRole("button", { name: /^Ask AI($| · )/ });
+const loaded = (page: Page) => expect(count(page)).toHaveText(/ events?$/);
+type Box = { x: number; y: number; width: number; height: number };
+const boxOf = async (part: ReturnType<Page["locator"]>) => (await part.boundingBox())!;
+const apart = (a: Box, b: Box) =>
+  a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
 const extraOf = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const address = (page: Page) => page.evaluate(() => window.location.search);
@@ -43,13 +51,15 @@ async function open(page: Page, answers: (Answer | Promise<Answer>)[] = [], sear
   await serveEvents(page, events);
   const sent = await answerGemini(page, answers);
   await page.goto(`./${search}`);
-  await expect(field(page)).toBeEnabled();
+  await loaded(page);
   return sent;
 }
 
-async function ask(page: Page, question: string) {
-  await field(page).fill(question);
-  await field(page).press("Enter");
+/** A question into the panel, which the floating button opens when it is away. */
+async function ask(page: Page, text: string) {
+  if ((await panel(page).count()) === 0) await opener(page).click();
+  await question(page).fill(text);
+  await question(page).press("Enter");
 }
 
 async function askNext(page: Page, question: string) {
@@ -180,7 +190,7 @@ test("the key is only in memory", async ({ page }) => {
   const stored = () =>
     page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]));
   await page.reload();
-  await expect(field(page)).toBeEnabled();
+  await loaded(page);
   await expect.poll(stored).not.toContain(madeKey);
 
   await ask(page, "first");
@@ -199,7 +209,7 @@ test("the key is only in memory", async ({ page }) => {
   await save(page);
 
   await page.reload();
-  await expect(field(page)).toBeEnabled();
+  await loaded(page);
   await ask(page, "after a reload");
   await expect(keyField(page)).toBeVisible();
   expect(sent).toHaveLength(2);
@@ -233,29 +243,156 @@ test("without a question nothing changes", async ({ page }) => {
   const hosts = watchHosts(page);
   await open(page);
   await expect(titles(page)).toHaveText(all);
-  // The field stands right after the introduction, in line with the heading.
-  const intro = page.getByText("Find meetups and conferences on technology");
-  const asksUnderIntro = async () => {
-    const heading = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
-    const above = (await intro.boundingBox())!;
-    const asking = (await field(page).boundingBox())!;
-    expect(asking.x).toBeCloseTo(heading.x, 0);
-    expect(asking.y).toBeGreaterThanOrEqual(above.y + above.height);
-    expect(asking.y - (above.y + above.height)).toBeLessThanOrEqual(16);
-  };
-  await asksUnderIntro();
-  expect((await page.locator("tbody tr").first().boundingBox())!.y).toBeLessThan(440);
+  expect((await boxOf(page.locator("tbody tr").first())).y).toBeLessThan(400);
   await expect(panel(page)).toHaveCount(0);
-  await expect(showChat(page)).toHaveCount(0);
+  // Nothing to type a question in until the panel is open.
+  await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "Privacy" })).toHaveAttribute(
     "href",
     "/meetup-browser/privacy/",
   );
   expect(hosts).not.toContain(google);
 
-  await page.setViewportSize({ width: 390, height: 844 });
-  await asksUnderIntro();
+  // One button, at the bottom right, with its words from the width of `sm` up.
+  for (const [width, height] of [
+    [1280, 800],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(opener(page)).toHaveCount(1);
+    await expect(opener(page)).toHaveAccessibleName("Ask AI");
+    await expect(opener(page).locator("svg")).toHaveAttribute("aria-hidden", "true");
+    const box = await boxOf(opener(page));
+    expect(width - box.x - box.width).toBeCloseTo(16, 0);
+    expect(height - box.y - box.height).toBeCloseTo(16, 0);
+    expect(box.height).toBeGreaterThanOrEqual(48);
+    expect(box.width).toBeGreaterThanOrEqual(48);
+    if (width < 640) expect(box.width).toBeLessThanOrEqual(56);
+    else expect(box.width).toBeGreaterThan(100);
+    expect(await opener(page).evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe("none");
+  }
   expect(await extraOf(page)).toBe(0);
+
+  // Also on a list that is reached without a reload.
+  await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy");
+  await expect(opener(page)).toHaveCount(0);
+  await page.getByRole("link", { name: "All events" }).click();
+  await expect(opener(page)).toBeVisible();
+});
+
+test("everything is entered in the panel", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const sent = await open(page, [said("One.")]);
+  await opener(page).click();
+  await expect(opener(page)).toHaveCount(0);
+  await expect(panel(page).getByRole("heading", { name: "Ask AI" })).toBeVisible();
+  await expect(inPanel(page, "Fold")).toHaveCount(0);
+  // Before anything is typed, the visitor learns that a key is needed.
+  await expect(keyField(page)).toBeFocused();
+  await expect(field(page)).toHaveAttribute("placeholder", "Describe what you want to find…");
+  await expect(inPanel(page, "Send")).toBeVisible();
+  await expect(inPanel(page, "Save the key")).toBeInViewport({ ratio: 1 });
+
+  await field(page).fill("before the key");
+  await field(page).press("Enter");
+  await expect(log(page)).toContainText("before the key");
+  await expect(log(page)).toContainText("It is sent when your key is saved.");
+  await expect(next(page)).toHaveAttribute("placeholder", "Ask more…");
+  await expect(next(page)).toHaveValue("");
+  await expect(keyField(page)).toBeFocused();
+  expect(sent).toHaveLength(0);
+
+  await save(page);
+  await expect(log(page)).toContainText("One.");
+  expect(sent.map(askedOf)).toEqual(["before the key"]);
+  await expect(next(page)).toBeFocused();
+
+  await inPanel(page, "Close").click();
+  await expect(opener(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(next(page)).toBeFocused();
+  await inPanel(page, "New conversation").click();
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveAttribute("placeholder", "Describe what you want to find…");
+  await field(page).press("Escape");
+  await expect(opener(page)).toBeFocused();
+
+  // On a narrow screen a field would bring up the keyboard over the panel.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await opener(page).click();
+  await expect(panel(page)).toBeFocused();
+});
+
+test("a late refusal leaves the question that is being typed", async ({ page }) => {
+  const refusal = held();
+  await open(page, [refusal.answer]);
+  await askFirst(page);
+  await next(page).fill("half a question");
+  refusal.release({ status: 401 });
+  await expect(keyField(page)).toBeVisible();
+  await expect(next(page)).toBeFocused();
+  await expect(next(page)).toHaveValue("half a question");
+});
+
+test("the button covers nothing", async ({ page }) => {
+  const countries = "RS DE JP AT FR IT ES NL BE PL CZ SE NO DK FI PT GR HR SI HU RO BG CH GB IE US CA BR IN CN".split(" ");
+  const many = countries.map((country, i) =>
+    event(`Talk ${String(i + 1).padStart(2, "0")}`, { startsAt: day(i + 1), country, description: "What it is about." }),
+  );
+  await open(page, [], "", many);
+  const toEnd = () => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const privacy = page.getByRole("contentinfo").getByRole("link", { name: "Privacy" });
+  const aboveTheButton = async (part: ReturnType<Page["locator"]>) => {
+    const box = await boxOf(part);
+    expect(box.y + box.height).toBeLessThanOrEqual((await boxOf(opener(page))).y);
+  };
+
+  // At the end of the scroll.
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    await toEnd();
+    await aboveTheButton(privacy);
+    const floating = await boxOf(opener(page));
+    for (const part of [
+      page.getByRole("button", { name: "Last", exact: true }),
+      page.getByRole("button", { name: "Next", exact: true }),
+      page.getByRole("button", { name: "Details: Talk 10" }),
+      page.getByRole("region", { name: "Sources" }).getByRole("listitem").last(),
+    ]) {
+      expect(apart(floating, await boxOf(part))).toBe(true);
+    }
+  }
+
+  // The bar of the filters of a narrow screen stays at the bottom, and the button stands above it.
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 600 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const filters = page.getByRole("button", { name: /^Filters/ });
+    await filters.click();
+    // Long enough for the bar to stick.
+    await page.locator("#filters").getByRole("button", { name: "Place" }).click();
+    await page.locator("#filters").evaluate((element) => element.scrollIntoView());
+    const bar = await boxOf(page.getByRole("button", { name: "Show 30 events" }).locator(".."));
+    expect(bar.y + bar.height).toBeCloseTo(600, 0);
+    const floating = await boxOf(opener(page));
+    expect(floating.y + floating.height).toBeLessThanOrEqual(bar.y);
+    await toEnd();
+    await aboveTheButton(privacy);
+    await filters.click();
+  }
+
+  // An open menu of a column lies over the button.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByLabel("Filter and sort Place", { exact: true }).click();
+  const menu = page.locator("details[open] .menu");
+  await expect(menu).toBeVisible();
+  const [list, floating] = [await boxOf(menu), await boxOf(opener(page))];
+  expect(apart(list, floating)).toBe(false);
+  const x = (Math.max(list.x, floating.x) + Math.min(list.x + list.width, floating.x + floating.width)) / 2;
+  const y = (Math.max(list.y, floating.y) + Math.min(list.y + list.height, floating.y + floating.height)) / 2;
+  expect(await menu.evaluate((element, [x, y]) => element.contains(document.elementFromPoint(x!, y!)), [x, y])).toBe(true);
 });
 
 test("the panel and the list", async ({ page }) => {
@@ -325,6 +462,7 @@ test("the panel and the list", async ({ page }) => {
   await expect.poll(() => panel(page).evaluate((element) => element.contains(document.activeElement))).toBe(true);
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
+  await expect(opener(page)).toBeFocused();
 });
 
 test("stop", async ({ page }) => {
@@ -348,7 +486,7 @@ test("stop", async ({ page }) => {
   answers[1]!.release(picks(2));
   await expect(log(page)).toBeEmpty();
 
-  await askNext(page, "without a key");
+  await ask(page, "without a key");
   await expect(log(page)).toContainText("Thinking…");
   await expect.poll(() => sent.length).toBe(3);
   await inPanel(page, "Remove the key").click();
@@ -374,25 +512,20 @@ test("closing keeps the conversation", async ({ page }) => {
   };
 
   // Esc outside the panel leaves it.
-  await field(page).press("Escape");
+  await page.getByRole("searchbox", { name: "Search events" }).press("Escape");
   await expect(panel(page)).toBeVisible();
 
   await next(page).press("Escape");
   await expect(panel(page)).toHaveCount(0);
-  await expect(field(page)).toBeFocused();
-  await showChat(page).click();
+  await expect(opener(page)).toBeFocused();
+  await opener(page).click();
   await there();
   await expect(next(page)).toBeFocused();
 
-  await inPanel(page, "Fold").click();
-  await expect(panel(page)).toHaveCount(0);
-  await expect(tab(page)).toBeFocused();
-  await tab(page).click();
-  await there();
-
   await inPanel(page, "Close").click();
-  await expect(field(page)).toBeFocused();
-  await showChat(page).click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(opener(page)).toBeFocused();
+  await opener(page).click();
   await there();
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -400,7 +533,7 @@ test("closing keeps the conversation", async ({ page }) => {
   await expect(panel(page)).toHaveCount(0);
   await expect(count(page)).toBeFocused();
   await expect(titles(page)).toHaveText(["Rust evening"]);
-  await showChat(page).click();
+  await opener(page).click();
   await there();
 });
 
@@ -467,22 +600,18 @@ test("while the answer is awaited", async ({ page }) => {
   await expect(log(page)).toContainText("An answer can take up to a minute.");
   await expect(inPanel(page, "Stop")).toBeVisible();
   // Nothing that looks as if it sends can be pressed.
-  await expect(button(page, "Ask AI")).toBeDisabled();
+  await expect(opener(page)).toHaveCount(0);
   await expect(inPanel(page, "Send")).toBeDisabled();
   await expect(next(page)).toBeEditable();
-  await expect(field(page)).toBeEditable();
 
   await askNext(page, "too early");
   await expect(next(page)).toHaveValue("too early");
-  await ask(page, "too early as well");
-  await expect(field(page)).toHaveValue("too early as well");
   await page.waitForTimeout(300);
   expect(sent).toHaveLength(1);
 
   answer.release(said("First."));
   await expect(log(page)).toContainText("First.");
   await expect(log(page)).not.toContainText("Thinking…");
-  await expect(button(page, "Ask AI")).toBeEnabled();
   await expect(inPanel(page, "Send")).toBeEnabled();
   await next(page).press("Enter");
   await expect(log(page)).toContainText("Second.");
@@ -516,49 +645,47 @@ for (const width of [1280, 390]) {
   });
 }
 
-test('a press on "Ask AI" keeps the focus', async ({ page }) => {
-  // Wide enough for the button to stand beside the panel.
-  await page.setViewportSize({ width: 1700, height: 900 });
-  const sent = await open(page, [said("One."), held().answer]);
-  await askFirst(page);
-  await expect(log(page)).toContainText("One.");
-  const send = button(page, "Ask AI");
-  await field(page).fill("clicked");
-  await send.click();
-  await expect(log(page)).toContainText("Thinking…");
-  await expect(send).toBeFocused();
-  await pressFaded(page, send, field(page));
-  expect(sent).toHaveLength(2);
-});
-
-test("an answer behind a folded panel", async ({ page }) => {
-  const first = held();
-  const second = held();
-  const sent = await open(page, [first.answer, second.answer]);
-  await askFirst(page, "behind the tab");
-  await inPanel(page, "Fold").click();
-  await expect(tab(page)).toContainText("Thinking…");
-  await expect(tab(page)).toBeInViewport();
-  await expect(count(page)).toHaveCount(1);
-  first.release(said("Behind the tab."));
-  await expect(tab(page)).toContainText("Answer ready");
-  await tab(page).click();
-  await expect(log(page)).toContainText("behind the tab");
-  await expect(log(page)).toContainText("Behind the tab.");
-
-  await askNext(page, "behind the field");
-  await expect.poll(() => sent.length).toBe(2);
+test("an answer behind a closed panel", async ({ page }) => {
+  const [first, second, third] = [held(), held(), held()];
+  const sent = await open(page, [first.answer, second.answer, third.answer]);
+  const announced = page.locator("span[aria-live]");
+  await askFirst(page, "behind the button");
+  // While the panel is there, it says this itself.
+  await expect(announced).toHaveText("");
   await inPanel(page, "Close").click();
-  await expect(showChat(page)).toContainText("Thinking…");
+  await expect(opener(page)).toHaveAccessibleName("Ask AI · Thinking…");
+  await expect(opener(page)).toBeInViewport();
+  await expect(announced).toHaveText("Thinking…");
   await expect(count(page)).toHaveCount(1);
   await expect(page.locator("output")).toHaveCount(0);
-  second.release(said("Behind the field."));
-  await expect(showChat(page)).toContainText("Answer ready");
-  await showChat(page).click();
-  await expect(log(page)).toContainText("behind the field");
-  await expect(log(page)).toContainText("Behind the field.");
+  first.release(said("Behind the button."));
+  await expect(opener(page)).toHaveAccessibleName("Ask AI · Answer ready");
+  await expect(announced).toHaveText("Answer ready");
+  await opener(page).click();
+  await expect(log(page)).toContainText("behind the button");
+  await expect(log(page)).toContainText("Behind the button.");
+
+  await askNext(page, "on a phone");
+  await expect.poll(() => sent.length).toBe(2);
+  await page.setViewportSize({ width: 390, height: 844 });
   await inPanel(page, "Close").click();
-  await expect(showChat(page)).not.toContainText("Answer ready");
+  // There too the state is seen, not only said: the button is wider than its icon.
+  await expect(opener(page)).toHaveAccessibleName("Ask AI · Thinking…");
+  expect((await boxOf(opener(page))).width).toBeGreaterThan(100);
+  second.release(said("On a phone."));
+  await expect(opener(page)).toHaveAccessibleName("Ask AI · Answer ready");
+  expect((await boxOf(opener(page))).width).toBeGreaterThan(100);
+  await opener(page).click();
+  await expect(log(page)).toContainText("On a phone.");
+  await inPanel(page, "Close").click();
+  await expect(opener(page)).toHaveAccessibleName("Ask AI");
+
+  await opener(page).click();
+  await askNext(page, "to fail");
+  await expect.poll(() => sent.length).toBe(3);
+  await inPanel(page, "Close").click();
+  third.release({ status: 500 });
+  await expect(opener(page)).toHaveAccessibleName("Ask AI · No answer");
 });
 
 test("an answer that takes too long", async ({ page }) => {
@@ -671,8 +798,8 @@ test("a follow-up and a new conversation", async ({ page }) => {
 
   await inPanel(page, "New conversation").click();
   await expect(log(page)).toBeEmpty();
-  await expect(next(page)).toBeFocused();
-  await askNext(page, "anew");
+  await expect(field(page)).toBeFocused();
+  await ask(page, "anew");
   await expect(log(page)).toContainText("Anew.");
   expect(sent[2]!.input).toHaveLength(1);
   expect(markOf(sent[2]!)).not.toBe(markOf(sent[0]!));
@@ -747,36 +874,63 @@ for (const search of ["?past=1", `?pick=${idOf("Old talk")}`]) {
   });
 }
 
-test("the field in every state of the list", async ({ page }) => {
-  let answer!: () => void;
-  const answered = new Promise<void>((resolve) => (answer = resolve));
-  await page.route("**/data/events.json", async (route) => {
-    await answered;
-    await route.fulfill({ status: 500 });
+for (const width of [1280, 390]) {
+  test(`the button in every state of the list at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/data/events.json", async (route) => {
+      await answered;
+      await route.fulfill({ status: 500 });
+    });
+    const sent = await answerGemini(page, []);
+    await page.goto("./");
+    const there = async () => {
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Meetups and conferences");
+      await expect(page.getByText("Find meetups and conferences on technology")).toBeVisible();
+      await expect(opener(page)).toBeVisible();
+    };
+    await expect(count(page)).toHaveText("Loading events…");
+    await there();
+    await opener(page).click();
+    await expect(field(page)).toBeEditable();
+    const send = inPanel(page, "Send");
+    await field(page).fill("kept");
+    await field(page).press("Enter");
+    await expect(field(page)).toHaveValue("kept");
+    await send.click({ force: true });
+    await expect(send).toBeFocused();
+    await pressFaded(page, send, field(page));
+    await expect(log(page)).toBeEmpty();
+    await page.keyboard.press("Escape");
+    await expect(opener(page)).toBeFocused();
+
+    answer();
+    await expect(page.getByText("The events could not be loaded.")).toBeVisible();
+    await there();
+    await opener(page).click();
+    await expect(field(page)).toHaveValue("kept");
+    await expect(send).toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Escape");
+
+    await page.unroute("**/data/events.json");
+    await serveEvents(page);
+    await button(page, "Try again").click();
+    await loaded(page);
+    await opener(page).click();
+    await expect(field(page)).toHaveValue("kept");
+    await expect(send).toHaveAttribute("aria-disabled", "false");
+    await send.click();
+    await expect(log(page)).toContainText("It is sent when your key is saved.");
+    expect(sent).toHaveLength(0);
   });
-  await page.goto("./");
-  const there = async () => {
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Meetups and conferences");
-    await expect(page.getByText("Find meetups and conferences on technology")).toBeVisible();
-    await expect(field(page)).toBeVisible();
-    await expect(field(page)).toBeDisabled();
-  };
-  await expect(count(page)).toHaveText("Loading events…");
-  await there();
-  answer();
-  await expect(page.getByText("The events could not be loaded.")).toBeVisible();
-  await there();
-  await page.unroute("**/data/events.json");
-  await serveEvents(page);
-  await button(page, "Try again").click();
-  await expect(field(page)).toBeEnabled();
-});
+}
 
 test("an empty and a long question", async ({ page }) => {
   const sent = await open(page, [said("Long.")]);
   for (const empty of ["", "   "]) await ask(page, empty);
-  await button(page, "Ask AI").click();
-  await expect(panel(page)).toHaveCount(0);
+  await inPanel(page, "Send").click();
+  await expect(log(page)).toBeEmpty();
   await expect(field(page)).toHaveAttribute("maxlength", "1000");
 
   await askFirst(page, "x".repeat(1200));
@@ -825,7 +979,7 @@ test("picks after back", async ({ page }) => {
   await expect(titles(page)).toHaveText(["Rust evening", "Cloud summit"]);
   await button(page, "Remove AI picks (2)").click();
   await expect(titles(page)).toHaveText(all);
-  await showChat(page).click();
+  await opener(page).click();
   await expect(listed).toHaveCount(2);
   await askNext(page, "and now?");
   await expect(log(page)).toContainText("Seen.");
@@ -839,19 +993,19 @@ test("the chat beside the details of an event", async ({ page }) => {
   await askFirst(page);
   await expect(titles(page)).toHaveText(["Rust evening", "Cloud summit"]);
   const details = page.getByRole("dialog");
-  const opener = button(page, "Details: Rust evening");
+  const detailsOf = button(page, "Details: Rust evening");
 
   // Esc closes the panel of the event alone.
-  await opener.click();
+  await detailsOf.click();
   await expect(details).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(details).toHaveCount(0);
   await expect(panel(page)).toBeVisible();
-  await expect(opener).toBeFocused();
+  await expect(detailsOf).toBeFocused();
 
   // An answer that leaves the list as it is leaves the event open too.
   await askNext(page, "are you sure?");
-  await opener.click();
+  await detailsOf.click();
   second.release(picks(1, 3));
   await expect(panel(page)).not.toContainText("Thinking…");
   await expect(details).toBeVisible();
@@ -861,7 +1015,7 @@ test("the chat beside the details of an event", async ({ page }) => {
 
   // One that changes the list closes it, as every change does, and Back brings it back.
   await askNext(page, "something online");
-  await opener.click();
+  await detailsOf.click();
   third.release(picks(2));
   await expect(titles(page)).toHaveText(["Model builders"]);
   await expect(details).toHaveCount(0);
@@ -879,16 +1033,26 @@ for (const width of [390, 1024, 1700]) {
     await expect(log(page)).toContainText("Look at these.");
     // On a phone the chat fills the screen, and the list is reached from it.
     if (width < 1024) await inPanel(page, "Show in the list").click();
-    const opener = button(page, "Details: Rust evening");
-    await opener.click();
+    const detailsOf = button(page, "Details: Rust evening");
+    await detailsOf.click();
     const details = page.getByRole("dialog");
     await expect(details.getByRole("button", { name: "Close" })).toBeFocused();
+    // The panel of the event lies over the floating button.
+    if (width < 1024) {
+      const at = await boxOf(page.locator("[data-ask]"));
+      expect(
+        await details.evaluate(
+          (element, [x, y]) => element.contains(document.elementFromPoint(x!, y!)),
+          [at.x + at.width / 2, at.y + at.height / 2],
+        ),
+      ).toBe(true);
+    }
     const box = (await details.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeCloseTo(width, 0);
     await page.keyboard.press("Escape");
     await expect(details).toHaveCount(0);
-    await expect(opener).toBeFocused();
+    await expect(detailsOf).toBeFocused();
     await expect(panel(page)).toHaveCount(width < 1024 ? 0 : 1);
     expect(await extraOf(page)).toBe(0);
   });
@@ -918,6 +1082,22 @@ test("screenshots", async ({ page }) => {
   const shot = (name: string) => page.screenshot({ path: `${folder}/${name}.png`, animations: "disabled" });
   const later = held();
   await open(page, [answer, later.answer], "", events);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await shot(`closed-${width}-${colorScheme}`);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await shot(`closed-end-${width}`);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await opener(page).click();
+    await shot(`empty-${width}`);
+    await inPanel(page, "Close").click();
+  }
+  // Asked on a wide screen, so that the focus is where a visitor there would have it.
+  await page.setViewportSize({ width: 1280, height: 800 });
   await ask(page, "I am a backend developer who moves to security. What should I go to?");
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 });
@@ -940,4 +1120,11 @@ test("screenshots", async ({ page }) => {
   await askNext(page, "Anything closer to Niš?");
   await expect(log(page)).toContainText("Thinking…");
   await shot("waiting-1280");
+  await inPanel(page, "Close").click();
+  await shot("closed-thinking-1280");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("closed-thinking-390");
+  later.release(said("Nothing closer."));
+  await expect(opener(page)).toHaveAccessibleName("Ask AI · Answer ready");
+  await shot("closed-ready-390");
 });

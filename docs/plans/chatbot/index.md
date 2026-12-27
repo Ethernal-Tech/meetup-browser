@@ -11,7 +11,7 @@ visitor's profile and saved events, and answers about one event.
 **Architecture:** The static export stays. `src/lib/ai/chat.ts` builds one question (the rules, the
 whole list of upcoming events, the conversation) and checks the answer; `gemini.ts` stays the only
 place that calls Google. Picked events are a view of the list, held in the address. Components in
-`src/components/chat/` hold the key form, the field and the panel. Logic has Vitest tests; the
+`src/components/chat/` hold the key form, the button and the panel. Logic has Vitest tests; the
 browser tests answer for Google themselves.
 
 **Tech stack:** Node 22.x, Next 16.5.3, React 19.3.1, Tailwind 4.3.5, TypeScript 6.0.3,
@@ -79,7 +79,7 @@ Task 01 builds the whole request contract, so that later tasks only pass values 
 | `linkOf(url): string \| undefined` | `src/lib/events/link.ts`: only `http` and `https` | 03 | 05 |
 | `isShared`, `useKey()`, `saveKey(key, remember): boolean`, `forgetKey()` | `src/lib/ai/key.ts` | 03 | 04, 07 |
 | `useChat(...)` with `send(question, extra?: { about?: string; audio?: { data: string; mime: string } })` | `src/components/chat/use-chat.ts` | 03 | 04–07 |
-| `ChatPanel`, `AskField` | `src/components/chat/chat-panel.tsx`, `ask-field.tsx` | 03 | 04–07 |
+| `ChatPanel`, `AskButton` | `src/components/chat/chat-panel.tsx`, `ask-button.tsx` | 03 | 04–07 |
 | `answerGemini(page, answers)` | `e2e/support/gemini.ts` | 03 | 04–07 |
 | `useSaved()`, `toggleSaved(event)`, `savedIds(saved): string[]` | `src/lib/saved.ts` | 05 | – |
 
@@ -128,7 +128,7 @@ This plan departs from it only as listed: no journal fragments, the repository k
 
 ## Plan done when
 
-- At 1280 x 800 the first row of the list starts higher than 440 px.
+- At 1280 x 800 the first row of the list starts higher than 400 px.
 - Without a key the list works as before, and nothing goes to Google.
 - A question can end in filters or in picks that the list shows, and Back undoes it.
 - `npm test`, `npm run e2e`, `npm run typecheck` and `npm run lint` pass.

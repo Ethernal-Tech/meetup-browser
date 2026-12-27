@@ -2,7 +2,8 @@
 
 Status: approved by the owner on 26 December 2026. The same day, while planning, the owner moved the
 field beside the heading and chose that the panel lies over the list (see Approaches). On 27 December
-2026, after trying the panel, the owner moved the field under the introduction.
+2026, after trying the panel, the owner moved the field under the introduction, and then replaced it
+with a floating button, so that everything is entered in the panel.
 
 "**Decided**" marks what the owner chose. "**Proposed**" marks a call made while writing, which the
 owner can change before approving.
@@ -67,34 +68,38 @@ The work has failed, even if it runs, when:
 
 | Approach | Trade-off |
 | --- | --- |
-| A. A field to type in, the conversation in a panel on the right (**chosen**) | Seen at once, the whole answer has room. The panel covers part of the list on most screens |
-| B. A button and the panel | Nothing moves, many would not notice it |
+| A. A field to type in on the page, the conversation in a panel on the right | Seen at once, but the field takes room at the top of the page, and there are two places to type in |
+| B. A floating button and the panel on the right (**chosen**) | Nothing of the list moves, one way in and one field. Less noticeable than a field, and the button lies over a corner of the page |
 | C. The conversation above the list | Full width, but pushes the list down |
 
-**Where the field and the panel stand.** While planning, the field was put beside the heading, so that
+**Where the way in and the panel stand.** While planning, a field was put beside the heading, so that
 the first row of the list stayed at 387 px on a 1280 x 800 screen. After trying it, the owner chose a
-row under the introduction, which looks tidier; the first row then starts at 435 px.
+row under the introduction, where the first row started at 435 px. After trying that, the owner chose a
+floating button, which takes no row.
 
 | Approach | Trade-off |
 | --- | --- |
-| Field under the introduction; panel over the list, beside it only when there is room (**chosen**) | Heading, introduction and field read from top to bottom. The list starts 48 px lower on a wide screen. The open panel covers the right columns |
+| Floating button; panel over the list, beside it only when there is room (**chosen**) | The top of the page is as without the chat. The open panel covers the right columns |
+| Field under the introduction | Reads from top to bottom, but the list starts 48 px lower on a wide screen |
 | Field beside the heading | No row is lost, but the top of the page is less tidy |
 | Panel always beside the list | Nothing covered, but the list turns into cards below about 1700 px |
 
 ## The page
 
-- **Ask field.** **Decided.** Right after the introduction of the list, at every width:
-  "Describe what you want to find…", with a microphone button. Sending opens the panel.
-- **Panel "Ask AI"**, on the right. It holds the conversation, the chosen events with their reasons,
-  the field for more questions, "About you", "New conversation", "Remove the key", a button that
-  folds it to the edge and a close button. Folding and closing keep the conversation until the page
-  is reloaded.
+- **Button.** **Decided.** A floating button with a robot icon at the bottom right of the list, the one
+  way into the chat, there whenever the panel is not open. "Ask AI" stands beside the icon from 640 px
+  of width; a phone has the icon alone. While the panel is away the button says "Thinking…", "Answer
+  ready" or "No answer". At the end of the page it covers nothing.
+- **Panel "Ask AI"**, on the right. Everything is entered here: the key and every question. It holds the
+  conversation, the chosen events with their reasons, one field for questions ("Describe what you want
+  to find…" before the first one) with a microphone button, "About you", "New conversation", "Remove
+  the key" and a close button. Closing keeps the conversation until the page is reloaded.
 - **Decided.** From 1024 px of window width the panel lies over the right side of the list, which can
   still be used. From 1700 px there is room, and the page leaves the panel its own space, so nothing
   is covered. Below 1024 px it fills the screen. The list keeps its form at every width.
 - On a phone, "Show in the list" closes the sheet.
-- The panel is reachable by keyboard: focus moves into it, Esc closes it, new answers are
-  announced, the microphone says whether it is recording.
+- The panel is reachable by keyboard: focus moves into it, Esc closes it and the focus goes back to
+  the button, new answers are announced, the microphone says whether it is recording.
 
 ## What the chat may answer
 
@@ -139,7 +144,8 @@ Then:
 
 As in Grants Assistant:
 
-- The first question without a key shows the form; the typed question is kept.
+- Without a key the opened panel shows the form at once, so that the visitor knows before typing that
+  a key is needed. A question that is sent without one is kept.
 - A password field, a link to Google AI Studio, and a box that must be ticked: "I am 18 or older. If
   I am in the EU, the EEA, Switzerland or the United Kingdom, my key belongs to a Google project with
   billing turned on, because Google's terms ask for that there. Google may then charge me for what I
@@ -250,7 +256,7 @@ the event's own page. This risk is accepted.
 
 One pull request each:
 
-1. The conversation: key, field, panel, filters and picks, `/privacy/`, README.
+1. The conversation: key, button, panel, filters and picks, `/privacy/`, README.
 2. My profile.
 3. My list and the calendar.
 4. Ask about this.
@@ -260,7 +266,7 @@ The first is tried with a real key before the others are built.
 
 ## Done when
 
-- At 1280 x 800 the first row of the list starts higher than 440 px.
+- At 1280 x 800 the first row of the list starts higher than 400 px.
 - Without a key the list works as today, and nothing goes to Google.
 - A question can end in filters or in picks that the list shows, and Back undoes it.
 - `npm test`, `npm run e2e`, `npm run typecheck` and `npm run lint` pass.

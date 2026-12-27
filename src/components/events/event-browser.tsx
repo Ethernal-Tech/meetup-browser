@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { AskField } from "@/components/chat/ask-field";
+import { AskButton } from "@/components/chat/ask-button";
 import { ChatPanel } from "@/components/chat/chat-panel";
 import { useChat } from "@/components/chat/use-chat";
 import { dayOf, idsOf, listOf, pageOf, removals, written, type Clock } from "@/lib/events/list";
@@ -16,7 +16,8 @@ import { useQuery } from "./use-query";
 
 /**
  * The list with its filters. What it shows stands in the address. What is given to it, the heading
- * and the introduction, stands above the field of the chat, and both are there in every state of the list.
+ * and the introduction, stands above the list, and it and the button of the chat are there in every
+ * state of the list.
  */
 export function EventBrowser({ children }: { children: ReactNode }) {
   const [query, change, close] = useQuery();
@@ -66,17 +67,18 @@ export function EventBrowser({ children }: { children: ReactNode }) {
 
   const loaded = upcoming.state === "ready" ? upcoming.events : null;
   const chat = useChat({ events: loaded, clock, query, change });
-  const field = useRef<HTMLInputElement>(null);
+  const askButton = useRef<HTMLButtonElement>(null);
   const frame = (list: ReactNode) => (
     <>
       {children}
-      <AskField chat={chat} disabled={!loaded || !clock} ref={field} />
+      <AskButton chat={chat} ref={askButton} />
       {list}
       <ChatPanel
         chat={chat}
         events={loaded ?? []}
         zone={clock?.zone ?? "UTC"}
-        field={field}
+        ready={loaded !== null && clock !== null}
+        button={askButton}
         showList={() => count.current?.focus()}
       />
     </>
