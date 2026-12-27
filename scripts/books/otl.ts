@@ -1,9 +1,7 @@
 // One page of the JSON of the Open Textbook Library. It is written by others: nothing is taken as it is.
 // Its reviews and the biographies of authors are never read. See docs/sources.md.
 import type { Book } from "../../src/lib/books/types";
-import { plainText } from "../../src/lib/sources/gather";
-import { cleaned } from "../details";
-import { bookId, licenceName, linksOf, pageOf, scoreOf, topicsOfBook, yearOf } from "./rules";
+import { bookId, licenceName, linksOf, objects, pageOf, scoreOf, textOf, topicsOfBook, yearOf } from "./rules";
 
 const mostAuthors = 10;
 /** A page of the library has 10 rows, and it has about 200 pages. Far more is not to be believed. */
@@ -14,15 +12,6 @@ const kinds = new Map<unknown, string>([
   ["eBook", "ebook"],
   ["Online", "online"],
 ]);
-
-/** A value of the source as it may be published: plain, visible and short, or `null`. */
-const textOf = (value: unknown) => (typeof value === "string" ? cleaned(plainText(value)) : null);
-
-/** The objects of a list; anything else is left out. */
-const objects = (value: unknown) =>
-  (Array.isArray(value) ? value : []).filter(
-    (one): one is Record<string, unknown> => typeof one === "object" && one !== null,
-  );
 
 /** The book of a row, or `null` for one that is not taken. */
 function bookOf(row: Record<string, unknown>, now: Date): Book | null {

@@ -81,7 +81,7 @@ repository active, as its comment says.
 | `licenceName` there | `(value: unknown) => string \| null`, for the words of the textbook library | 01 | 01 |
 | `bookId` there | `(source: BookSource, key: string) => string` | 01 | 02 |
 | `.books/` | the folder of remembered books, one file for each source: `otl.json`, `openstax.json`, `fpb.json` | 01 | 02 |
-| `allBooks` in `scripts/books/store.ts` | `(folder: string, excluded: string[]) => Promise<Book[]>` | 01 | 02 |
+| `allBooks` in `scripts/books/store.ts` | `(folder: string, excluded: Excluded[]) => Promise<Book[]>`, `Excluded` an id or `{ title, author? }` | 01 | 02 |
 
 ## Tasks
 

@@ -210,14 +210,14 @@ word; no test holds the call that publishes the books; a source can grow the boo
 
 **New steps:**
 
-- [ ] **Step 7: A missing memory is said.** When `.books/otl.json` is absent, `npm run books` warns
+- [x] **Step 7: A missing memory is said.** When `.books/otl.json` is absent, `npm run books` warns
   that there is no memory and it starts anew. Test first.
-- [ ] **Step 8: Hold the publishing call.** A test fails when `scripts/fetch-events.ts` stops
+- [x] **Step 8: Hold the publishing call.** A test fails when `scripts/fetch-events.ts` stops
   writing `books.json`, or does so with another folder, excluded list or target.
-- [ ] **Step 9: Limits.** `otlBooks` throws on more than 50 rows or `total_pages` above 1,000. The
+- [x] **Step 9: Limits.** `otlBooks` throws on more than 50 rows or `total_pages` above 1,000. The
   books remembered and published are at most 10,000: above it `writeBooks` writes nothing and
   returns a problem, and a cache file over the limit is not taken as it is. Tests first.
-- [ ] **Step 10: A book not seen for 30 days leaves.** Each remembered book holds the time it was
+- [x] **Step 10: A book not seen for 30 days leaves.** Each remembered book holds the time it was
   last seen. When a round finishes, a book that this round did not see and that was last seen more
   than 30 days before is dropped, also when the round saw too few or passed a page over, provided a
   page was read successfully in the last 30 days. A book without that time counts as seen now.

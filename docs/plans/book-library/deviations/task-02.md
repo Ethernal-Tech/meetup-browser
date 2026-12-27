@@ -1,0 +1,35 @@
+# Task 02 deviations
+
+- Decided (class 4): the weekly files hold `readAt` as an ISO date and `seenAt` for each book. Evidence: `readFiles` of task 01 takes only a date string; the 30-day rule needs a time per book. Undo: restore the Interfaces line.
+- Decided (class 4): merging and the excluded ids happen where `books.json` is built (`booksOf`). Evidence: `writeBooks` does not call `allBooks`. Undo: restore the line.
+- Decided (class 4): the OpenStax reader has its own licence function and takes the year from the first four characters. Evidence: `licenceName` and `yearOf` in `scripts/books/rules.ts`. Undo: restore the line.
+- Decided (class 4): a complete weekly read joins the remembered books, and an unseen one leaves after 30 days, also when the read saw fewer than half. Evidence: the owner's choice of 30 days (27 December 2026) and the rule of task 01. Undo: make a successful read replace the file.
+- Decided (class 3): each source has its own share of 10,000 books (textbooks 4,000, OpenStax 1,000, programming 5,000), and only a source over its share is left out. Evidence: 2,061 textbooks, 73 live OpenStax books, about 2,800 programming entries. Undo: change the constants.
+- Decided (class 3): no weekly request after 70 minutes of the run. Evidence: the job's limit of 90 minutes and up to 40 seconds a request. Undo: change the constant.
+- Decided (class 4): titles keep `+` and `#` when compared. Evidence: "C", "C++" and "C#" are different books. Undo: remove them from the title rule.
+- Decided (class 4): `npm run books` also prints a count for each source. Evidence: Step 5 expects two counts. Undo: remove the line.
+- Decided (class 3): `scripts/books/otl.ts` and `rules.ts` changed outside Touches: shared helpers moved into `rules.ts`, no change in behaviour. Evidence: both new readers need them; `otl.test.ts` passes unchanged. Undo: copy the helpers back.
+- Decided (class 3): an `http://creativecommons.org` licence address counts like `https`. Evidence: the rule names no scheme and the address is never linked. Undo: require `https:` in `licenceOf`.
+- Decided (class 3): a school is not a last name, and text after " at " is ignored. Evidence: two different books were merged by "University" in the live run. Undo: remove `institutions` and the split in `scripts/books/merge.ts`.
+- Decided (class 4): "et al." and suffixes such as Jr. are not last names, and authors joined by "and" or "&" are split. Evidence: two "et al." authors would share "al". Undo: remove those lines in `merge.ts`.
+- Decided (class 3): a list file with no entry, or an OpenStax list with no live book, fails the read even when books are remembered. Evidence: S19. Undo: return an empty list instead of throwing.
+- Decided (class 3): one bracket is one note, so `(HTML, CC BY)` gives no licence. Evidence: "any other note gives none". Undo: split notes at commas in `fpb.ts`.
+- Decided (class 4): licence names drop the version. Evidence: the textbook names have none. Undo: keep the version group.
+- Decided (class 4): backslash-escaped marks in titles are unescaped, and indented entries count. Evidence: the live lists. Undo: narrow `bookOf` and the `trim` in `fpb.ts`.
+- Decided (class 4): within one source the lowest id is the kept book. Evidence: S23 needs a result that does not depend on order. Undo: change the sort in `oneOf`.
+- Decided (class 4): the programming lists are read before OpenStax. Evidence: 2 requests against 74. Undo: swap `weeklySources`.
+- Decided (class 4): a `readAt` in the future counts as due. Evidence: the source would never be read again. Undo: drop `age >= 0`.
+- Decided (class 4): a weekly answer may be at most 10 MB. Evidence: the list data is under 1 MB. Undo: change `largest` in `scripts/read-books.ts`.
+- The removal list also takes entries of a title and an author, and a matching book is left out under any id. Why: a removed book came back once its listing left the memory (code review finding 1). Approved by: the owner, 27 December 2026.
+- Decided (class 3): such an entry also leaves out a listing of that title that names no author. Evidence: the owner's aim that a removal holds; 629 of the programming entries name none. Undo: require a shared last name.
+- Decided (class 3): names with university, institute or college are compared whole. Evidence: a removal naming a school must be able to match. Undo: take the three words out of `groupWords`.
+- Decided (class 3): a removal entry with an unknown key, a title of punctuation only or an author that gives no name is a wrong shape. Evidence: a misspelled `author` would remove every book of that title. Undo: relax `isExcluded` in `merge.ts`.
+- Decided (class 3): a listing whose authors give no name counts as having none for removal. Evidence: it cannot be told apart. Undo: check `book.authors.length` in `removedBy`.
+- Decided (class 4): "contributors" or "others" alone name nobody, and a trailing "and contributors" is cut off. Evidence: "X and contributors" and "Y and contributors" are not one author. Undo: remove `andOthers` and `nobody`.
+- Decided (class 4): books without authors that join no group still merge among themselves by address or host. Evidence: two copies of one book should stay one. Undo: leave each alone in `groupsOfTitle`.
+- Decided (class 4): one book per id also where `books.json` is built. Evidence: the share is counted there too. Undo: apply `ownBooks` only in `loadWeekly`.
+- Decided (class 3): one more review round. Evidence: round 2 found new findings. Undo: stop the task after it.
+- Decided (class 3): that a removal can miss when sources name different authors is settled in the text, not in the form of the entry: leave out `author` for such a book. Evidence: the owner's chosen form already allows it. Undo: hold the addresses in the entry.
+- Decided (class 3): a removal by "Other University" also takes a same-title book of "Sample University", as removal compares last words widely. Evidence: a removal should rather take too much than miss; `docs/sources.md` says so. Undo: narrow `wideNamesIn`.
+- Decided (class 3): an author text that gives no name for merging gives none for removal. Evidence: "et al." would become a name. Undo: drop the first check in `wideNamesIn`.
+- Decided (class 4): for removal only words before " at " are read as people, the whole text is compared too, and the 20-name limit does not apply. Evidence: a removal should not miss a person. Undo: edit `wideNamesIn` and `removedBy`.

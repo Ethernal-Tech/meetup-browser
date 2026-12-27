@@ -6,8 +6,8 @@ reading, not legal advice.
 
 A source is read only when it stands under "Used". Everything else needs the permission of its owner,
 except the "Pages of organizers" and the "Books" below. One site gets at most one request in a second,
-and the site of the books at most one in 120 seconds. `npm run sources:check` shows what each source of
-events gives.
+and open.umn.edu at most one in 120 seconds. `npm run sources:check` shows what each source of events
+gives.
 
 ## Used
 
@@ -70,12 +70,56 @@ see it, as the round before did not, unless that round saw fewer than half of th
 page over. In any case it leaves when a round ends more than 30 days after it was last seen, provided
 a page of the library was read in the last 30 days.
 
+[OpenStax](https://openstax.org/) and
+[Free Programming Books](https://github.com/EbookFoundation/free-programming-books) are read whole by
+the same job, each once a week, with at most one request in a second. A source that cannot be read is
+asked again the next day.
+
+Of OpenStax we take facts and links only: the title, authors, year, licence, subjects and links of
+each live English book, as its CMS gives them
+([`robots.txt`](https://openstax.org/robots.txt) allows that). Its
+[terms of use](https://openstax.org/tos) reserve its other text and its covers, so we take no
+description and no cover. Each book has its own Creative Commons licence. We name OpenStax and link
+the page of the book there.
+
+Free Programming Books is [CC BY 4.0](https://github.com/EbookFoundation/free-programming-books/blob/main/LICENSE):
+we credit it, link it and say that we changed the form. Of its two lists of subjects and programming
+languages we take the title, authors, licence, headings (to choose our topics) and links. Its links
+lead to sites that we do not check one by one, so a book is removed on request.
+
+A book that more than one source lists is shown once, with all of them named. A book of a weekly
+source that the source no longer lists leaves with the first read more than 30 days after it was last
+seen; while the source cannot be read, no book of it leaves. Of the textbooks at most 4,000 are
+remembered, of OpenStax 1,000 and of the programming books 5,000.
+
 To start the memory anew, delete the caches whose keys start with `books-` (on GitHub: Actions, then
 Caches). The next run of `books.yml` reads from the first page, and until it has run the site is
 published without books.
 
-A book is removed on request by adding its `id` in `books.json` to
-[`data/library-excluded.json`](../data/library-excluded.json). The next publishing leaves it out.
+A book is removed on request by adding an entry to
+[`data/library-excluded.json`](../data/library-excluded.json), with the title and one author as
+`books.json` writes them:
+
+```json
+[{ "title": "The Title of the Book", "author": "Ada Example" }]
+```
+
+The next publishing leaves out every listing of that title that names this author or no author, and
+whatever is shown as one book with such a listing. A listing that matches stays out also when the
+source that listed the book first is lost.
+
+- **A book with more than one source:** leave out `author`, or add an entry for each author that its
+  listings name. A listing that names only others is published again once the listings it was shown
+  with are lost.
+- **A namesake:** a listing without authors is left out by every entry of its title, and it can take
+  with it a book of that title by another author, the one it is shown as one with.
+- **Without `author`** every book of that title is left out.
+
+Titles are compared without case, punctuation or edition. Authors are compared by the whole name or
+by its last word, so an author such as "Sample University" also matches other universities.
+
+The `id` of a book in `books.json`, as a plain string, works too, but only while the listing with that
+id is remembered. A file of any other shape is a warning, and `books.json` is then not written.
 
 ## A risk that is accepted
 
