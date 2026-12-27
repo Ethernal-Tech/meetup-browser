@@ -1,19 +1,26 @@
-const PAUSE_MS = 1_000;
 const TIMEOUT_MS = 40_000;
 
 /** `largest` sets a lower limit for one answer. */
 export type Get = (url: string, limit?: { largest?: number }) => Promise<Buffer>;
 
-/** Reads pages, of one site never more than one in a second. */
-export function politeGet({ largest = 30_000_000 } = {}): Get {
-  const turns = new Map<string, Promise<unknown>>();
+/** Reads pages, of one site with `pause` milliseconds after each request before the next one. */
+export function politeGet({ largest = 30_000_000, pause = 1_000 } = {}): Get {
+  /** By the host, when the latest request to it ended. */
+  const turns = new Map<string, Promise<number | null>>();
   return (url, limit) => {
     const { hostname } = new URL(url);
-    const before = turns.get(hostname);
-    const answer = (before ?? Promise.resolve()).then(() => read(url, hostname, limit?.largest ?? largest));
+    const answer = (turns.get(hostname) ?? Promise.resolve(null)).then(async (ended) => {
+      // Waited only once another request is made, so that a pause never keeps a process running.
+      const left = ended === null ? 0 : Math.min(ended + pause - Date.now(), pause);
+      if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
+      return read(url, hostname, limit?.largest ?? largest);
+    });
     turns.set(
       hostname,
-      answer.catch(() => {}).then(() => new Promise((resolve) => setTimeout(resolve, PAUSE_MS))),
+      answer.then(
+        () => Date.now(),
+        () => Date.now(),
+      ),
     );
     return answer;
   };

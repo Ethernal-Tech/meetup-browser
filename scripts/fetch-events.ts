@@ -2,6 +2,7 @@
 // is nothing to show, so that the last ones stay.
 import path from "node:path";
 import { sortTopics } from "../src/lib/ai/sort";
+import { writeBooks } from "./books/store";
 import { combine } from "./combine";
 import { detailsOrNone, withDetails } from "./details";
 import { politeGet } from "./get";
@@ -73,6 +74,15 @@ if (key) {
 }
 // After the events: if this fails, the next refresh only compares with older ones.
 await writeKept(keptFile, kept);
+// The books that `npm run books` remembered, without a request to their sources. It never fails.
+for (const problem of await writeBooks(
+  path.join(root, ".books"),
+  path.join(root, "data/library-excluded.json"),
+  path.join(root, "public/data/books.json"),
+  now,
+)) {
+  console.log(`${warning}${problem}`);
+}
 console.log(
   `${toSort(upcoming, past, remembered).length} events not sorted by the AI. ` +
     `${upcoming.length} events to come and ${past.length} over, ` +

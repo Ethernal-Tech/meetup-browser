@@ -8,6 +8,8 @@ playwright-report
 # The events, written by `npm run data`
 .data
 public/data
+# The books that were read, kept by `npm run books`
+.books/
 # Keys and settings of one person
 .env
 .env.*

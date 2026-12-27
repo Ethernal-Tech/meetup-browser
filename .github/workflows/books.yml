@@ -1,0 +1,45 @@
+name: Books
+
+on:
+  # Reads the next part of the books every day.
+  schedule:
+    - cron: "47 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs at once would ask a source too often.
+concurrency:
+  group: books
+  cancel-in-progress: false
+
+jobs:
+  read:
+    # The cache of another branch would not reach the job that publishes.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # A run asks for no page after 55 minutes.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # What was read before: a round takes many runs.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .books
+          key: books-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: books-
+      - run: npm ci --ignore-scripts
+      - run: npm run books
+      # Also after a failure: what was read took up to an hour.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() }}
+        with:
+          path: .books
+          key: books-${{ github.run_id }}-${{ github.run_attempt }}

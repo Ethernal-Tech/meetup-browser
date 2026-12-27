@@ -70,3 +70,20 @@ test("one answer may be given a lower limit", async () => {
   await expect(small).rejects.toThrow("too large");
   expect((await large).length).toBe(100);
 });
+
+test("waits after every request", async () => {
+  let first = true;
+  const calls = answers(() => {
+    const status = first ? 503 : 200;
+    first = false;
+    return new Response("text", { status });
+  });
+  const start = Date.now();
+  const get = politeGet({ pause: 120_000 });
+  const settled = Promise.allSettled([1, 2, 3].map((n) => get(`https://a.dev/${n}`)));
+  await vi.runAllTimersAsync();
+  await settled;
+  expect(calls.map(({ at }) => at - start)).toEqual([0, 120_000, 240_000]);
+  // Nothing is left that would keep the process running.
+  expect(vi.getTimerCount()).toBe(0);
+});
