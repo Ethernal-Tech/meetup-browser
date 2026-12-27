@@ -20,6 +20,8 @@ const pause = 120_000;
 const mostTime = 55 * 60_000;
 /** A page on which this many runs failed is passed over. */
 const mostFailures = 3;
+/** The most books remembered of a source, and published of all. Some 2,500 are to be expected of each. */
+const mostBooks = 10_000;
 const oldAfter = 14 * 86_400_000;
 
 type Remembered = Book & {
@@ -68,8 +70,8 @@ function isRemembered(value: unknown): value is Remembered {
   return typeof id === "string" && isCount(seen);
 }
 
-/** `lost` says that there is a file and it cannot be read. */
-async function load(file: string, now: number): Promise<{ memory: Memory; lost: boolean }> {
+/** `found` is `lost` when there is a file and it cannot be read, or holds more than can be. */
+async function load(file: string, now: number): Promise<{ memory: Memory; found: "read" | "none" | "lost" }> {
   const fresh: Memory = {
     page: 1,
     round: 1,
@@ -85,7 +87,7 @@ async function load(file: string, now: number): Promise<{ memory: Memory; lost: 
     const read = JSON.parse(await readFile(file, "utf8")) as Partial<Record<keyof Memory, unknown>>;
     const { page, round, failures, askedAt, pages, before, books } = read;
     if (!isCount(page) || page < 1 || !isCount(round) || !isCount(failures)) throw new Error("another form");
-    if (!Array.isArray(books) || !books.every(isRemembered)) throw new Error("another form");
+    if (!Array.isArray(books) || books.length > mostBooks || !books.every(isRemembered)) throw new Error("another form");
     const memory: Memory = {
       page,
       round,
@@ -98,18 +100,24 @@ async function load(file: string, now: number): Promise<{ memory: Memory; lost: 
       before: isCount(before) ? before : books.length,
       books,
     };
-    return { memory, lost: false };
+    return { memory, found: "read" };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { memory: fresh, lost: false };
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { memory: fresh, found: "none" };
     // When the last request was made is lost too.
-    return { memory: { ...fresh, askedAt: now }, lost: true };
+    return { memory: { ...fresh, askedAt: now }, found: "lost" };
   }
 }
 
-function remember(memory: Memory, books: Book[]) {
+/** Gives the number of new books for which there was no room. */
+function remember(memory: Memory, books: Book[]): number {
   const known = new Map(memory.books.map((book) => [book.id, book]));
-  for (const book of books) known.set(book.id, { ...book, seen: memory.round });
+  let left = 0;
+  for (const book of books) {
+    if (!known.has(book.id) && known.size >= mostBooks) left += 1;
+    else known.set(book.id, { ...book, seen: memory.round });
+  }
   memory.books = [...known.values()];
+  return left;
 }
 
 /** Drops what two rounds did not see, unless the round cannot be trusted, and starts the next one. */
@@ -138,8 +146,10 @@ export async function readOtl(
 ): Promise<{ asked: number; page: number; round: number; problems: string[] }> {
   const file = path.join(folder, "otl.json");
   const started = now();
-  const { memory, lost } = await load(file, started);
-  const problems = lost ? ["otl: the memory cannot be read, so the remembered books are lost"] : [];
+  const { memory, found } = await load(file, started);
+  const problems: string[] = [];
+  if (found === "none") problems.push("otl: there is no memory, so it starts anew");
+  if (found === "lost") problems.push("otl: the memory cannot be read, so the remembered books are lost");
   let asked = 0;
   while (asked < limit) {
     const { page } = memory;
@@ -169,7 +179,8 @@ export async function readOtl(
       memory.askedAt = now();
       memory.readAt = new Date(now()).toISOString();
       memory.pages = read.pages;
-      remember(memory, read.books);
+      const noRoom = remember(memory, read.books);
+      if (noRoom > 0) problems.push(`otl: ${noRoom} new books are not remembered, as no more than ${mostBooks} are`);
     }
     memory.failures = 0;
     memory.page = page + 1;
@@ -184,8 +195,9 @@ export async function readOtl(
 interface SourceFile {
   source: BookSource;
   readAt: string | null;
-  /** `null` when the file cannot be read */
+  /** `null` when the file cannot be read, or holds too many */
   books: unknown[] | null;
+  tooMany?: boolean;
 }
 
 /** The files of `.books/` that are there. */
@@ -195,7 +207,8 @@ async function readFiles(folder: string): Promise<SourceFile[]> {
     try {
       const read = JSON.parse(await readFile(path.join(folder, `${source}.json`), "utf8")) as Partial<SourceFile>;
       if (!Array.isArray(read?.books)) throw new Error("another form");
-      files.push({ source, readAt: timeOf(read.readAt), books: read.books });
+      const tooMany = read.books.length > mostBooks;
+      files.push({ source, readAt: timeOf(read.readAt), books: tooMany ? null : read.books, tooMany });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") files.push({ source, readAt: null, books: null });
     }
@@ -278,12 +291,18 @@ export async function writeBooks(folder: string, excludedFile: string, target: s
   const problems: string[] = [];
   try {
     const files = await readFiles(folder);
-    problems.push(...files.filter(({ books }) => books === null).map(({ source }) => `${source}.json cannot be read`));
+    for (const { source, books, tooMany } of files) {
+      if (books !== null) continue;
+      problems.push(tooMany ? `${source}.json holds more than ${mostBooks} books` : `${source}.json cannot be read`);
+    }
     problems.push(...oldOnes(files, now));
     const excluded = await readExcluded(excludedFile);
     // Without the list, a book that was removed on request would come back.
     if (!excluded) return [...problems, `${path.basename(excludedFile)} is no list of ids, so books.json is not written`];
     const books = booksOf(files, excluded, now);
+    if (books.length > mostBooks || files.some(({ tooMany }) => tooMany)) {
+      return [...problems, `more than ${mostBooks} books, so books.json is not written`];
+    }
     const times = files.flatMap(({ readAt }) => (readAt === null ? [] : [Date.parse(readAt)]));
     if (books.length > 0 && times.length > 0) {
       await replace(target, { readAt: new Date(Math.max(...times)).toISOString(), books });

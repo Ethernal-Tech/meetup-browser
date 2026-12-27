@@ -158,3 +158,10 @@ test("cleans authors and numbers", () => {
   expect(one({ copyright_year: 2027 }).year).toBe(2027);
   expect(one({ copyright_year: 1900 }).year).toBe(1900);
 });
+
+test("refuses a page over the limits", () => {
+  const rows = (count: number) => Array.from({ length: count }, (_, i) => raw({ id: i + 1 }));
+  expect(otlBooks(page(rows(50), 1000), now)).toMatchObject({ pages: 1000, books: { length: 50 } });
+  expect(() => otlBooks(page(rows(51)), now)).toThrow("more than 50 rows");
+  expect(() => otlBooks(page([], 1001), now)).toThrow("more than 1000 pages");
+});

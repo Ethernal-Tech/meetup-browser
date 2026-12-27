@@ -6,6 +6,9 @@ import { cleaned } from "../details";
 import { bookId, licenceName, linksOf, pageOf, scoreOf, topicsOfBook, yearOf } from "./rules";
 
 const mostAuthors = 10;
+/** A page of the library has 10 rows, and it has about 200 pages. Far more is not to be believed. */
+const mostRows = 50;
+const mostPages = 1000;
 const kinds = new Map<unknown, string>([
   ["PDF", "pdf"],
   ["eBook", "ebook"],
@@ -61,6 +64,8 @@ export function otlBooks(body: Buffer, now: Date = new Date()): { books: Book[];
   if (!Array.isArray(answer?.data) || typeof pages !== "number" || !Number.isSafeInteger(pages) || pages < 1) {
     throw new Error("the page has another shape");
   }
+  if (answer.data.length > mostRows) throw new Error(`the page has more than ${mostRows} rows`);
+  if (pages > mostPages) throw new Error(`the library says it has more than ${mostPages} pages`);
   const books = objects(answer.data)
     .map((row) => bookOf(row, now))
     .filter((book) => book !== null);

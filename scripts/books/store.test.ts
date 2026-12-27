@@ -261,8 +261,9 @@ test("ends a round that shrank", async () => {
 test("quotes what a failed page said", async () => {
   const site = library({ fail: () => "::stop-commands::x\n##[error]" });
   const { problems } = await run(site);
-  expect(problems).toHaveLength(1);
-  const failed = problems[0]!;
+  // After the warning that there was no memory.
+  expect(problems).toHaveLength(2);
+  const failed = problems[1]!;
   expect(failed).not.toContain("\n");
   expect(failed).not.toContain("##[");
   // The message of the parser, which holds what the source sent, is one quoted text at the end.
@@ -439,4 +440,53 @@ test("remembers the time of a failed request", async () => {
     await run(site, 1);
     expect(site.at[1]! - site.at[0]!).toBe(121_000);
   }
+});
+
+test("says when there is no memory", async () => {
+  const none = "otl: there is no memory, so it starts anew";
+  const site = library();
+  expect((await run(site, 0)).problems).toEqual([none]);
+  const first = await run(site, 1);
+  expect(first.problems).toEqual([none]);
+  // Nothing is known of a request before, so none is waited for.
+  expect(waits).toEqual([]);
+  expect((await run(site, 1)).problems).toEqual([]);
+});
+
+const many = (count: number, over: Record<string, unknown> = {}) => range(1, count).map((n) => kept(n, over));
+
+test("remembers at most 10,000 books", async () => {
+  await put("otl.json", state({ round: 2, readAt, before: 9999, books: many(9999) }));
+  // One known, and two new ones for which there is room for one.
+  const site = library({ books: () => [1, 20_001, 20_002] });
+  const { problems } = await run(site, 1);
+  expect(problems).toEqual(["otl: 1 new books are not remembered, as no more than 10000 are"]);
+  const books = (await memory()).books as (Book & { seen: number })[];
+  expect(books).toHaveLength(10_000);
+  expect(books.at(-1)!.id).toBe(id(20_001));
+  expect(books[0]).toMatchObject({ id: id(1), seen: 2 });
+});
+
+test("does not take a cache over the limit", async () => {
+  await put("otl.json", state({ readAt, books: many(10_001) }));
+  const { problems, list } = await written();
+  expect(list).toBeNull();
+  expect(problems).toContain("otl.json holds more than 10000 books");
+  expect(problems.join()).toContain("books.json is not written");
+  expect(await allBooks(folder, [])).toEqual([]);
+  const site = library();
+  expect((await run(site, 1)).problems.join()).toContain("remembered books are lost");
+  expect(await ids()).toEqual([id(1)]);
+});
+
+test("publishes at most 10,000 books", async () => {
+  await put("otl.json", state({ readAt, books: many(5000) }));
+  const openstax = (count: number) =>
+    range(1, count).map((n) => ({ ...kept(n), id: bookId("openstax", String(n)), source: "openstax", page: null }));
+  await put("openstax.json", { readAt, books: openstax(5001) });
+  const over = await written();
+  expect(over.list).toBeNull();
+  expect(over.problems).toEqual(["more than 10000 books, so books.json is not written"]);
+  await put("openstax.json", { readAt, books: openstax(5000) });
+  expect((await written()).list!.books).toHaveLength(10_000);
 });
