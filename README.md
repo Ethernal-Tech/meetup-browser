@@ -16,7 +16,7 @@ There is no server: the page is only files on GitHub Pages. It is made like
 
 ## Ask AI
 
-Beside the heading of the list, say what you are after or how you want to grow. A panel opens with
+Under the introduction of the list, say what you are after or how you want to grow. A panel opens with
 the answer, which sets the filters of the list or picks events and says why. Back returns to what was
 there before. The AI can be wrong: check the event's own page.
 

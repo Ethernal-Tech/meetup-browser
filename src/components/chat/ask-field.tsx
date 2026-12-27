@@ -5,7 +5,7 @@ import { MOST_QUESTION } from "@/lib/ai/chat";
 import { Busy } from "./busy";
 import type { Chat } from "./use-chat";
 
-/** The field beside the heading of the list. While the panel is closed, it leads back to it. */
+/** The field under the introduction of the list. While the panel is closed, it leads back to it. */
 export function AskField({ chat, disabled, ref }: { chat: Chat; disabled: boolean; ref: Ref<HTMLInputElement> }) {
   const [text, setText] = useState("");
   const submit = (event: FormEvent) => {
@@ -15,7 +15,7 @@ export function AskField({ chat, disabled, ref }: { chat: Chat; disabled: boolea
   const closed = chat.panel === "closed" && (chat.turns.length > 0 || chat.pending !== null);
 
   return (
-    <div className="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-2">
+    <div className="mt-3 mb-4 flex max-w-2xl flex-wrap items-center gap-2">
       <form className="flex min-w-0 flex-1 basis-64 gap-2" onSubmit={submit}>
         <input
           ref={ref}

@@ -233,11 +233,18 @@ test("without a question nothing changes", async ({ page }) => {
   const hosts = watchHosts(page);
   await open(page);
   await expect(titles(page)).toHaveText(all);
-  const heading = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
-  const asking = (await field(page).boundingBox())!;
-  expect(asking.x).toBeGreaterThan(heading.x + heading.width);
-  expect(asking.y).toBeLessThan(heading.y + heading.height);
-  expect((await page.locator("tbody tr").first().boundingBox())!.y).toBeLessThan(400);
+  // The field stands right after the introduction, in line with the heading.
+  const intro = page.getByText("Find meetups and conferences on technology");
+  const asksUnderIntro = async () => {
+    const heading = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+    const above = (await intro.boundingBox())!;
+    const asking = (await field(page).boundingBox())!;
+    expect(asking.x).toBeCloseTo(heading.x, 0);
+    expect(asking.y).toBeGreaterThanOrEqual(above.y + above.height);
+    expect(asking.y - (above.y + above.height)).toBeLessThanOrEqual(16);
+  };
+  await asksUnderIntro();
+  expect((await page.locator("tbody tr").first().boundingBox())!.y).toBeLessThan(440);
   await expect(panel(page)).toHaveCount(0);
   await expect(showChat(page)).toHaveCount(0);
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "Privacy" })).toHaveAttribute(
@@ -247,8 +254,7 @@ test("without a question nothing changes", async ({ page }) => {
   expect(hosts).not.toContain(google);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  const above = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
-  expect((await field(page).boundingBox())!.y).toBeGreaterThanOrEqual(above.y + above.height);
+  await asksUnderIntro();
   expect(await extraOf(page)).toBe(0);
 });
 
@@ -864,6 +870,29 @@ test("the chat beside the details of an event", async ({ page }) => {
   await expect(details).toBeVisible();
   await expect(titles(page)).toHaveText(["Rust evening", "Cloud summit"]);
 });
+
+for (const width of [390, 1024, 1700]) {
+  test(`the details of an event beside the chat at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await open(page, [picks(1, 3)]);
+    await askFirst(page);
+    await expect(log(page)).toContainText("Look at these.");
+    // On a phone the chat fills the screen, and the list is reached from it.
+    if (width < 1024) await inPanel(page, "Show in the list").click();
+    const opener = button(page, "Details: Rust evening");
+    await opener.click();
+    const details = page.getByRole("dialog");
+    await expect(details.getByRole("button", { name: "Close" })).toBeFocused();
+    const box = (await details.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeCloseTo(width, 0);
+    await page.keyboard.press("Escape");
+    await expect(details).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await expect(panel(page)).toHaveCount(width < 1024 ? 0 : 1);
+    expect(await extraOf(page)).toBe(0);
+  });
+}
 
 test("screenshots", async ({ page }) => {
   test.skip(!process.env.SHOTS, "Only for looking at the page: SHOTS=1");

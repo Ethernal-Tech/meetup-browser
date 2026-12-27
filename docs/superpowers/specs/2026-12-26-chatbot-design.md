@@ -1,7 +1,8 @@
 # Chatbot: ask for events in your own words
 
 Status: approved by the owner on 26 December 2026. The same day, while planning, the owner moved the
-field beside the heading and chose that the panel lies over the list (see Approaches).
+field beside the heading and chose that the panel lies over the list (see Approaches). On 27 December
+2026, after trying the panel, the owner moved the field under the introduction.
 
 "**Decided**" marks what the owner chose. "**Proposed**" marks a call made while writing, which the
 owner can change before approving.
@@ -70,18 +71,19 @@ The work has failed, even if it runs, when:
 | B. A button and the panel | Nothing moves, many would not notice it |
 | C. The conversation above the list | Full width, but pushes the list down |
 
-**Where the field and the panel stand** (decided while planning). The first row of the list starts at
-387 px on a 1280 x 800 screen, so a row of its own for the field would push it beyond 400 px.
+**Where the field and the panel stand.** While planning, the field was put beside the heading, so that
+the first row of the list stayed at 387 px on a 1280 x 800 screen. After trying it, the owner chose a
+row under the introduction, which looks tidier; the first row then starts at 435 px.
 
 | Approach | Trade-off |
 | --- | --- |
-| Field beside the heading; panel over the list, beside it only when there is room (**chosen**) | No row is lost and the list keeps its form. The open panel covers the right columns |
-| Field in a row of its own | Wider field, the list starts about 55 px lower |
+| Field under the introduction; panel over the list, beside it only when there is room (**chosen**) | Heading, introduction and field read from top to bottom. The list starts 48 px lower on a wide screen. The open panel covers the right columns |
+| Field beside the heading | No row is lost, but the top of the page is less tidy |
 | Panel always beside the list | Nothing covered, but the list turns into cards below about 1700 px |
 
 ## The page
 
-- **Ask field.** **Decided.** Beside the heading of the list, and under it on a narrow screen:
+- **Ask field.** **Decided.** Right after the introduction of the list, at every width:
   "Describe what you want to find…", with a microphone button. Sending opens the panel.
 - **Panel "Ask AI"**, on the right. It holds the conversation, the chosen events with their reasons,
   the field for more questions, "About you", "New conversation", "Remove the key", a button that
@@ -258,7 +260,7 @@ The first is tried with a real key before the others are built.
 
 ## Done when
 
-- At 1280 x 800 the first row of the list still starts higher than 400 px.
+- At 1280 x 800 the first row of the list starts higher than 440 px.
 - Without a key the list works as today, and nothing goes to Google.
 - A question can end in filters or in picks that the list shows, and Back undoes it.
 - `npm test`, `npm run e2e`, `npm run typecheck` and `npm run lint` pass.

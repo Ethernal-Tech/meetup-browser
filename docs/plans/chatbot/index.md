@@ -128,7 +128,7 @@ This plan departs from it only as listed: no journal fragments, the repository k
 
 ## Plan done when
 
-- At 1280 x 800 the first row of the list still starts higher than 400 px.
+- At 1280 x 800 the first row of the list starts higher than 440 px.
 - Without a key the list works as before, and nothing goes to Google.
 - A question can end in filters or in picks that the list shows, and Back undoes it.
 - `npm test`, `npm run e2e`, `npm run typecheck` and `npm run lint` pass.

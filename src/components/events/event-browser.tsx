@@ -15,10 +15,10 @@ import { useEvents } from "./use-events";
 import { useQuery } from "./use-query";
 
 /**
- * The list with its filters. What it shows stands in the address. The heading, what stands under it
- * and the chat are there in every state of the list.
+ * The list with its filters. What it shows stands in the address. What is given to it, the heading
+ * and the introduction, stands above the field of the chat, and both are there in every state of the list.
  */
-export function EventBrowser({ heading, children }: { heading: ReactNode; children: ReactNode }) {
+export function EventBrowser({ children }: { children: ReactNode }) {
   const [query, change, close] = useQuery();
   const [upcoming, retryUpcoming] = useEvents("events", true);
   const viewing = query.pick.length > 0;
@@ -69,11 +69,8 @@ export function EventBrowser({ heading, children }: { heading: ReactNode; childr
   const field = useRef<HTMLInputElement>(null);
   const frame = (list: ReactNode) => (
     <>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        {heading}
-        <AskField chat={chat} disabled={!loaded || !clock} ref={field} />
-      </div>
       {children}
+      <AskField chat={chat} disabled={!loaded || !clock} ref={field} />
       {list}
       <ChatPanel
         chat={chat}

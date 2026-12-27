@@ -402,7 +402,7 @@ const extraOf = (page: Page) =>
 test("the table starts high", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page);
-  expect((await page.locator("tbody tr").first().boundingBox())!.y).toBeLessThan(400);
+  expect((await page.locator("tbody tr").first().boundingBox())!.y).toBeLessThan(440);
   await expect(page.getByLabel("Sort by")).toBeHidden();
 });
 

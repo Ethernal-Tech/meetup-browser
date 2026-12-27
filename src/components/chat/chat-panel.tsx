@@ -70,7 +70,7 @@ interface Props {
   chat: Chat;
   events: readonly MergedEvent[];
   zone: string;
-  /** The field beside the heading, where the focus goes back to. */
+  /** The field under the introduction, where the focus goes back to. */
   field: RefObject<HTMLInputElement | null>;
   /** Puts the focus on the list. */
   showList: () => void;
