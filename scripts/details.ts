@@ -53,7 +53,7 @@ const longOver = "0000-00-00";
  * A description as it may be published, or nothing. Entities can spell a tag, and invisible
  * characters can hide one until they are gone, so tags are taken out after both.
  */
-function cleaned(value: string): string | null {
+export function cleaned(value: string): string | null {
   try {
     const short = excerpt(value);
     // No "<" stays that could begin a tag.

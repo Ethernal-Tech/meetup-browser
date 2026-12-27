@@ -1,0 +1,295 @@
+// What was read of the sources of books, kept in `.books/`, and `books.json`, which is made of it.
+// The textbook library is read a part each day, a round of all its pages taking many runs.
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { Book, BookSource } from "../../src/lib/books/types";
+import { quoted } from "../../src/lib/events/new-event";
+import { topics, type TopicId } from "../../src/lib/events/topics";
+import { cleaned } from "../details";
+import type { Get } from "../get";
+import { otlBooks } from "./otl";
+import { linksOf, pageOf, scoreOf, yearOf } from "./rules";
+
+const sources: BookSource[] = ["otl", "openstax", "fpb"];
+const otlPage = "https://open.umn.edu/opentextbooks/textbooks.json?page=";
+/** The most pages of one run. */
+const mostPages = 25;
+/** Its robots.txt asks for this between two requests. */
+const pause = 120_000;
+/** A run asks for no page after this, so that the job ends in its time. */
+const mostTime = 55 * 60_000;
+/** A page on which this many runs failed is passed over. */
+const mostFailures = 3;
+const oldAfter = 14 * 86_400_000;
+
+type Remembered = Book & {
+  /** The round in which it was last seen */
+  seen: number;
+};
+
+/** `.books/otl.json` */
+interface Memory {
+  /** The next page to read */
+  page: number;
+  round: number;
+  /** Of the next page */
+  failures: number;
+  /** When the last request was made */
+  askedAt: number | null;
+  /** When a page was last read */
+  readAt: string | null;
+  /** As the last page that was read said */
+  pages: number | null;
+  /** Whether a page of this round was passed over */
+  passed: boolean;
+  /** How many books were remembered when this round started */
+  before: number;
+  books: Remembered[];
+}
+
+/** `BOOKS_PAGES` can only lower the pages of a run. */
+export function pageLimit(value: string | undefined): number {
+  return value !== undefined && /^\d{1,2}$/.test(value) && Number(value) <= mostPages ? Number(value) : mostPages;
+}
+
+/** A file is replaced only once it is written whole. */
+async function replace(file: string, content: unknown) {
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(`${file}.new`, JSON.stringify(content));
+  await rename(`${file}.new`, file);
+}
+
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+
+const timeOf = (value: unknown) => (typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null);
+
+function isRemembered(value: unknown): value is Remembered {
+  const { id, seen } = (value ?? {}) as Partial<Remembered>;
+  return typeof id === "string" && isCount(seen);
+}
+
+/** `lost` says that there is a file and it cannot be read. */
+async function load(file: string, now: number): Promise<{ memory: Memory; lost: boolean }> {
+  const fresh: Memory = {
+    page: 1,
+    round: 1,
+    failures: 0,
+    askedAt: null,
+    readAt: null,
+    pages: null,
+    passed: false,
+    before: 0,
+    books: [],
+  };
+  try {
+    const read = JSON.parse(await readFile(file, "utf8")) as Partial<Record<keyof Memory, unknown>>;
+    const { page, round, failures, askedAt, pages, before, books } = read;
+    if (!isCount(page) || page < 1 || !isCount(round) || !isCount(failures)) throw new Error("another form");
+    if (!Array.isArray(books) || !books.every(isRemembered)) throw new Error("another form");
+    const memory: Memory = {
+      page,
+      round,
+      failures,
+      // A time that cannot be read may be that of a request just made.
+      askedAt: askedAt === null ? null : typeof askedAt === "number" ? askedAt : now,
+      readAt: timeOf(read.readAt),
+      pages: isCount(pages) && pages > 0 ? pages : null,
+      passed: read.passed === true,
+      before: isCount(before) ? before : books.length,
+      books,
+    };
+    return { memory, lost: false };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { memory: fresh, lost: false };
+    // When the last request was made is lost too.
+    return { memory: { ...fresh, askedAt: now }, lost: true };
+  }
+}
+
+function remember(memory: Memory, books: Book[]) {
+  const known = new Map(memory.books.map((book) => [book.id, book]));
+  for (const book of books) known.set(book.id, { ...book, seen: memory.round });
+  memory.books = [...known.values()];
+}
+
+/** Drops what two rounds did not see, unless the round cannot be trusted, and starts the next one. */
+function finishRound(memory: Memory): string[] {
+  const { round, before, passed } = memory;
+  const seen = memory.books.filter((book) => book.seen === round).length;
+  // An answer can be odd, and must not empty the library.
+  const tooFew = seen * 2 < before;
+  if (!tooFew && !passed) memory.books = memory.books.filter((book) => book.seen >= round - 1);
+  memory.page = 1;
+  memory.round += 1;
+  memory.passed = false;
+  memory.before = memory.books.length;
+  return tooFew ? [`otl: round ${round} saw only ${seen} of ${before} remembered books, so none are dropped`] : [];
+}
+
+/** Reads the next pages of the textbook library, at most `limit` of them. */
+export async function readOtl(
+  folder: string,
+  get: Get,
+  {
+    limit,
+    now = Date.now,
+    wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  }: { limit: number; now?: () => number; wait?: (ms: number) => Promise<void> },
+): Promise<{ asked: number; page: number; round: number; problems: string[] }> {
+  const file = path.join(folder, "otl.json");
+  const started = now();
+  const { memory, lost } = await load(file, started);
+  const problems = lost ? ["otl: the memory cannot be read, so the remembered books are lost"] : [];
+  let asked = 0;
+  while (asked < limit) {
+    const { page } = memory;
+    if (memory.failures >= mostFailures) {
+      problems.push(`otl: page ${page} is passed over after ${mostFailures} failures`);
+      memory.passed = true;
+    } else {
+      // Also after the last request of an earlier run. Never longer, whatever the file says.
+      const left = memory.askedAt === null ? 0 : Math.min(Math.max(memory.askedAt + pause - now(), 0), pause);
+      if (now() + left - started >= mostTime) break;
+      if (left > 0) await wait(left);
+      // Before the request too: a run that is cut off has still asked.
+      memory.askedAt = now();
+      await replace(file, memory);
+      asked += 1;
+      let read: ReturnType<typeof otlBooks>;
+      try {
+        read = otlBooks(await get(`${otlPage}${page}`), new Date(now()));
+      } catch (error) {
+        memory.askedAt = now();
+        memory.failures += 1;
+        // The message can hold what the source sent.
+        problems.push(`otl: page ${page} failed: ${quoted((error as Error | undefined)?.message)}`);
+        await replace(file, memory);
+        break;
+      }
+      memory.askedAt = now();
+      memory.readAt = new Date(now()).toISOString();
+      memory.pages = read.pages;
+      remember(memory, read.books);
+    }
+    memory.failures = 0;
+    memory.page = page + 1;
+    const over = memory.pages !== null && memory.page > memory.pages;
+    if (over) problems.push(...finishRound(memory));
+    await replace(file, memory);
+    if (over) break;
+  }
+  return { asked, page: memory.page, round: memory.round, problems };
+}
+
+interface SourceFile {
+  source: BookSource;
+  readAt: string | null;
+  /** `null` when the file cannot be read */
+  books: unknown[] | null;
+}
+
+/** The files of `.books/` that are there. */
+async function readFiles(folder: string): Promise<SourceFile[]> {
+  const files: SourceFile[] = [];
+  for (const source of sources) {
+    try {
+      const read = JSON.parse(await readFile(path.join(folder, `${source}.json`), "utf8")) as Partial<SourceFile>;
+      if (!Array.isArray(read?.books)) throw new Error("another form");
+      files.push({ source, readAt: timeOf(read.readAt), books: read.books });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") files.push({ source, readAt: null, books: null });
+    }
+  }
+  return files;
+}
+
+/** A remembered book, checked again by the rules of today and made anew, or `null`. */
+function checked(value: unknown, source: BookSource, now: Date): Book | null {
+  const book = (value ?? {}) as Partial<Record<keyof Book, unknown>>;
+  const { id, title, authors, links, alsoIn } = book;
+  const given = book.topics;
+  if (typeof id !== "string" || !new RegExp(`^${source}-[0-9a-f]{12}$`).test(id) || book.source !== source) return null;
+  if (typeof title !== "string" || !Array.isArray(authors) || !Array.isArray(given) || !Array.isArray(links)) return null;
+  const text = (one: unknown) => (typeof one === "string" ? cleaned(one) : null);
+  const shownTitle = text(title);
+  const shownTopics = (Object.keys(topics) as TopicId[]).filter((topic) => given.includes(topic));
+  const shownLinks = linksOf(links.filter((link) => typeof link === "object" && link !== null));
+  if (!shownTitle || shownTopics.length === 0 || shownLinks.length === 0) return null;
+  return {
+    id,
+    title: shownTitle,
+    authors: authors
+      .map(text)
+      .filter((author) => author !== null)
+      .slice(0, 10),
+    year: yearOf(book.year, now),
+    topics: shownTopics,
+    licence: text(book.licence),
+    description: text(book.description),
+    ...scoreOf(book.rating, book.reviews),
+    links: shownLinks,
+    page: pageOf(book.page, source),
+    source,
+    alsoIn: sources.filter((other) => other !== source && Array.isArray(alsoIn) && alsoIn.includes(other)),
+  };
+}
+
+function booksOf(files: SourceFile[], excluded: string[], now: Date): Book[] {
+  const books = new Map<string, Book>();
+  const left = new Set(excluded);
+  for (const { source, books: remembered } of files) {
+    for (const value of remembered ?? []) {
+      const book = checked(value, source, now);
+      if (book && !left.has(book.id) && !books.has(book.id)) books.set(book.id, book);
+    }
+  }
+  return [...books.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+/** The remembered books that may be published, sorted by id. */
+export const allBooks = async (folder: string, excluded: string[]): Promise<Book[]> =>
+  booksOf(await readFiles(folder), excluded, new Date());
+
+function oldOnes(files: SourceFile[], now: Date): string[] {
+  return files.flatMap(({ source, readAt, books }) => {
+    if (books === null) return [];
+    if (readAt === null) return [`${source}: never read`];
+    const at = Date.parse(readAt);
+    return now.getTime() - at > oldAfter ? [`${source}: not read since ${new Date(at).toISOString().slice(0, 10)}`] : [];
+  });
+}
+
+/** The sources with no successful read in 14 days. */
+export const staleSources = async (folder: string, now: Date): Promise<string[]> =>
+  oldOnes(await readFiles(folder), now);
+
+/** The ids of the books that are not published, or `null` when the list cannot be read. */
+export async function readExcluded(file: string): Promise<string[] | null> {
+  try {
+    const read: unknown = JSON.parse(await readFile(file, "utf8"));
+    return Array.isArray(read) && read.every((id) => typeof id === "string") ? read : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes `books.json` from what is remembered. It never throws, so that the events are published. */
+export async function writeBooks(folder: string, excludedFile: string, target: string, now: Date): Promise<string[]> {
+  const problems: string[] = [];
+  try {
+    const files = await readFiles(folder);
+    problems.push(...files.filter(({ books }) => books === null).map(({ source }) => `${source}.json cannot be read`));
+    problems.push(...oldOnes(files, now));
+    const excluded = await readExcluded(excludedFile);
+    // Without the list, a book that was removed on request would come back.
+    if (!excluded) return [...problems, `${path.basename(excludedFile)} is no list of ids, so books.json is not written`];
+    const books = booksOf(files, excluded, now);
+    const times = files.flatMap(({ readAt }) => (readAt === null ? [] : [Date.parse(readAt)]));
+    if (books.length > 0 && times.length > 0) {
+      await replace(target, { readAt: new Date(Math.max(...times)).toISOString(), books });
+    }
+  } catch (error) {
+    problems.push(`books.json is not written: ${quoted((error as Error | undefined)?.message)}`);
+  }
+  return problems;
+}

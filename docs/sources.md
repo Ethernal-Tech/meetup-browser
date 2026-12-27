@@ -5,8 +5,9 @@ place, a short excerpt, a link back and the name of the source. Read on 25 Decem
 reading, not legal advice.
 
 A source is read only when it stands under "Used". Everything else needs the permission of its owner,
-except the "Pages of organizers" below. One site gets at most one request in a second.
-`npm run sources:check` shows what each source gives.
+except the "Pages of organizers" and the "Books" below. One site gets at most one request in a second,
+and the site of the books at most one in 120 seconds. `npm run sources:check` shows what each source of
+events gives.
 
 ## Used
 
@@ -49,6 +50,23 @@ previews of links, which is how we use it. This is our reading, not legal advice
 project accepted the risk on 26 December 2026. An organizer who asks is left out by adding their site
 to [`scripts/refused.ts`](../scripts/refused.ts); what was read of it before is dropped on the next
 run.
+
+## Books
+
+Read on 27 December 2026. The [Open Textbook Library](https://open.umn.edu/opentextbooks/) publishes
+its content under [CC BY 4.0](https://open.umn.edu/opentextbooks/license.xml), and its
+[`robots.txt`](https://open.umn.edu/robots.txt) asks for 120 seconds between requests. A job of its
+own, `books.yml`, reads its JSON once a day: at most 25 pages, and never more than one request in 120
+seconds.
+
+Of an English book on our topics it takes the title, authors, year, licence, subjects (to choose our
+topics), rating and number of reviews, a short excerpt of the description, and links. It stores and
+publishes no review and no biography, and downloads no book and no cover. Where a book is shown, we
+name the Open Textbook Library as its source, link the page of the book there and the licence, and say
+that we shortened the text.
+
+A book is removed on request by adding its `id` in `books.json` to
+[`data/library-excluded.json`](../data/library-excluded.json). The next publishing leaves it out.
 
 ## A risk that is accepted
 
