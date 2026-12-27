@@ -929,6 +929,102 @@ for (const width of [1280, 390]) {
   });
 }
 
+/** How many lines of text the field shows, and whether it has more than that. */
+const linesOf = (part: ReturnType<Page["locator"]>) =>
+  part.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const inside = element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    return { shown: inside / parseFloat(style.lineHeight), scrolls: element.scrollHeight > element.clientHeight };
+  });
+/** Whether a press of Enter with these marks is left to the field, which then makes a new line. */
+const leftToField = (part: ReturnType<Page["locator"]>, marks: { isComposing?: boolean; keyCode?: number }) =>
+  part.evaluate(
+    (element, init) => element.dispatchEvent(new KeyboardEvent("keydown", { ...init, key: "Enter", bubbles: true, cancelable: true })),
+    marks,
+  );
+
+for (const width of [1280, 390]) {
+  test(`the question takes several lines at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const sent = await open(page, [said("One."), said("Two.")]);
+    await askFirst(page);
+    await expect(log(page)).toContainText("One.");
+    const box = next(page);
+    const send = inPanel(page, "Send");
+    await expect(box).toHaveJSProperty("tagName", "TEXTAREA");
+    await expect(box).toHaveCSS("resize", "none");
+    const bottomsMeet = async () => {
+      const [of, by] = [await boxOf(box), await boxOf(send)];
+      expect(by.x).toBeGreaterThanOrEqual(of.x + of.width);
+      expect(by.y + by.height).toBeCloseTo(of.y + of.height, 0);
+    };
+
+    // At rest, two to three lines.
+    const rest = await linesOf(box);
+    expect(rest.shown).toBeGreaterThanOrEqual(2);
+    expect(rest.shown).toBeLessThanOrEqual(3);
+    expect(rest.scrolls).toBe(false);
+    await bottomsMeet();
+
+    // It grows with its text, up to a limit, and then scrolls.
+    await box.fill("line\n".repeat(4) + "line");
+    const grown = await linesOf(box);
+    expect(grown.shown).toBeCloseTo(5, 0);
+    expect(grown.scrolls).toBe(false);
+    await bottomsMeet();
+    await box.fill("line\n".repeat(30) + "line");
+    const most = await linesOf(box);
+    expect(most.shown).toBeLessThanOrEqual(8);
+    expect(most.scrolls).toBe(true);
+    await bottomsMeet();
+
+    // Shift+Enter makes a new line, Enter sends.
+    await box.fill("one");
+    await box.press("Shift+Enter");
+    await box.pressSequentially("two");
+    await expect(box).toHaveValue("one\ntwo");
+    expect(sent).toHaveLength(1);
+    await box.press("Enter");
+    await expect(log(page)).toContainText("Two.");
+    expect(askedOf(sent[1]!)).toBe("one\ntwo");
+    await expect(box).toHaveValue("");
+    expect((await linesOf(box)).shown).toBe(rest.shown);
+  });
+}
+
+test("Enter does not send while an input method composes", async ({ page }) => {
+  const sent = await open(page, [said("One.")]);
+  await askFirst(page);
+  await expect(log(page)).toContainText("One.");
+  await next(page).fill("composing");
+  expect(await leftToField(next(page), { isComposing: true })).toBe(true);
+  // Safari says this of the Enter that ends a composition.
+  expect(await leftToField(next(page), { keyCode: 229 })).toBe(true);
+  await page.waitForTimeout(300);
+  await expect(next(page)).toHaveValue("composing");
+  expect(sent).toHaveLength(1);
+});
+
+test.describe("on a phone", () => {
+  // A finger, and a keyboard on the screen that has no Shift+Enter.
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("Enter makes a new line, and Send sends", async ({ page }) => {
+    const sent = await open(page, [said("Sent.")]);
+    expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)).toBe(true);
+    await opener(page).click();
+    await save(page);
+    await field(page).fill("one");
+    await field(page).press("Enter");
+    await field(page).pressSequentially("two");
+    await expect(field(page)).toHaveValue("one\ntwo");
+    await expect(log(page)).toBeEmpty();
+    await inPanel(page, "Send").click();
+    await expect(log(page)).toContainText("Sent.");
+    expect(sent.map(askedOf)).toEqual(["one\ntwo"]);
+  });
+});
+
 test("an empty and a long question", async ({ page }) => {
   const sent = await open(page, [said("Long.")]);
   for (const empty of ["", "   "]) await ask(page, empty);

@@ -60,6 +60,9 @@ Rules of the page:
   the picks, the one field for a question, "New conversation", "Remove the key", and under the field
   "The AI can be wrong. Check the event's own page." The field reads "Describe what you want to find…"
   before the first question and "Ask more…" after it.
+- The field is a `textarea`, two lines high at rest, that grows with its text to six and then scrolls,
+  by CSS alone. "Send" stands at its bottom. Enter sends and Shift+Enter makes a new line; while an
+  input method composes, and with a coarse pointer, Enter makes a new line.
 - Without a key the panel shows the form at once; a question sent without one is kept and sent when
   the key is saved.
 - While the events are not there, a question can be typed and not sent.
@@ -135,6 +138,7 @@ planted instructions, with how to add that event to the local `public/data/event
 | S32 | interaction | Given no key, when the button is pressed, then the panel shows the form at once beside the field; a question sent without a key is kept and sent when the key is saved; the focus goes to the key or the field on a wide screen and to the panel on a narrow one | e2e `everything is entered in the panel` |
 | S33 | interaction | Given the end of the scroll, then the pagination, "Details", the sources and the footer are not under the button; it stands above the bar of the filter panel of a narrow screen and under an open menu of a column and the panel of an event | e2e `the button covers nothing`, `the details of an event beside the chat at 390 px` |
 | S34 | interaction | Given a question half typed, when Google refuses the key late, then the form returns and the focus and the text stay | e2e `a late refusal leaves the question that is being typed` |
+| S35 | interaction | Given the field of a question at 390 and 1280 px, then it is two lines high, grows to six and scrolls, "Send" at its bottom; Enter sends and Shift+Enter makes a new line; while composing, and with a coarse pointer, Enter makes a new line | e2e `the question takes several lines at … px`, `Enter does not send while an input method composes`, `Enter makes a new line, and Send sends` |
 
 ## Steps
 

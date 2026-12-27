@@ -92,7 +92,8 @@ floating button, which takes no row.
   ready" or "No answer". At the end of the page it covers nothing.
 - **Panel "Ask AI"**, on the right. Everything is entered here: the key and every question. It holds the
   conversation, the chosen events with their reasons, one field for questions ("Describe what you want
-  to find…" before the first one) with a microphone button, "About you", "New conversation", "Remove
+  to find…" before the first one), of several lines that grow with the text (**decided**: Enter sends,
+  Shift+Enter makes a new line, and on a phone Enter makes a new line), with a microphone button, "About you", "New conversation", "Remove
   the key" and a close button. Closing keeps the conversation until the page is reloaded.
 - **Decided.** From 1024 px of window width the panel lies over the right side of the list, which can
   still be used. From 1700 px there is room, and the page leaves the panel its own space, so nothing

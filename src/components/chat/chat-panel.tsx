@@ -66,6 +66,9 @@ function watchWidth(listener: () => void) {
 }
 const isWide = () => window.matchMedia(wide).matches;
 
+/** What Tab can reach in the panel. */
+const reachable = "a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)";
+
 interface Props {
   chat: Chat;
   events: readonly MergedEvent[];
@@ -91,7 +94,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   const panel = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const exchanges = useRef<HTMLDivElement>(null);
-  const questionField = useRef<HTMLInputElement>(null);
+  const questionField = useRef<HTMLTextAreaElement>(null);
   const keyField = useRef<HTMLInputElement>(null);
 
   /**
@@ -148,7 +151,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     if (event.key === "Escape") leave(chat.close);
     if (event.key !== "Tab" || !modal) return;
     // The focus goes round inside.
-    const all = [...panel.current!.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), input:not(:disabled)")];
+    const all = [...panel.current!.querySelectorAll<HTMLElement>(reachable)];
     const [edge, other] = event.shiftKey ? [all[0], all.at(-1)] : [all.at(-1), all[0]];
     if (document.activeElement !== edge && !(event.shiftKey && document.activeElement === panel.current)) return;
     event.preventDefault();
@@ -161,6 +164,18 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     chat.setDraft("");
     // Without a key, on to what the question waits for.
     if (!hasKey) focusStart();
+  };
+
+  /**
+   * Enter sends and Shift+Enter makes a new line. Enter makes a new line too while an input method
+   * composes a word, and on a phone or tablet, whose keyboard has no Shift+Enter.
+   */
+  const sendOnEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Safari says of the Enter that ends a composition only that its code is 229.
+    const composing = event.nativeEvent.isComposing || event.keyCode === 229;
+    if (event.key !== "Enter" || event.shiftKey || composing || window.matchMedia("(pointer: coarse)").matches) return;
+    event.preventDefault();
+    event.currentTarget.form!.requestSubmit();
   };
 
   /** What the button was for goes away, so the focus moves on. */
@@ -261,14 +276,14 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
         </button>
       </div>
 
-      <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
+      <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3">
         {first && (
           <p className="text-muted">
             Say what you are after or how you want to grow, such as “AI conferences near Serbia in spring”.
           </p>
         )}
         {/* Always here, so that a screen reader says what is added. */}
-        <div ref={exchanges} role="log" aria-label="Conversation" className="flex flex-col gap-4 empty:-mt-4">
+        <div ref={exchanges} role="log" aria-label="Conversation" className="flex flex-col gap-4 empty:-mt-3">
           {turns.map((turn) => (
             <div key={turn.id} className="flex flex-col gap-2">
               {asked(turn.asked)}
@@ -285,18 +300,20 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
         {!hasKey && <KeyForm ref={keyField} onSaved={chat.keySaved} />}
       </div>
 
-      <div className="border-t border-line px-4 pt-3 pb-2">
+      <div className="border-t border-line px-4 pt-2 pb-2">
         <form onSubmit={submit}>
-          <div className="flex gap-2">
-            <input
+          <div className="flex items-end gap-2">
+            {/* It grows with its text where the browser can size a field so; elsewhere it stays two lines. */}
+            <textarea
               ref={questionField}
-              type="text"
-              className="field min-w-0 flex-1"
+              rows={2}
+              className="field field-sizing-content max-h-[calc(6lh+0.75rem+2px)] min-h-[calc(2lh+0.75rem+2px)] min-w-0 flex-1 resize-none py-1.5"
               aria-label={first ? "Describe what you want to find" : "Next question"}
               placeholder={first ? "Describe what you want to find…" : "Ask more…"}
               maxLength={MOST_QUESTION}
               value={chat.draft}
               onChange={(event) => chat.setDraft(event.target.value)}
+              onKeyDown={sendOnEnter}
             />
             {/* Only faded: a button that turns `disabled` under the focus drops it, and Esc with it. */}
             <button
@@ -308,7 +325,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
             </button>
           </div>
           {/* On a phone the panel covers what the page itself says about them. */}
-          <p className="mt-2 text-sm text-muted">
+          <p className="mt-1.5 text-sm text-muted">
             {ready
               ? "The AI can be wrong. Check the event's own page."
               : "The events are not loaded, so nothing can be sent. Close this to see the list."}
