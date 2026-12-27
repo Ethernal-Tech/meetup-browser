@@ -47,6 +47,7 @@ Vitest 5.1.2, Playwright 1.66.1.
 | History and rules | top-level `system_instruction` (text); `input` may be steps `{type:"user_input"\|"model_output", content:[part]}`. Read in the docs, not tried with `v1` | https://aistudio.google.com/api-reference/interactions-api/create-interaction |
 | Audio part | `{type:"audio", data:<base64>, mime_type}`; `audio/webm`, `audio/ogg`, `audio/m4a` are listed, `audio/mp4` is not; a request is at most 20 MB | same, and https://aistudio.google.com/docs/audio |
 | Limits of a free key | not published | https://aistudio.google.com/docs/rate-limits |
+| Models of the chat (27 December 2026) | `gemini-3.5-flash-lite`, `gemini-3.8-flash` and `gemini-helium` have a free tier; `gemini-4-carbon` and `gemini-4-neon` do not; all take `thinking_level: "high"`. The flash-lite price was read only in a summary of the page. Not tried with a key; the docs show `v1beta`, the code calls `v1` | https://aistudio.google.com/docs/models, https://aistudio.google.com/docs/pricing, https://aistudio.google.com/docs/thinking |
 | Terms | only paid use for visitors from the EEA, Switzerland, the UK; 18 or older; professional or business use | https://ai.google.dev/gemini-api/terms |
 | Policy of the page | `connect-src` already allows Google's address | `scripts/policy.mjs` |
 | First row of the list | 387 px at 1280 x 800, list 1200 px wide | Playwright on the built site |

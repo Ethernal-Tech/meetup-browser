@@ -1149,6 +1149,16 @@ test("a model that may not be open to the key", async ({ page }) => {
   await expect(lines).toHaveCount(2);
 });
 
+// Google could answer so for a model that a key has no right to; the key is then taken for refused.
+test("a forbidden answer to another model names the model too", async ({ page }) => {
+  await open(page, [{ status: 403 }]);
+  await opener(page).click();
+  await modelSelect(page).selectOption("gemini-4-carbon");
+  await askFirst(page, "closed to the key");
+  await expect(log(page)).toContainText("Google refused the key.");
+  await expect(log(page).getByText(notOpen)).toHaveCount(1);
+});
+
 test("another model has two minutes", async ({ page }) => {
   await page.clock.install();
   const never = held();

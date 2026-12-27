@@ -44,11 +44,12 @@ function wordsFor({ reason, detail }: Failure, resent: boolean): string {
 
 /**
  * Whether no answer may come of the model that was chosen: any failure of another than the default,
- * unless it is about the key or the connection, or the visitor stopped it.
+ * unless it is about the key or the connection, or the visitor stopped it. A 403 counts, since it can
+ * be the model that the key may not use.
  */
 const mayBeTheModel = ({ model, failed }: Turn) =>
   model !== everydayModel &&
-  failed!.reason !== "key" &&
+  (failed!.reason !== "key" || failed!.detail.startsWith("HTTP 403")) &&
   failed!.detail !== "no response" &&
   failed!.detail !== "stopped";
 
