@@ -8,7 +8,7 @@ import { quoted } from "../../src/lib/events/new-event";
 import { cleaned } from "../details";
 import type { Get } from "../get";
 import { readFpb } from "./fpb";
-import { mergeBooks } from "./merge";
+import { isExcluded, mergeBooks, type Excluded } from "./merge";
 import { readOpenstax } from "./openstax";
 import { otlBooks } from "./otl";
 import { inFilterOrder, linksOf, pageOf, scoreOf, sources, yearOf } from "./rules";
@@ -225,11 +225,28 @@ export async function readOtl(
   return { asked, page: memory.page, round: memory.round, problems };
 }
 
+const isIdOf = (id: unknown, source: BookSource): id is string =>
+  typeof id === "string" && new RegExp(`^${source}-[0-9a-f]{12}$`).test(id);
+
+/** A weekly file is taken with one book for each id, and only ids of its own source. */
+function ownBooks<T>(books: T[], source: BookSource): T[] {
+  const found = new Map<string, T>();
+  for (const book of books) {
+    const { id } = (book ?? {}) as Partial<Book>;
+    if (isIdOf(id, source) && !found.has(id)) found.set(id, book);
+  }
+  return [...found.values()];
+}
+
 /** A remembered book of a weekly source. It is checked when `books.json` is made. */
 type Seen = Book & { seenAt: number };
 
 /** `.books/openstax.json` or `.books/fpb.json`. `lost` when there is a file and it cannot be read. */
-async function loadWeekly(file: string, now: number): Promise<{ readAt: string | null; books: Seen[]; lost: boolean }> {
+async function loadWeekly(
+  file: string,
+  source: BookSource,
+  now: number,
+): Promise<{ readAt: string | null; books: Seen[]; lost: boolean }> {
   try {
     const read = JSON.parse(await readFile(file, "utf8")) as { readAt?: unknown; books?: unknown } | null;
     const books: unknown = read?.books;
@@ -237,7 +254,7 @@ async function loadWeekly(file: string, now: number): Promise<{ readAt: string |
     if (!Array.isArray(books) || !books.every(hasId)) throw new Error("another form");
     return {
       readAt: timeOf(read?.readAt),
-      books: (books as Seen[]).map((book) => ({ ...book, seenAt: sightOf(book.seenAt, now) })),
+      books: ownBooks(books as Seen[], source).map((book) => ({ ...book, seenAt: sightOf(book.seenAt, now) })),
       lost: false,
     };
   } catch (error) {
@@ -258,7 +275,7 @@ async function readWeekly(
   const problems: string[] = [];
   try {
     const file = path.join(folder, `${source}.json`);
-    const memory = await loadWeekly(file, now());
+    const memory = await loadWeekly(file, source, now());
     if (memory.lost) problems.push(`${source}: the memory cannot be read, so it starts anew`);
     const age = memory.readAt === null ? null : now() - Date.parse(memory.readAt);
     // A time still to come would keep the source unread.
@@ -328,8 +345,9 @@ async function readFiles(folder: string): Promise<SourceFile[]> {
     try {
       const read = JSON.parse(await readFile(path.join(folder, `${source}.json`), "utf8")) as Partial<SourceFile>;
       if (!Array.isArray(read?.books)) throw new Error("another form");
-      const tooMany = read.books.length > shares[source];
-      files.push({ source, readAt: timeOf(read.readAt), books: tooMany ? null : read.books, tooMany });
+      const books = source === "otl" ? read.books : ownBooks(read.books, source);
+      const tooMany = books.length > shares[source];
+      files.push({ source, readAt: timeOf(read.readAt), books: tooMany ? null : books, tooMany });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") files.push({ source, readAt: null, books: null });
     }
@@ -342,7 +360,7 @@ function checked(value: unknown, source: BookSource, now: Date): Book | null {
   const book = (value ?? {}) as Partial<Record<keyof Book, unknown>>;
   const { id, title, authors, links, alsoIn } = book;
   const given = book.topics;
-  if (typeof id !== "string" || !new RegExp(`^${source}-[0-9a-f]{12}$`).test(id) || book.source !== source) return null;
+  if (!isIdOf(id, source) || book.source !== source) return null;
   if (typeof title !== "string" || !Array.isArray(authors) || !Array.isArray(given) || !Array.isArray(links)) return null;
   const text = (one: unknown) => (typeof one === "string" ? cleaned(one) : null);
   const shownTitle = text(title);
@@ -368,7 +386,7 @@ function checked(value: unknown, source: BookSource, now: Date): Book | null {
   };
 }
 
-function booksOf(files: SourceFile[], excluded: string[], now: Date): Book[] {
+function booksOf(files: SourceFile[], excluded: Excluded[], now: Date): Book[] {
   const books = new Map<string, Book>();
   for (const { source, books: remembered } of files) {
     for (const value of remembered ?? []) {
@@ -376,12 +394,12 @@ function booksOf(files: SourceFile[], excluded: string[], now: Date): Book[] {
       if (book && !books.has(book.id)) books.set(book.id, book);
     }
   }
-  // The merge sees the excluded books too: with one of them, those that are one with it leave.
+  // The merge sees the removed books too: with one of them, those that are one with it leave.
   return mergeBooks([...books.values()], new Set(excluded));
 }
 
 /** The remembered books that may be published, sorted by id. */
-export const allBooks = async (folder: string, excluded: string[]): Promise<Book[]> =>
+export const allBooks = async (folder: string, excluded: Excluded[]): Promise<Book[]> =>
   booksOf(await readFiles(folder), excluded, new Date());
 
 function oldOnes(files: SourceFile[], now: Date): string[] {
@@ -401,11 +419,11 @@ export const staleSources = async (folder: string, now: Date): Promise<string[]>
 export const countBooks = async (folder: string): Promise<[BookSource, number][]> =>
   (await readFiles(folder)).map(({ source, books }) => [source, books?.length ?? 0]);
 
-/** The ids of the books that are not published, or `null` when the list cannot be read. */
-export async function readExcluded(file: string): Promise<string[] | null> {
+/** The books that are not published, or `null` when the list cannot be read. */
+export async function readExcluded(file: string): Promise<Excluded[] | null> {
   try {
     const read: unknown = JSON.parse(await readFile(file, "utf8"));
-    return Array.isArray(read) && read.every((id) => typeof id === "string") ? read : null;
+    return Array.isArray(read) && read.every(isExcluded) ? read : null;
   } catch {
     return null;
   }
@@ -424,7 +442,9 @@ export async function writeBooks(folder: string, excludedFile: string, target: s
     problems.push(...oldOnes(files, now));
     const excluded = await readExcluded(excludedFile);
     // Without the list, a book that was removed on request would come back.
-    if (!excluded) return [...problems, `${path.basename(excludedFile)} is no list of ids, so books.json is not written`];
+    if (!excluded) {
+      return [...problems, `${path.basename(excludedFile)} is no list of ids and titles, so books.json is not written`];
+    }
     const books = booksOf(files, excluded, now);
     const times = files.flatMap(({ readAt }) => (readAt === null ? [] : [Date.parse(readAt)]));
     if (books.length > 0 && times.length > 0) {

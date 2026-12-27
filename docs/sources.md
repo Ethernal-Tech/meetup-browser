@@ -96,9 +96,21 @@ To start the memory anew, delete the caches whose keys start with `books-` (on G
 Caches). The next run of `books.yml` reads from the first page, and until it has run the site is
 published without books.
 
-A book is removed on request by adding its `id` in `books.json` to
-[`data/library-excluded.json`](../data/library-excluded.json). The next publishing leaves it out, also
-as the other sources list it.
+A book is removed on request by adding an entry to
+[`data/library-excluded.json`](../data/library-excluded.json), with the title and one author as
+`books.json` writes them:
+
+```json
+[{ "title": "The Title of the Book", "author": "Ada Example" }]
+```
+
+The next publishing leaves out every listing of that title by that author, and those that name no
+author, so the book stays out also when the source that listed it first is lost. Without `author`,
+every book of that title is left out. Titles are compared without case, punctuation or edition, and a
+person by the last name.
+
+The `id` of a book in `books.json`, as a plain string, works too, but only while the listing with that
+id is remembered. A file of any other shape is a warning, and `books.json` is then not written.
 
 ## A risk that is accepted
 

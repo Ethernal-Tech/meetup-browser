@@ -19,7 +19,7 @@ const { asked, page, round, problems } = await readBooks(folder, get, { limit: p
 console.log(`otl: ${asked} pages asked, next is page ${page} of round ${round}`);
 
 const excluded = await readExcluded(path.join(root, "data/library-excluded.json"));
-if (!excluded) problems.push("library-excluded.json is no list of ids");
+if (!excluded) problems.push("library-excluded.json is no list of ids and titles");
 // A warning is shown on the page of the run.
 for (const problem of [...problems, ...(await staleSources(folder, new Date()))]) console.log(`::warning::${problem}`);
 

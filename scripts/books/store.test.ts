@@ -865,3 +865,47 @@ test("never fails the run", async () => {
     expect(await text("otl"), name).toBe(textbooks);
   }
 });
+
+test("keeps a removed book out", async () => {
+  const same = { title: "Marketing 1" };
+  const gone = { title: "Marketing 1", author: "Ada Example" };
+  await put("otl.json", state({ readAt, books: [kept(1), kept(2)] }));
+  await put("fpb.json", { readAt, books: [listed(1, same)] });
+  expect((await written([gone])).list!.books.map((book) => book.id)).toEqual([id(2)]);
+  // The source that listed it first is lost.
+  await put("otl.json", state({ readAt, books: [kept(2)] }));
+  expect((await written([gone])).list!.books.map((book) => book.id)).toEqual([id(2)]);
+  expect((await allBooks(folder, [gone, id(2)])).map((book) => book.id)).toEqual([]);
+
+  await rm(path.join(root, "public"), { recursive: true });
+  for (const excluded of [
+    [{}],
+    [{ author: "Ada Example" }],
+    [{ title: 1 }],
+    [{ title: "?!" }],
+    [{ title: "Marketing 1", author: "" }],
+    [{ title: "Marketing 1", author: ["Ada Example"] }],
+    [{ title: "Marketing 1", authour: "Ada Example" }],
+    [["Marketing 1"]],
+    [null],
+    gone,
+  ]) {
+    const { problems, list } = await written(excluded);
+    expect(list, JSON.stringify(excluded)).toBeNull();
+    expect(problems.join(), JSON.stringify(excluded)).toContain("library-excluded");
+  }
+});
+
+test("takes one book for each id of a weekly memory", async () => {
+  const copies = [...Array.from({ length: 1000 }, () => open(1)), listed(9), { ...open(8), id: "openstax-x" }];
+  await put("openstax.json", { readAt: weekAgo, books: copies });
+  // Over the share only by its copies.
+  await put("fpb.json", { readAt, books: Array.from({ length: 5001 }, () => listed(1)) });
+  expect((await written()).problems).toEqual([]);
+  expect((await allBooks(folder, [])).map((book) => book.id)).toEqual(sorted([openId(1), listId(1)]));
+
+  const { problems } = await weekly(shelves({ openstax: [2, 3, 4] }));
+  expect(problems.filter((problem) => problem.startsWith("openstax"))).toEqual([]);
+  expect((await idsOf("openstax"))).toEqual(sorted([1, 2, 3, 4].map(openId)));
+  expect((await file("openstax")).readAt).toBe(new Date(start).toISOString());
+});
