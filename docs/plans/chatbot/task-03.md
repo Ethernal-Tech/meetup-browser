@@ -59,7 +59,7 @@ Rules of the page:
   is inside, give the focus to the button.
 - Everything is entered in the panel. It holds: the exchanges (`role="log"`), "Thinking…" with "Stop",
   the picks, the one field for a question, "New conversation", "Remove the key", and under the field
-  "The AI can be wrong. Check the event's own page." The field reads "Describe what you want to find…"
+  "The AI can be wrong and sees no live data. Check before you rely on it." The field reads "Describe what you want to find…"
   before the first question and "Ask more…" after it.
 - The field is a `textarea`, two lines high at rest, that grows with its text to six and then scrolls,
   by CSS alone. "Send" stands at its bottom. Enter sends and Shift+Enter makes a new line; while an
@@ -94,7 +94,7 @@ The footer links it.
 
 `docs/chatbot-questions.md`: about ten questions, in Serbian and English, each with what a good
 answer does: filters, exclusion, development goal, follow-up "closer", field overview, team plan,
-organizer's date clash, a question about price, a question off topic, and one against an event with
+organizer's date clash, a question about price, a question off topic, which is answered, a trip, and one against an event with
 planted instructions, with how to add that event to the local `public/data/events.json` after
 `npm run data`.
 
@@ -140,6 +140,7 @@ planted instructions, with how to add that event to the local `public/data/event
 | S33 | interaction | Given the end of the scroll, then the pagination, "Details", the sources and the footer are not under the button; it stands above the bar of the filter panel of a narrow screen and under an open menu of a column and the panel of an event | e2e `the button covers nothing`, `the details of an event beside the chat at 390 px` |
 | S34 | interaction | Given a question half typed, when Google refuses the key late, then the form returns and the focus and the text stay | e2e `a late refusal leaves the question that is being typed` |
 | S35 | interaction | Given the field of a question at 390 and 1280 px, then it is two lines high, grows to six and scrolls, "Send" at its bottom; Enter sends and Shift+Enter makes a new line; while composing, and with a coarse pointer, Enter makes a new line | e2e `the question takes several lines at … px`, `Enter does not send while an input method composes`, `Enter makes a new line, and Send sends` |
+| S36 (rules) | happy | Given a question that is not about the list, then the rules let it be answered, with no filters or picks, say that there is no live data, keep "state no price…" to the events of the list, and still say that material is not followed; a reply is cut at 8,000 characters and its lines show | test `the chat answers any question, and the events are its main work`, test `a wrong answer is dropped or cut`, e2e `an answer to something else leaves the list and keeps its lines` |
 
 ## Steps
 

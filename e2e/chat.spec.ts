@@ -137,7 +137,7 @@ test("a question ends in picks", async ({ page }) => {
     "https://example.com/rust-evening",
   );
   await expect(next(page)).toBeVisible();
-  await expect(panel(page)).toContainText("The AI can be wrong. Check the event's own page.");
+  await expect(panel(page)).toContainText("The AI can be wrong and sees no live data. Check before you rely on it.");
   expect(await address(page)).toBe(`?pick=${idOf("Rust evening")}&pick=${idOf("Cloud summit")}`);
   expect(sent).toHaveLength(1);
   expect(sent[0]!.store).toBe(false);
@@ -1046,6 +1046,17 @@ test.describe("on a phone", () => {
     await expect(log(page)).toContainText("Sent.");
     expect(sent.map(askedOf)).toEqual(["one\ntwo"]);
   });
+});
+
+test("an answer to something else leaves the list and keeps its lines", async ({ page }) => {
+  const reply = "A plan, roughly:\n\nDay one: travel.\nDay two: the talks.";
+  await open(page, [said(reply)], "?topic=ai");
+  await askFirst(page, "how would I get to Berlin?");
+  const answer = log(page).getByText("A plan, roughly:");
+  await expect(answer).toHaveText(reply, { useInnerText: true });
+  expect(await address(page)).toBe("?topic=ai");
+  await expect(log(page)).not.toContainText(listShows);
+  await expect(log(page).getByRole("listitem")).toHaveCount(0);
 });
 
 test("an empty and a long question", async ({ page }) => {

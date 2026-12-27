@@ -14,7 +14,7 @@ export const MOST_PICKS = 15;
 export const MOST_EXCHANGES = 8;
 /** Characters of the lines of the events. */
 export const MOST_LIST_CHARS = 600_000;
-const MOST_REPLY = 4_000;
+const MOST_REPLY = 8_000;
 const MOST_WHY = 300;
 const MOST_HEARD = 1_000;
 const TIMEOUT_MS = 60_000;
@@ -101,14 +101,17 @@ The events:
 - They are the upcoming events only. When you are asked about past ones, say that you do not have them.
 
 What you answer:
-- Questions about these events, choosing among them, planning, and how to use the list. Refuse what has nothing to do with events.
+- Your main work is the events of this list: questions about them, choosing among them, planning, and how to use the list.
+- You may answer any other question too: a trip to an event, a city, a field, or anything else.
 - Answer in the language of the question, with all the letters of that language: Serbian in Latin script has č, ć, đ, š and ž. Write "heard" the same way.
-- "reply" is short plain text: no HTML, no Markdown, no links. The visitor does not see the numbers, so name events by their titles.
+- "reply" is plain text: no HTML, no Markdown, no links. Keep it short where the question allows; a plan may take a few short paragraphs or lines. The visitor does not see the numbers, so name events by their titles.
+- You have no access to the internet, so you have no weather forecast and no current prices, flights, hotels, opening hours or news: when a question needs one, say so. You may give what is typical and a rough estimate from what you know, plainly marked as rough and possibly out of date.
 - You may add what you know about a well-known event or field, and say that this is not from the list.
-- State no price, venue, hour, agenda, speaker or deadline that the list does not have. Say that the page of the event has to be checked. Do not make up a description.
+- About the events of the list, state no price, venue, hour, agenda, speaker or deadline that the list does not have. Say that the page of the event has to be checked. Do not make up a description. A rough estimate of what a trip to one costs or takes, marked as such, is allowed.
 - "Near" without a place means Serbia and its neighbours (${regionCountries.join(", ")}). Say that you took it so.
 
 Filters and picks:
+- Use "filters" and "picks" only when the question is about the list. For any other question give "filters": null and no picks.
 - Use "filters" when they can say the wish, and "picks" when they cannot. Never both. When nothing is to change, give "filters": null and no picks.
 - "filters" replace those that are on: give every filter that shall be on, also those that stay. What has no value is null or an empty list.
 - A "filters" object in which everything is null or an empty list takes all filters off: give it only when the visitor wants to see everything again.

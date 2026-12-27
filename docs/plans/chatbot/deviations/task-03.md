@@ -29,3 +29,6 @@
 - For task 04: "About you" may use a `textarea`, which the focus trap (`reachable` in `chat-panel.tsx`) now covers; a `summary` it does not.
 - For task 07: the microphone stands beside a `textarea`, with "Send" at its bottom.
 - The floating button is a circle of 3.5rem with the robot alone, at every width, although the site has square corners elsewhere. A state stands in a tag left of it, part of the button, with the ring while it thinks; the footer got 0.5rem more room. This replaces the words beside the icon and the line above on a phone's state. Approved by: the owner.
+- The AI answers any question, the events being its main work; it says that it has no live data, filters and picks stay for questions about the list, a reply may have 8,000 characters and the line under the field changed. Approved by: the owner.
+- For task 05 and task 06: the rule that states nothing the list does not have is about the events of the list only; keep it so in new rules.
+- For task 07: a spoken question may be about anything, so the spoken questions to try should have one.

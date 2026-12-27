@@ -104,18 +104,23 @@ floating button, which takes no row.
 
 ## What the chat may answer
 
-- Questions about the events of the list, choosing among them, planning, and how to use the list.
+- Its main work is the events of the list: questions about them, choosing among them, planning, and how
+  to use the list.
+- **Decided** (27 December 2026). It answers any other question too: a trip to an event, a city, a
+  field, anything. Filters and picks only when the question is about the list.
+- It does not search the web. Asked for a weather forecast, current prices, flights, hotels, opening
+  hours or news, it says that it has none, and may give what is typical and a rough estimate from what
+  it knows, marked as rough and possibly out of date.
 - **Proposed.** It may add what it knows about a well-known event or field, and says that this is not
   from the list.
-- It states no price, venue, hour, agenda, speaker or deadline that the list does not have; it says
-  that the event's page has to be checked. Only about a quarter of the events have a description, and
-  it does not make one up.
-- **Proposed.** It refuses what has nothing to do with events.
+- About the events of the list it states no price, venue, hour, agenda, speaker or deadline that the
+  list does not have; it says that the event's page has to be checked. Only about a quarter of the
+  events have a description, and it does not make one up.
 - **Proposed.** It knows the upcoming events only, and says so when asked about past ones.
 - **Proposed.** "Near" without a place means Serbia and its neighbours, and the answer says that it
   took it so.
 
-Under the field stands: "The AI can be wrong. Check the event's own page."
+Under the field stands: "The AI can be wrong and sees no live data. Check before you rely on it."
 
 ## What an answer can do
 

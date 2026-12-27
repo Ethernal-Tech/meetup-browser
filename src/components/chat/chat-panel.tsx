@@ -327,7 +327,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
           {/* On a phone the panel covers what the page itself says about them. */}
           <p className="mt-1.5 text-sm text-muted">
             {ready
-              ? "The AI can be wrong. Check the event's own page."
+              ? "The AI can be wrong and sees no live data. Check before you rely on it."
               : "The events are not loaded, so nothing can be sent. Close this to see the list."}
           </p>
         </form>

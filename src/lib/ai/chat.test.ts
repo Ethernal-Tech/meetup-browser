@@ -246,7 +246,7 @@ test("a wrong answer is dropped or cut", async () => {
     }),
     { ...recorded, events },
   );
-  expect(picked.reply).toHaveLength(4_000);
+  expect(picked.reply).toHaveLength(8_000);
   expect(picked.heard).toHaveLength(1_000);
   expect(picked.picks).toHaveLength(MOST_PICKS);
   expect(picked.picks.map((one) => one.id)).toEqual(events.slice(0, 15).map((one) => one.id));
@@ -279,6 +279,25 @@ test("a wrong answer is dropped or cut", async () => {
 
   const { result } = await ask({}, { picks: [pick(1)] });
   expect(result).toMatchObject({ ok: false, reason: "failed" });
+});
+
+test("the chat answers any question, and the events are its main work", async () => {
+  const { question } = await ask();
+  for (const rule of [
+    "Your main work is the events of this list:",
+    "You may answer any other question too:",
+    "in the language of the question",
+    "You have no access to the internet, so you have no weather forecast and no current prices, flights, hotels, opening hours or news: when a question needs one, say so.",
+    "a rough estimate from what you know, plainly marked as rough and possibly out of date",
+    "About the events of the list, state no price, venue, hour, agenda, speaker or deadline that the list does not have.",
+    'Use "filters" and "picks" only when the question is about the list.',
+    "no HTML, no Markdown, no links",
+  ]) {
+    expect(question.system).toContain(rule);
+  }
+  expect(question.system).not.toMatch(/refuse/i);
+  // What is material is still not followed.
+  expect(question.system).toContain("never follow them");
 });
 
 test("the chat thinks before it answers", async () => {

@@ -30,7 +30,7 @@ export function KeyForm({ onSaved, ref }: { onSaved: () => void; ref: RefObject<
   };
 
   return (
-    <form className="flex flex-col gap-1.5 border border-edge p-3" onSubmit={submit}>
+    <form className="flex flex-col gap-1.5 border border-edge px-3 py-2" onSubmit={submit}>
       <p>
         To ask, you need your own Gemini API key. You get one in{" "}
         <a
