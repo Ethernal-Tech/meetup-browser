@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { askChat, type Reply } from "@/lib/ai/chat";
 import type { NoAnswer } from "@/lib/ai/gemini";
 import { currentKey, forgetKey, useKey } from "@/lib/ai/key";
+import { everydayModel, type ChatModel } from "@/lib/ai/models";
 import { idsOf, type Clock } from "@/lib/events/list";
 import { clearedQuery, toSearch, type Query } from "@/lib/events/query";
 import type { MergedEvent } from "@/lib/events/types";
@@ -29,6 +30,8 @@ export interface Failure {
 /** A question and what came of it. Without either, the answer is awaited. */
 export interface Turn extends Asked {
   id: number;
+  /** The model that was asked. */
+  model: ChatModel;
   /** When it was sent, in milliseconds. */
   since: number;
   /** The address of the list as the answer left it, when the answer changed the list. */
@@ -59,6 +62,8 @@ export function useChat(list: {
   /** An answer came that was not looked at. */
   const [unseen, setUnseen] = useState(false);
   const [draft, setDraft] = useState("");
+  /** In memory alone, as the conversation is. */
+  const [model, setModel] = useState<ChatModel>(everydayModel);
 
   // The turns as they are now, also before the page has shown them.
   const kept = useRef<readonly Turn[]>([]);
@@ -67,9 +72,9 @@ export function useChat(list: {
   const mark = useRef<string | null>(null);
   const lastId = useRef(0);
   // An answer comes late, and builds on what the list shows then.
-  const now = useRef({ ...list, isOpen });
+  const now = useRef({ ...list, isOpen, model });
   useLayoutEffect(() => {
-    now.current = { ...list, isOpen };
+    now.current = { ...list, isOpen, model };
   });
 
   /** Whether the waiting question is the one that stands last, refused with the old key. */
@@ -113,18 +118,19 @@ export function useChat(list: {
   }
 
   async function ask(key: string, { asked, extra }: Asked) {
-    const { events, clock, query } = now.current;
+    const { events, clock, query, model } = now.current;
     if (!events || !clock) return;
     const stop = new AbortController();
     running.current = stop;
     // What had no answer is no part of the conversation.
     const history = kept.current.flatMap(({ asked, reply }) => (reply ? [{ asked, answered: reply.record }] : []));
     const id = ++lastId.current;
-    keep([...kept.current, { id, asked, extra, since: Date.now() }]);
+    keep([...kept.current, { id, model, asked, extra, since: Date.now() }]);
     setPending(null);
 
     const answer = await askChat({
       key,
+      model,
       question: asked,
       events,
       clock,
@@ -192,6 +198,8 @@ export function useChat(list: {
     unseen,
     draft,
     setDraft,
+    model,
+    setModel,
     send,
     stop,
     open,

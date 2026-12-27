@@ -3,6 +3,8 @@ import type { Page, Route } from "@playwright/test";
 
 /** What the page sent, as far as the tests read it. */
 export interface Sent {
+  model: string;
+  generation_config?: { thinking_level: string };
   system_instruction: string;
   input: { type: string; content: { type: string; text: string }[] }[];
   store: boolean;

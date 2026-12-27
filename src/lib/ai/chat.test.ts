@@ -305,6 +305,18 @@ test("the chat thinks before it answers", async () => {
   expect(question.thinking).toBe("high");
 });
 
+test("the chosen model is asked, and another than the default has twice the time", async () => {
+  const sent = async (rest: Partial<Asking>) => {
+    const { question } = await ask(rest);
+    return [question.model, question.timeoutMs, question.thinking];
+  };
+  expect(await sent({})).toEqual([undefined, 60_000, "high"]);
+  expect(await sent({ model: "gemini-3.5-flash-lite" })).toEqual(["gemini-3.5-flash-lite", 60_000, "high"]);
+  for (const model of ["gemini-3.8-flash", "gemini-helium", "gemini-4-carbon", "gemini-4-neon"] as const) {
+    expect(await sent({ model })).toEqual([model, 120_000, "high"]);
+  }
+});
+
 test("the key is nowhere but in its header", async () => {
   const echo = `key ${key} is wrong, billing, per day`;
   const responds: (() => Response)[] = [

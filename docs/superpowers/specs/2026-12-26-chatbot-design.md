@@ -3,7 +3,9 @@
 Status: approved by the owner on 26 December 2026. The same day, while planning, the owner moved the
 field beside the heading and chose that the panel lies over the list (see Approaches). On 27 December
 2026, after trying the panel, the owner moved the field under the introduction, and then replaced it
-with a floating button, so that everything is entered in the panel.
+with a floating button, so that everything is entered in the panel. After trying that with their own key,
+the owner asked for a field of several lines, a round button, answers to any question and a choice of
+the model.
 
 "**Decided**" marks what the owner chose. "**Proposed**" marks a call made while writing, which the
 owner can change before approving.
@@ -101,6 +103,17 @@ floating button, which takes no row.
 - On a phone, "Show in the list" closes the sheet.
 - The panel is reachable by keyboard: focus moves into it, Esc closes it and the focus goes back to
   the button, new answers are announced, the microphone says whether it is recording.
+
+## Which model answers
+
+- **Decided** (27 December 2026). The visitor can choose the model, so that a paid plan can be used:
+  `gemini-3.5-flash-lite` (the default), `gemini-3.8-flash`, `gemini-helium`, and for paid keys
+  `gemini-4-carbon` and `gemini-4-neon`, as Google's docs gave them that day. No other is ever sent.
+- The choice, "Model", stands in the key form while there is no key and in the lower part of the panel
+  once there is one, with: "Other models can be slower, and Google sets each its own limits and
+  prices." It is kept in memory only, for as long as the page is open.
+- Another model than the default has 120 seconds to answer. When it gives no answer for a reason that
+  is not the key or the connection, the panel adds that the model may not be open to the key.
 
 ## What the chat may answer
 
@@ -223,11 +236,12 @@ the event's own page. This risk is accepted.
   upcoming events, 136,000 characters). On a paid key with `gemini-3.5-flash-lite` that is about 1 to
   2 US cents a question, from the prices read on 26 December 2026. The limits of a free key are not
   published; each key shows its own in AI Studio. A minute of speech adds about 2,000 tokens.
-- **Proposed.** The model is the one that sorts topics, `everydayModel`. A stronger one is a change
-  of one line.
+- The default model is the one that sorts topics, `everydayModel`. The sorting stays on it, whatever
+  the visitor chooses for the chat.
 - A question has at most 1,000 characters. The last eight exchanges are sent. One question runs at a
   time, with "Stop". Nothing is asked again by itself, which would spend the visitor's quota. After
-  60 seconds without an answer the question is given up.
+  60 seconds without an answer the question is given up, or after 120 with another model than the
+  default.
 - The list stands first and stays the same through a conversation, so that Google's cache can apply.
   Nothing relies on it.
 - Should the list grow beyond 600,000 characters, the descriptions are left out first, then the

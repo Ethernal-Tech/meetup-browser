@@ -24,6 +24,9 @@ const question = (page: Page) =>
 const log = (page: Page) => panel(page).getByRole("log");
 const keyField = (page: Page) => panel(page).getByLabel("Your Gemini API key");
 const ageBox = (page: Page) => panel(page).getByRole("checkbox", { name: /^I am 18 or older\./ });
+const modelSelect = (page: Page) => panel(page).getByRole("combobox", { name: "Model" });
+const modelHint = "Other models can be slower, and Google sets each its own limits and prices.";
+const notOpen = "The model you chose may not be open to your key. You can choose another one below.";
 const inPanel = (page: Page, name: string | RegExp) => panel(page).getByRole("button", { name, exact: true });
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
 /** The floating button, by any of the names that say what the chat is doing. */
@@ -1059,6 +1062,128 @@ test("an answer to something else leaves the list and keeps its lines", async ({
   await expect(log(page).getByRole("listitem")).toHaveCount(0);
 });
 
+test("the visitor chooses the model", async ({ page }) => {
+  const sent = await open(page, [said("One."), said("Two."), said("Three.")]);
+  const keyForm = panel(page).locator("form").filter({ has: page.getByLabel("Your Gemini API key") });
+  const inForm = keyForm.getByRole("combobox", { name: "Model" });
+  await opener(page).click();
+
+  // In the form of the key while there is none.
+  await expect(modelSelect(page)).toHaveCount(1);
+  await expect(inForm).toHaveValue("gemini-3.5-flash-lite");
+  await expect(inForm.locator("option")).toHaveText([
+    "gemini-3.5-flash-lite (default)",
+    "gemini-3.8-flash",
+    "gemini-helium",
+    "gemini-4-carbon (paid key)",
+    "gemini-4-neon (paid key)",
+  ]);
+  await expect(inForm).toHaveAccessibleDescription(modelHint);
+  await inForm.selectOption("gemini-3.8-flash");
+  await askFirst(page, "first");
+  await expect(log(page)).toContainText("One.");
+
+  // In the lower part once there is one.
+  await expect(keyField(page)).toHaveCount(0);
+  await expect(modelSelect(page)).toHaveCount(1);
+  await expect(modelSelect(page)).toHaveValue("gemini-3.8-flash");
+  await expect(modelSelect(page)).toHaveAccessibleDescription(modelHint);
+  await expect(panel(page).getByText(modelHint)).toBeVisible();
+  expect((await boxOf(modelSelect(page))).y).toBeGreaterThan((await boxOf(next(page))).y);
+  await modelSelect(page).selectOption("gemini-3.5-flash-lite");
+  await askNext(page, "second");
+  await expect(log(page)).toContainText("Two.");
+
+  // It stays as long as the page does, and nothing keeps it.
+  await modelSelect(page).selectOption("gemini-4-neon");
+  await inPanel(page, "New conversation").click();
+  await inPanel(page, "Close").click();
+  await opener(page).click();
+  await expect(modelSelect(page)).toHaveValue("gemini-4-neon");
+  await ask(page, "third");
+  await expect(log(page)).toContainText("Three.");
+  await inPanel(page, "Remove the key").click();
+  await expect(inForm).toHaveValue("gemini-4-neon");
+
+  expect(sent.map(({ model }) => model)).toEqual(["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-neon"]);
+  expect(sent.map((body) => body.generation_config?.thinking_level)).toEqual(["high", "high", "high"]);
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]))).not.toContain(
+    "gemini",
+  );
+  await page.reload();
+  await loaded(page);
+  await opener(page).click();
+  await expect(modelSelect(page)).toHaveValue("gemini-3.5-flash-lite");
+});
+
+test("a model that may not be open to the key", async ({ page }) => {
+  const stopped = held();
+  await open(page, [
+    { status: 500 },
+    { status: 404 },
+    { status: 429, body: { error: { code: "quota_exceeded" } } },
+    "offline",
+    stopped.answer,
+    { status: 401 },
+  ]);
+  const lines = log(page).getByText(notOpen);
+  await askFirst(page, "with the default");
+  await expect(log(page)).toContainText("Google could not answer.");
+  await expect(lines).toHaveCount(0);
+
+  await modelSelect(page).selectOption("gemini-4-carbon");
+  await askNext(page, "not found");
+  await expect(lines).toHaveCount(1);
+  expect((await boxOf(lines)).y).toBeLessThan((await boxOf(modelSelect(page))).y);
+  await askNext(page, "used up");
+  await expect(lines).toHaveCount(2);
+
+  // Not about the model: no connection, a press on "Stop", a refused key.
+  await askNext(page, "offline");
+  await expect(log(page)).toContainText("No connection to Google.");
+  await askNext(page, "to be stopped");
+  await inPanel(page, "Stop").click();
+  await expect(log(page)).toContainText("Stopped.");
+  await askNext(page, "refused");
+  await expect(log(page)).toContainText("Google refused the key.");
+  await expect(lines).toHaveCount(2);
+});
+
+test("another model has two minutes", async ({ page }) => {
+  await page.clock.install();
+  const never = held();
+  const sent = await open(page, [never.answer]);
+  await opener(page).click();
+  await modelSelect(page).selectOption("gemini-helium");
+  await askFirst(page, "a long one");
+  await expect(log(page)).toContainText("An answer can take up to two minutes.");
+  await expect.poll(() => sent.length).toBe(1);
+  await page.clock.runFor(115_000);
+  await expect(log(page)).toContainText("Thinking…");
+  await page.clock.runFor(6_000);
+  await expect(log(page)).toContainText("Google took too long to answer.");
+  await expect(log(page)).toContainText(notOpen);
+});
+
+test("on a low screen the conversation keeps its room", async ({ page }) => {
+  // A phone on its side, where the parts under the conversation take most of the height.
+  await page.setViewportSize({ width: 844, height: 390 });
+  const sent = await open(page, [said("Here."), said("Again.")]);
+  await askFirst(page);
+  await expect(log(page)).toContainText("Here.");
+  expect((await boxOf(log(page).locator(".."))).height).toBeGreaterThanOrEqual(128);
+  await next(page).fill("line\n".repeat(10));
+  await inPanel(page, "Send").click();
+  await expect(log(page)).toContainText("Again.");
+  expect(sent).toHaveLength(2);
+  const privacy = panel(page).getByRole("link", { name: /^Privacy/ }).last();
+  for (const part of [modelSelect(page), privacy]) {
+    await part.scrollIntoViewIfNeeded();
+    await expect(part).toBeInViewport({ ratio: 1 });
+  }
+  expect(await extraOf(page)).toBe(0);
+});
+
 test("an empty and a long question", async ({ page }) => {
   const sent = await open(page, [said("Long.")]);
   for (const empty of ["", "   "]) await ask(page, empty);
@@ -1236,6 +1361,9 @@ test("screenshots", async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await expect(keyField(page)).toBeVisible();
     await shot(`key-${width}`);
+    // Below the button of the form, where the choice of the model stands.
+    await modelSelect(page).scrollIntoViewIfNeeded();
+    await shot(`key-model-${width}`);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
   await save(page);
@@ -1249,6 +1377,15 @@ test("screenshots", async ({ page }) => {
     }
   }
   await page.emulateMedia({ colorScheme: "light" });
+  await next(page).fill("Is there anything closer to Niš?\nI can travel on weekends only,\nand not for longer than two days.");
+  for (const [width, height] of [
+    [1280, 800],
+    [390, 844],
+    [844, 390],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await shot(`question-${width}`);
+  }
   await page.setViewportSize({ width: 1280, height: 800 });
   await askNext(page, "Anything closer to Niš?");
   await expect(log(page)).toContainText("Thinking…");

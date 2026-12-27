@@ -6,6 +6,7 @@ import { dateProblem, defaultQuery, parseQuery, places, toSearch, type Query } f
 import { topics } from "../events/topics";
 import { eventFormats, eventKinds, type MergedEvent } from "../events/types";
 import { askGemini, type NoAnswer, type Part, type Step } from "./gemini";
+import { everydayModel, type ChatModel } from "./models";
 import { between, untrusted } from "./prompt";
 
 export const MOST_QUESTION = 1_000;
@@ -18,6 +19,8 @@ const MOST_REPLY = 8_000;
 const MOST_WHY = 300;
 const MOST_HEARD = 1_000;
 const TIMEOUT_MS = 60_000;
+/** For a model that the visitor chose instead of the default, which can be slower. */
+const OTHER_TIMEOUT_MS = 120_000;
 
 export interface Exchange {
   asked: string;
@@ -26,6 +29,8 @@ export interface Exchange {
 
 export interface Asking {
   key: string;
+  /** The default one when not given. */
+  model?: ChatModel;
   /** Empty with a recording. */
   question: string;
   /** All upcoming events as loaded. */
@@ -352,11 +357,12 @@ export async function askChat(asking: Asking, ask: typeof askGemini = askGemini)
   const { sent, lines, note } = list(asking.events, asking.clock);
   const answer = await ask({
     key: asking.key,
+    model: asking.model,
     system: [rules, untrusted(asking.mark), note].filter(Boolean).join("\n\n"),
     input: conversation(asking, sent, lines),
     schema,
     signal: asking.signal,
-    timeoutMs: TIMEOUT_MS,
+    timeoutMs: (asking.model ?? everydayModel) === everydayModel ? TIMEOUT_MS : OTHER_TIMEOUT_MS,
     // Without it a small model picks by the first events it finds, and takes far towns for near ones.
     thinking: "high",
   });

@@ -14,9 +14,11 @@ import {
 } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { MOST_QUESTION } from "@/lib/ai/chat";
+import { everydayModel } from "@/lib/ai/models";
 import type { MergedEvent } from "@/lib/events/types";
 import { Busy } from "./busy";
 import { KeyForm } from "./key-form";
+import { ModelSelect } from "./model-select";
 import { PickList } from "./pick-list";
 import { waiting, type Chat, type Failure, type Turn } from "./use-chat";
 
@@ -39,6 +41,16 @@ function wordsFor({ reason, detail }: Failure, resent: boolean): string {
   if (detail.startsWith("HTTP")) return "Google could not answer. Try again later.";
   return "The answer could not be read.";
 }
+
+/**
+ * Whether no answer may come of the model that was chosen: any failure of another than the default,
+ * unless it is about the key or the connection, or the visitor stopped it.
+ */
+const mayBeTheModel = ({ model, failed }: Turn) =>
+  model !== everydayModel &&
+  failed!.reason !== "key" &&
+  failed!.detail !== "no response" &&
+  failed!.detail !== "stopped";
 
 /**
  * How long the answer has been awaited. It moves also where the ring does not turn, and a screen
@@ -206,14 +218,21 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
           <button type="button" className="chip" onClick={then(chat.stop)}>
             Stop
           </button>
-          <p className="basis-full text-sm text-muted">An answer can take up to a minute.</p>
+          <p className="basis-full text-sm text-muted">
+            An answer can take up to {turn.model === everydayModel ? "a minute" : "two minutes"}.
+          </p>
         </div>
       );
     }
     if (turn.failed) {
       return (
         <div className="flex flex-col items-start gap-2">
-          <p className="border-l-4 border-link pl-3">{wordsFor(turn.failed, chat.resends(turn))}</p>
+          <div className="flex flex-col gap-1 border-l-4 border-link pl-3">
+            <p>{wordsFor(turn.failed, chat.resends(turn))}</p>
+            {mayBeTheModel(turn) && (
+              <p>The model you chose may not be open to your key. You can choose another one below.</p>
+            )}
+          </div>
           {turn === turns.at(-1) && turn.failed.reason !== "key" && (
             <button type="button" className="chip" onClick={then(() => chat.again(turn))}>
               Ask again
@@ -257,6 +276,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   );
 
   const first = turns.length === 0 && !unsent;
+  const modelSelect = <ModelSelect model={chat.model} onChange={chat.setModel} />;
 
   return (
     <aside
@@ -266,7 +286,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
       role={modal ? "dialog" : undefined}
       aria-modal={modal || undefined}
       tabIndex={-1}
-      className="fixed inset-0 z-30 flex flex-col bg-surface lg:left-auto lg:w-(--chat-width) lg:border-l lg:border-ink"
+      className="fixed inset-0 z-30 flex flex-col overflow-y-auto overscroll-contain bg-surface lg:left-auto lg:w-(--chat-width) lg:border-l lg:border-ink"
       onKeyDown={keys}
     >
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
@@ -276,7 +296,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
         </button>
       </div>
 
-      <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3">
+      <div ref={scroller} className="flex min-h-32 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3">
         {first && (
           <p className="text-muted">
             Say what you are after or how you want to grow, such as “AI conferences near Serbia in spring”.
@@ -297,7 +317,11 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
             </div>
           )}
         </div>
-        {!hasKey && <KeyForm ref={keyField} onSaved={chat.keySaved} />}
+        {!hasKey && (
+          <KeyForm ref={keyField} onSaved={chat.keySaved}>
+            {modelSelect}
+          </KeyForm>
+        )}
       </div>
 
       <div className="border-t border-line px-4 pt-2 pb-2">
@@ -331,6 +355,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
               : "The events are not loaded, so nothing can be sent. Close this to see the list."}
           </p>
         </form>
+        {hasKey && <div className="mt-2">{modelSelect}</div>}
         <div className="flex flex-wrap items-center gap-x-4 text-sm">
           <button type="button" className="min-h-10 cursor-pointer text-link underline" onClick={then(chat.newConversation)}>
             New conversation

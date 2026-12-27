@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, type FormEvent, type RefObject } from "react";
+import { useId, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { isShared, saveKey } from "@/lib/ai/key";
 import { basePath, siteUrl } from "@/lib/site";
 
@@ -10,8 +10,16 @@ const problems = {
   key: "That is not a key: it has 20 to 200 characters, without spaces.",
 };
 
-/** Asks the visitor for their own key of Google. */
-export function KeyForm({ onSaved, ref }: { onSaved: () => void; ref: RefObject<HTMLInputElement | null> }) {
+/** Asks the visitor for their own key of Google. What else is chosen before asking stands after it. */
+export function KeyForm({
+  children,
+  onSaved,
+  ref,
+}: {
+  children: ReactNode;
+  onSaved: () => void;
+  ref: RefObject<HTMLInputElement | null>;
+}) {
   const [adult, setAdult] = useState(false);
   const [remember, setRemember] = useState(false);
   const [problem, setProblem] = useState<keyof typeof problems | null>(null);
@@ -98,6 +106,7 @@ export function KeyForm({ onSaved, ref }: { onSaved: () => void; ref: RefObject<
       <button type="submit" className="btn btn-primary self-start">
         Save the key
       </button>
+      {children}
     </form>
   );
 }

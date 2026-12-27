@@ -17,6 +17,10 @@ reload. Press "New conversation" before each question, unless it follows the one
 Every time: the reply is plain text, names events by their titles, and states no price, venue, hour,
 programme or speaker of an event that the list does not have.
 
+Try a few of them again with each other choice under "Model": the tests answer for Google, so they
+cannot say that Google takes the request for every model, or what it answers to a key that a model is
+not open to.
+
 ## 1. Filters
 
 - SR: Konferencije o veštačkoj inteligenciji u Nemačkoj u narednih šest meseci.

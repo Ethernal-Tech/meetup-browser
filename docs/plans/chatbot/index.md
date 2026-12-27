@@ -71,6 +71,7 @@ Task 01 builds the whole request contract, so that later tasks only pass values 
 | `Part`, `Step`, `Question` | in `gemini.ts`, see task 01 | 01 | – |
 | `NoAnswer` | gains `"billing"`; `detail` of `failed` may be `"timed out"`, `"no response"`, `"stopped"` | 01 | 03 |
 | `askChat(asking: Asking, ask?): Promise<ChatAnswer>` | `src/lib/ai/chat.ts`, types in task 01 | 01 | 03–07 |
+| `chatModels`, `ChatModel`; `Asking.model`, `Question.model` | `src/lib/ai/models.ts` | 03 | 07 |
 | `MOST_QUESTION` (1000), `MOST_PICKS` (15), `MOST_PROFILE` (2000) | `chat.ts` | 01 | 03, 04 |
 | `Query.pick: string[]` | address `pick=<id>`, repeated, at most 30 | 02 | 03 |
 | `MergedEvent.alsoIds?: string[]` | ids of the listings merged into an event | 02 | 05 |

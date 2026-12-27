@@ -1,5 +1,5 @@
 // The only place that calls Gemini. The answer is untrusted: it is JSON, but may say anything.
-import { everydayModel } from "./models";
+import { chatModels, everydayModel, type ChatModel } from "./models";
 
 const ADDRESS = "https://generativelanguage.googleapis.com/v1/interactions";
 const TIMEOUT_MS = 90_000;
@@ -18,6 +18,8 @@ export type Step = { type: "user_input" | "model_output"; content: Part[] };
 
 export interface Question {
   key: string;
+  /** `everydayModel` when not given, and for any that is not in the list of the chat. */
+  model?: ChatModel;
   /** A prompt alone, or the steps of a conversation. */
   input: string | Step[];
   system?: string;
@@ -91,7 +93,7 @@ function either(first: AbortSignal, second: AbortSignal): AbortSignal {
 }
 
 export async function askGemini(
-  { key, input, system, schema, signal: stop, timeoutMs = TIMEOUT_MS, thinking }: Question,
+  { key, model, input, system, schema, signal: stop, timeoutMs = TIMEOUT_MS, thinking }: Question,
   send: Send = fetch,
 ): Promise<Answer> {
   const time = AbortSignal.timeout(timeoutMs);
@@ -111,7 +113,7 @@ export async function askGemini(
       referrerPolicy: "no-referrer",
       headers: { "x-goog-api-key": key, "content-type": "application/json" },
       body: JSON.stringify({
-        model: everydayModel,
+        model: chatModels.find(({ id }) => id === model)?.id ?? everydayModel,
         system_instruction: system,
         input: typeof input === "string" ? [{ type: "text", text: input }] : input,
         // Otherwise Google keeps the question and the answer for later requests to build on.

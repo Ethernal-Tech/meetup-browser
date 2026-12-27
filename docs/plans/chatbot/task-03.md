@@ -58,7 +58,8 @@ Rules of the page:
   space (`main` gets as much padding). Closing keeps the conversation. "Close", and Esc while the focus
   is inside, give the focus to the button.
 - Everything is entered in the panel. It holds: the exchanges (`role="log"`), "Thinking…" with "Stop",
-  the picks, the one field for a question, "New conversation", "Remove the key", and under the field
+  the picks, the one field for a question, the choice of the model (in the key form while there is no
+  key), "New conversation", "Remove the key", and under the field
   "The AI can be wrong and sees no live data. Check before you rely on it." The field reads "Describe what you want to find…"
   before the first question and "Ask more…" after it.
 - The field is a `textarea`, two lines high at rest, that grows with its text to six and then scrolls,
@@ -70,6 +71,17 @@ Rules of the page:
 - The links to `/privacy/` in the form and the panel open in a new tab, so that the conversation
   stays. `use-chat.ts` stops a running question when it unmounts.
 - One question at a time. Nothing is retried. Questions have at most 1,000 characters.
+
+Rules of the model:
+
+- The chat offers `chatModels` of `models.ts`, `everydayModel` first and on. `askGemini` sends no
+  other, and `everydayModel` when none is given; the sorting of topics gives none.
+- The choice is a select "Model", with "(default)" and "(paid key)" after those they apply to, and
+  "Other models can be slower, and Google sets each its own limits and prices." under it. It is held
+  in memory only.
+- Another model than the default has 120 s, and the panel says "up to two minutes". A failure that is
+  not the key, no connection or "Stop" adds "The model you chose may not be open to your key. You can
+  choose another one below."
 
 Rules of an answer:
 
@@ -119,7 +131,7 @@ planted instructions, with how to add that event to the local `public/data/event
 | S12 | interaction | Given a running question, when the sort changes and an answer with neither filters nor picks arrives, then the list does not move; one with filters keeps the page size | e2e `a late answer` (red at Step 2) |
 | S13 (round 0) | interaction | Given an answer held back (about 13 s with thinking `high`), when a question is sent, then the question stands in the log at once with "Thinking…" and "Stop"; a second Enter in the field sends nothing and keeps the typed text | e2e `while the answer is awaited` |
 | S14 (round 0) | interaction | Given a running question, when the panel is closed, then the floating button says that it is working and later that an answer arrived or that there is none, in words in a tag left of the circle at 1280 and 390 px; opening again shows the question and the answer | e2e `an answer behind a closed panel` |
-| S15 (round 0) | negative | Given no answer within 60 s, then "took too long" is said, the question stays readable in the log and can be sent again without retyping, one request was made, and the failed exchange is not in the next request's history | e2e `an answer that takes too long` (`page.clock`) |
+| S15 (round 0) | negative | Given no answer within 60 s of the default model, then "took too long" is said, the question stays readable in the log and can be sent again without retyping, one request was made, and the failed exchange is not in the next request's history | e2e `an answer that takes too long` (`page.clock`) |
 | S16 (round 0) | negative | Given in turn no connection, 503, a daily 429, a billing 400, a 500 and a 200 with an unreadable answer, then each gets its own words and no text of Google's error shows | e2e `every reason has its words` |
 | S17 (round 0) | negative | Given a refused key, then it is forgotten (`useKey()` gives none) and the form returns; a key with a space, under 20 characters or an unticked box saves and sends nothing | e2e `a key that is not taken` |
 | S18 (round 0) | negative | Given storage that throws on read, write and remove, when a key is saved, then it works from memory and the page has no error | test `blocked storage keeps the key in memory` in `key.test.ts` |
@@ -141,6 +153,9 @@ planted instructions, with how to add that event to the local `public/data/event
 | S34 | interaction | Given a question half typed, when Google refuses the key late, then the form returns and the focus and the text stay | e2e `a late refusal leaves the question that is being typed` |
 | S35 | interaction | Given the field of a question at 390 and 1280 px, then it is two lines high, grows to six and scrolls, "Send" at its bottom; Enter sends and Shift+Enter makes a new line; while composing, and with a coarse pointer, Enter makes a new line | e2e `the question takes several lines at … px`, `Enter does not send while an input method composes`, `Enter makes a new line, and Send sends` |
 | S36 (rules) | happy | Given a question that is not about the list, then the rules let it be answered, with no filters or picks, say that there is no live data, keep "state no price…" to the events of the list, and still say that material is not followed; a reply is cut at 8,000 characters and its lines show | test `the chat answers any question, and the events are its main work`, test `a wrong answer is dropped or cut`, e2e `an answer to something else leaves the list and keeps its lines` |
+| S37 | happy | Given the list of models, when one is chosen in the key form or under the field, then the request names it with thinking level `high`, it stays through "New conversation" and a closed panel, a reload forgets it, and no other model can be sent | e2e `the visitor chooses the model`, test `the models that can be chosen`, `only a model of the list is ever sent`, `the chosen model is asked, and another than the default has twice the time` |
+| S38 | negative | Given another model than the default, then it has 120 s, and its failures add that it may not be open to the key, but not for a refused key, no connection or "Stop"; the default adds nothing | e2e `another model has two minutes`, `a model that may not be open to the key` |
+| S39 | interaction | Given 844 x 390, then the conversation keeps at least 128 px, and the field, the model and the links are reached by scrolling the panel | e2e `on a low screen the conversation keeps its room` |
 
 ## Steps
 
