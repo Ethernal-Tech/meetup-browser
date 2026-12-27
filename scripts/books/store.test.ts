@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { Book } from "../../src/lib/books/types";
 import { bookId } from "./rules";
-import { allBooks, pageLimit, readOtl, staleSources, writeBooks } from "./store";
+import { allBooks, pageLimit, readBooks, readOtl, staleSources, writeBooks } from "./store";
 
 const start = Date.parse("2026-12-27T00:00:00Z");
 const day = 86_400_000;
@@ -455,40 +455,27 @@ test("says when there is no memory", async () => {
 
 const many = (count: number, over: Record<string, unknown> = {}) => range(1, count).map((n) => kept(n, over));
 
-test("remembers at most 10,000 books", async () => {
-  await put("otl.json", state({ round: 2, readAt, before: 9999, books: many(9999) }));
+test("remembers at most 4,000 textbooks", async () => {
+  await put("otl.json", state({ round: 2, readAt, before: 3999, books: many(3999) }));
   // One known, and two new ones for which there is room for one.
   const site = library({ books: () => [1, 20_001, 20_002] });
   const { problems } = await run(site, 1);
-  expect(problems).toEqual(["otl: 1 new books are not remembered, as no more than 10000 are"]);
+  expect(problems).toEqual(["otl: 1 new books are not remembered, as no more than 4000 are"]);
   const books = (await memory()).books as (Book & { seen: number })[];
-  expect(books).toHaveLength(10_000);
+  expect(books).toHaveLength(4000);
   expect(books.at(-1)!.id).toBe(id(20_001));
   expect(books[0]).toMatchObject({ id: id(1), seen: 2 });
 });
 
 test("does not take a cache over the limit", async () => {
-  await put("otl.json", state({ readAt, books: many(10_001) }));
+  await put("otl.json", state({ readAt, books: many(4001) }));
   const { problems, list } = await written();
   expect(list).toBeNull();
-  expect(problems).toContain("otl.json holds more than 10000 books");
-  expect(problems.join()).toContain("books.json is not written");
+  expect(problems).toContain("otl.json holds more than 4000 books");
   expect(await allBooks(folder, [])).toEqual([]);
   const site = library();
   expect((await run(site, 1)).problems.join()).toContain("remembered books are lost");
   expect(await ids()).toEqual([id(1)]);
-});
-
-test("publishes at most 10,000 books", async () => {
-  await put("otl.json", state({ readAt, books: many(5000) }));
-  const openstax = (count: number) =>
-    range(1, count).map((n) => ({ ...kept(n), id: bookId("openstax", String(n)), source: "openstax", page: null }));
-  await put("openstax.json", { readAt, books: openstax(5001) });
-  const over = await written();
-  expect(over.list).toBeNull();
-  expect(over.problems).toEqual(["more than 10000 books, so books.json is not written"]);
-  await put("openstax.json", { readAt, books: openstax(5000) });
-  expect((await written()).list!.books).toHaveLength(10_000);
 });
 
 const remembered = async () => (await memory()).books as (Book & { seenAt: number })[];
@@ -555,4 +542,326 @@ test("counts a book without a time as seen now", async () => {
   const site = library();
   await run(site);
   expect((await remembered()).map(({ seenAt }) => seenAt)).toEqual([start, start, start]);
+});
+
+// The two weekly sources.
+
+const listAddress = "https://openstax.org/apps/cms/api/v2/pages/30/";
+const weekAgo = new Date(start - 7 * day).toISOString();
+
+/** A made-up OpenStax and made-up programming lists. `fail` throws, or gives the body as it is. */
+function shelves({
+  openstax = [1],
+  lists = [[1], [2]],
+  fail = () => undefined,
+  takes = 0,
+}: {
+  openstax?: number[];
+  lists?: number[][];
+  fail?: (url: string) => Error | string | undefined;
+  takes?: number;
+} = {}) {
+  const site = { openstax, lists, fail, takes, asked: [] as string[], at: [] as number[], get };
+  async function get(url: string): Promise<Buffer> {
+    site.asked.push(url);
+    site.at.push(time);
+    time += site.takes;
+    const failed = site.fail(url);
+    if (failed instanceof Error) throw failed;
+    if (failed !== undefined) return Buffer.from(failed);
+    const json = (value: unknown) => Buffer.from(JSON.stringify(value));
+    if (url === listAddress) return json({ books: site.openstax.map((n) => ({ id: n, book_state: "live" })) });
+    const page = /^https:\/\/openstax\.org\/apps\/cms\/api\/v2\/pages\/(\d+)\/$/.exec(url)?.[1];
+    if (page) {
+      return json({
+        title: `Software ${page}`,
+        meta: { locale: "en", slug: `software-${page}` },
+        pdf_url: `https://assets.openstax.org/${page}.pdf`,
+      });
+    }
+    const list = url.endsWith("-subjects.md") ? 0 : 1;
+    const lines = site.lists[list]!.map((n) => `* [Programming ${n}](https://books.example.org/${n})`);
+    return Buffer.from(["### Programming", ...lines].join("\n"));
+  }
+  return site;
+}
+type Shelves = ReturnType<typeof shelves>;
+
+/** `npm run books` with `BOOKS_PAGES=0`, unless told otherwise. */
+const weekly = (site: Shelves, textbooks = library(), limit = 0) =>
+  readBooks(folder, { otl: textbooks.get, weekly: site.get }, { limit, ...clock });
+
+const address = (n: number) => `https://books.example.org/${n}`;
+const listId = (n: number) => bookId("fpb", `${address(n)}\nprogramming ${n}`);
+const openId = (n: number) => bookId("openstax", String(n));
+/** A remembered book of the programming lists, and one of OpenStax. */
+const listed = (n: number, over: Record<string, unknown> = {}) => {
+  const { seen, ...book } = kept(n);
+  expect(seen).toBe(1);
+  return {
+    ...book,
+    id: listId(n),
+    title: `Programming ${n}`,
+    topics: ["software"],
+    links: [{ kind: "online", url: address(n) }],
+    description: null,
+    rating: null,
+    reviews: 0,
+    page: null,
+    source: "fpb",
+    seenAt: start - 7 * day,
+    ...over,
+  };
+};
+const open = (n: number, over: Record<string, unknown> = {}) =>
+  listed(n, {
+    id: openId(n),
+    title: `Software ${n}`,
+    links: [{ kind: "pdf", url: `https://assets.openstax.org/${n}.pdf` }],
+    source: "openstax",
+    ...over,
+  });
+
+const text = (source: string) => readFile(path.join(folder, `${source}.json`), "utf8").catch(() => null);
+const file = async (source: string) =>
+  JSON.parse((await text(source))!) as { readAt: string; books: (Book & { seenAt: number })[] };
+const idsOf = async (source: string) => (await file(source)).books.map((book) => book.id).sort();
+const sorted = (list: string[]) => [...list].sort();
+
+test("keeps what a source had", async () => {
+  const hundred = range(1, 100);
+  await put("fpb.json", { readAt: weekAgo, books: hundred.map((n) => listed(n)) });
+  await put("openstax.json", { readAt: weekAgo, books: hundred.map((n) => open(n)) });
+  const [programming, openstax] = [await text("fpb"), await text("openstax")];
+
+  // One of the two lists fails, and one of three books of OpenStax.
+  const broken = shelves({
+    openstax: [1, 2, 3],
+    fail: (url) => (url.endsWith("-langs.md") || url.endsWith("/pages/2/") ? new Error("HTTP 500") : undefined),
+  });
+  const { problems } = await weekly(broken);
+  expect(await text("fpb")).toBe(programming);
+  expect(await text("openstax")).toBe(openstax);
+  expect(problems.join()).toMatch(/fpb: not read/);
+  expect(problems.join()).toMatch(/openstax: not read/);
+
+  // Ten of a hundred.
+  later();
+  const few = await weekly(shelves({ openstax: range(1, 10), lists: [range(1, 5), range(6, 10)] }));
+  expect(few.problems.join()).toContain("fpb: saw only 10 of 100 remembered books");
+  expect(few.problems.join()).toContain("openstax: saw only 10 of 100 remembered books");
+  for (const source of ["fpb", "openstax"]) {
+    expect(await idsOf(source)).toHaveLength(100);
+    expect((await file(source)).readAt).toBe(weekAgo);
+  }
+});
+
+test("remembers at most its share of a weekly source", async () => {
+  await put("openstax.json", { readAt: weekAgo, books: range(1, 1001).map((n) => open(n)) });
+  const { problems } = await weekly(shelves({ openstax: [5000, 1], lists: [range(1, 4000), range(4001, 5001)] }));
+  expect(problems.join()).toContain("fpb: 1 books are not remembered, as no more than 5000 are");
+  expect(problems.join()).toContain("openstax: 2 books are not remembered, as no more than 1000 are");
+  expect((await file("fpb")).books).toHaveLength(5000);
+  const books = (await file("openstax")).books;
+  expect(books).toHaveLength(1000);
+  expect(books.find((book) => book.id === openId(1))!.seenAt).toBe(time);
+  expect(books.map((book) => book.id)).not.toContain(openId(5000));
+});
+
+/** `count` books of each source, no two with one title. */
+async function fill(counts: { otl: number; openstax: number; fpb: number }) {
+  await put("otl.json", state({ readAt, books: range(1, counts.otl).map((n) => kept(n)) }));
+  await put("openstax.json", { readAt, books: range(1, counts.openstax).map((n) => open(n)) });
+  await put("fpb.json", { readAt, books: range(1, counts.fpb).map((n) => listed(n)) });
+}
+
+test("leaves out only the source over its limit", { timeout: 30_000 }, async () => {
+  await fill({ otl: 2, openstax: 1001, fpb: 3 });
+  const { problems, list } = await written();
+  expect(problems).toEqual(["openstax.json holds more than 1000 books"]);
+  const expected = sorted([id(1), id(2), listId(1), listId(2), listId(3)]);
+  expect(list!.books.map((book) => book.id)).toEqual(expected);
+  expect((await allBooks(folder, [])).map((book) => book.id)).toEqual(expected);
+});
+
+test("publishes within the limit", { timeout: 30_000 }, async () => {
+  await fill({ otl: 4000, openstax: 1000, fpb: 5000 });
+  const full = await written();
+  expect(full.problems).toEqual([]);
+  expect(full.list!.books).toHaveLength(10_000);
+  await fill({ otl: 4000, openstax: 1001, fpb: 5000 });
+  expect((await written()).list!.books).toHaveLength(9000);
+});
+
+test("lets an unseen weekly book go after 30 days", async () => {
+  await put("openstax.json", {
+    readAt: weekAgo,
+    books: [open(1, { seenAt: start - 30 * day - 1 }), open(2, { seenAt: start - 30 * day })],
+  });
+  await weekly(shelves({ openstax: [3] }));
+  expect(await idsOf("openstax")).toEqual(sorted([openId(2), openId(3)]));
+  expect((await file("openstax")).readAt).toBe(new Date(start).toISOString());
+});
+
+test("lets no book go while a source cannot be read", async () => {
+  const old = { seenAt: start - 40 * day };
+  await put("openstax.json", { readAt: new Date(start - 40 * day).toISOString(), books: [1, 2, 3].map((n) => open(n, old)) });
+  const before = await text("openstax");
+  for (let i = 0; i < 3; i += 1) {
+    await weekly(shelves({ fail: () => new Error("HTTP 500") }));
+    later();
+  }
+  expect(await text("openstax")).toBe(before);
+  await weekly(shelves({ openstax: [1, 3] }));
+  expect(await idsOf("openstax")).toEqual(sorted([openId(1), openId(3)]));
+});
+
+test("lets planted books go", async () => {
+  const site = shelves({ openstax: [1, 2, 3] });
+  const week = async () => {
+    const result = await weekly(site);
+    time += 7 * day;
+    return result;
+  };
+  await week();
+  // A bad answer, with more books than the source has.
+  site.openstax = range(101, 110);
+  await week();
+  site.openstax = [1, 2, 3];
+  for (let i = 0; i < 4; i += 1) expect((await week()).problems.join()).toContain("saw only 3 of 13");
+  expect(await idsOf("openstax")).toHaveLength(13);
+  await week();
+  expect(await idsOf("openstax")).toEqual(sorted([1, 2, 3].map(openId)));
+  expect((await week()).problems.join()).not.toContain("openstax");
+  expect((await file("openstax")).readAt).toBe(new Date(time - 7 * day).toISOString());
+});
+
+test("counts a weekly book without a time as seen now", async () => {
+  await put("openstax.json", {
+    readAt: weekAgo,
+    books: [open(1, { seenAt: undefined }), open(2, { seenAt: "long ago" }), open(3, { seenAt: start + 400 * day })],
+  });
+  await weekly(shelves({ openstax: [4, 5] }));
+  const books = (await file("openstax")).books;
+  expect(books.map((book) => book.seenAt)).toEqual([start, start, start, start, start]);
+});
+
+test("removes a merged book", async () => {
+  const same = { title: "Marketing 1" };
+  await put("otl.json", state({ readAt, books: [kept(1)] }));
+  await put("openstax.json", { readAt, books: [open(1, same)] });
+  expect((await allBooks(folder, [])).map((book) => [book.id, book.alsoIn])).toEqual([[id(1), ["openstax"]]]);
+  expect(await allBooks(folder, [openId(1)])).toEqual([]);
+});
+
+test("publishes a merged book once", async () => {
+  await put("otl.json", state({ readAt, books: [kept(1)] }));
+  await put("fpb.json", { readAt, books: [listed(1, { title: "Marketing 1" })] });
+  const one = await written();
+  expect(one.list!.books.map((book) => [book.id, book.alsoIn])).toEqual([[id(1), ["fpb"]]]);
+  await rm(path.join(root, "public"), { recursive: true });
+  expect((await written([listId(1)])).list).toBeNull();
+  await put("otl.json", state({ readAt, books: [kept(1), kept(2)] }));
+  expect((await written([listId(1)])).list!.books.map((book) => book.id)).toEqual([id(2)]);
+});
+
+test("publishes what the weekly reader wrote", async () => {
+  await weekly(shelves({ takes: 1000 }));
+  const times = [(await file("openstax")).readAt, (await file("fpb")).readAt].sort();
+  expect(times[0]).not.toBe(times[1]);
+  const { problems, list } = await written([], new Date(time));
+  expect(list!.readAt).toBe(times[1]);
+  expect(list!.books).toHaveLength(3);
+  expect(problems).toEqual([]);
+  expect(await staleSources(folder, new Date(time))).toEqual([]);
+});
+
+test("reads a source once a week", async () => {
+  const asks = (site: Shelves, host: string) => site.asked.filter((url) => new URL(url).hostname === host).length;
+  await put("fpb.json", { readAt: new Date(start - 6 * day).toISOString(), books: [listed(1)] });
+  await put("openstax.json", { readAt: new Date(start - 6 * day - 1).toISOString(), books: [open(1)] });
+  const textbooks = library();
+  const first = shelves();
+  await weekly(first, textbooks);
+  expect(textbooks.asked).toEqual([]);
+  expect(first.asked).toEqual([listAddress, "https://openstax.org/apps/cms/api/v2/pages/1/"]);
+
+  await rm(folder, { recursive: true });
+  const none = shelves();
+  await weekly(none);
+  expect(asks(none, "openstax.org")).toBe(2);
+  expect(none.asked.filter((url) => url.startsWith("https://raw.githubusercontent.com/"))).toEqual([
+    "https://raw.githubusercontent.com/EbookFoundation/free-programming-books/main/books/free-programming-books-subjects.md",
+    "https://raw.githubusercontent.com/EbookFoundation/free-programming-books/main/books/free-programming-books-langs.md",
+  ]);
+
+  // A time still to come would keep the source unread for good.
+  for (const content of ["{", "[]", { readAt, books: [null] }, { readAt: new Date(start + 400 * day).toISOString(), books: [] }]) {
+    await put("openstax.json", content);
+    const site = shelves();
+    const { problems } = await weekly(site);
+    expect(asks(site, "openstax.org"), JSON.stringify(content)).toBe(2);
+    expect(asks(site, "raw.githubusercontent.com")).toBe(0);
+    if (typeof content === "string" || Array.isArray(content.books) && content.books.includes(null)) {
+      expect(problems.join()).toContain("openstax: the memory cannot be read");
+    }
+  }
+});
+
+test("does not take an empty first read", async () => {
+  const nothing: [string, (url: string) => string | undefined][] = [
+    ["another shape", (url) => (url === listAddress ? '{"items":[]}' : "<html>Not found</html>")],
+    ["no live book", (url) => (url === listAddress ? '{"books":[{"id":1,"book_state":"retired"}]}' : "### C\n")],
+    ["no book of ours", (url) => (url.endsWith("/pages/1/") ? '{"title":"Calculus","meta":{"locale":"en"}}' : undefined)],
+  ];
+  for (const [name, fail] of nothing) {
+    for (let i = 0; i < 2; i += 1) {
+      const site = shelves({ fail, lists: name === "no book of ours" ? [[], []] : [[1], [2]] });
+      const { problems } = await weekly(site);
+      expect(site.asked, name).toContain(listAddress);
+      expect(problems.join(), name).toMatch(/fpb: not read/);
+      expect(problems.join(), name).toMatch(/openstax: not read/);
+      expect([await text("fpb"), await text("openstax")], name).toEqual([null, null]);
+      later();
+    }
+  }
+});
+
+test("stops a slow weekly read", async () => {
+  await put("openstax.json", { readAt: weekAgo, books: [open(1)] });
+  const before = await text("openstax");
+  // Five pages of the textbook library take 50 minutes of the same run.
+  const textbooks = library({ total: 100, takes: 10 * minute });
+  const site = shelves({ openstax: range(1, 100), takes: minute });
+  const { problems } = await weekly(site, textbooks, 25);
+  expect(textbooks.asked).toEqual(range(1, 5));
+  expect(site.at.at(-1)! - start).toBeLessThanOrEqual(70 * minute);
+  expect(site.asked.length).toBeGreaterThan(10);
+  expect(site.asked.length).toBeLessThan(30);
+  expect(problems.join()).toMatch(/openstax: not read: ".*no time left/);
+  expect(await text("openstax")).toBe(before);
+  // The lists are read first, so that slow pages cannot keep them out.
+  expect(await idsOf("fpb")).toHaveLength(2);
+});
+
+test("never fails the run", async () => {
+  await put("otl.json", state({ readAt, books: [kept(1)] }));
+  const textbooks = await text("otl");
+  const nasty = "::stop-commands::x\n##[error]";
+  const throwing = (url: string) => (url === listAddress ? new Error(nasty) : undefined);
+  const garbage = (url: string) => (url.endsWith("/pages/1/") ? nasty : undefined);
+  for (const [name, fail] of [["request", throwing], ["parse", garbage], ["write", () => undefined]] as const) {
+    await rm(path.join(folder, "fpb.json"), { force: true });
+    // A folder where the new file would be written.
+    if (name === "write") await mkdir(path.join(folder, "openstax.json.new"), { recursive: true });
+    const { problems } = await weekly(shelves({ fail }));
+    const failed = problems.filter((problem) => problem.startsWith("openstax: not read: "));
+    expect(failed, name).toHaveLength(1);
+    expect(failed[0], name).not.toContain("\n");
+    expect(failed[0], name).not.toContain("##[");
+    expect(() => JSON.parse(failed[0]!.slice("openstax: not read: ".length)), name).not.toThrow();
+    expect(await idsOf("fpb"), name).toEqual(sorted([listId(1), listId(2)]));
+    expect(await text("openstax"), name).toBeNull();
+    expect(await text("otl"), name).toBe(textbooks);
+  }
 });

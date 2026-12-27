@@ -2,7 +2,21 @@
 import { createHash } from "node:crypto";
 import type { BookLink, BookSource } from "../../src/lib/books/types";
 import { topicGroups, topics, type DomainTopicId, type TopicId } from "../../src/lib/events/topics";
+import { plainText } from "../../src/lib/sources/gather";
+import { cleaned } from "../details";
 import { refusedHost } from "../refused";
+
+/** In the order in which they count: a book of several is shown as that of the first. */
+export const sources: readonly BookSource[] = ["otl", "openstax", "fpb"];
+
+/** A value of a source as it may be published: plain, visible and short, or `null`. */
+export const textOf = (value: unknown) => (typeof value === "string" ? cleaned(plainText(value)) : null);
+
+/** The objects of a list; anything else is left out. */
+export const objects = (value: unknown) =>
+  (Array.isArray(value) ? value : []).filter(
+    (one): one is Record<string, unknown> => typeof one === "object" && one !== null,
+  );
 
 const longestAddress = 2000;
 
@@ -119,6 +133,10 @@ const domainRules: Rules<DomainTopicId> = [
   ["identity", words("digital identity", "e-government")],
 ];
 
+/** Each topic among these once, in the order of the filters. */
+export const inFilterOrder = (found: readonly unknown[]): TopicId[] =>
+  (Object.keys(topics) as TopicId[]).filter((topic) => found.includes(topic));
+
 /** The topics of a book, in the order of the filters. A book without one is left out. */
 export function topicsOfBook(subjects: string[], title: string): TopicId[] {
   const found = new Set<TopicId>();
@@ -131,7 +149,7 @@ export function topicsOfBook(subjects: string[], title: string): TopicId[] {
   if ([...found].some((topic) => Object.hasOwn(topicGroups.technology.topics, topic))) {
     for (const text of [title, ...subjects]) match(domainRules, text);
   }
-  return (Object.keys(topics) as TopicId[]).filter((topic) => found.has(topic));
+  return inFilterOrder([...found]);
 }
 
 export const bookId = (source: BookSource, key: string): string =>
