@@ -40,6 +40,8 @@ working.
 - [ ] After task 03 is merged and before task 04 starts: try the questions of
   `docs/chatbot-questions.md` with your own key, on your computer. This tries how good the
   answers are.
+  On 27 December 2026, before the merge, the owner tried the panel on task 03's branch and said that
+  it works. Which questions were asked and how good the answers were is not recorded.
 - [ ] With task 03's pull request: look at the screenshots in `test-results/shots/`.
 - [ ] After task 07: try the spoken questions in the browsers you have.
 
