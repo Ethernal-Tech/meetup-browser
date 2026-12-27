@@ -307,7 +307,12 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
               Send
             </button>
           </div>
-          <p className="mt-2 text-sm text-muted">The AI can be wrong. Check the event&apos;s own page.</p>
+          {/* On a phone the panel covers what the page itself says about them. */}
+          <p className="mt-2 text-sm text-muted">
+            {ready
+              ? "The AI can be wrong. Check the event's own page."
+              : "The events are not loaded, so nothing can be sent. Close this to see the list."}
+          </p>
         </form>
         <div className="flex flex-wrap items-center gap-x-4 text-sm">
           <button type="button" className="min-h-10 cursor-pointer text-link underline" onClick={then(chat.newConversation)}>

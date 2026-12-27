@@ -895,6 +895,8 @@ for (const width of [1280, 390]) {
     await opener(page).click();
     await expect(field(page)).toBeEditable();
     const send = inPanel(page, "Send");
+    // Why the question cannot be sent stands by the field.
+    await expect(panel(page)).toContainText("The events are not loaded, so nothing can be sent.");
     await field(page).fill("kept");
     await field(page).press("Enter");
     await expect(field(page)).toHaveValue("kept");
@@ -920,6 +922,7 @@ for (const width of [1280, 390]) {
     await opener(page).click();
     await expect(field(page)).toHaveValue("kept");
     await expect(send).toHaveAttribute("aria-disabled", "false");
+    await expect(panel(page)).not.toContainText("The events are not loaded");
     await send.click();
     await expect(log(page)).toContainText("It is sent when your key is saved.");
     expect(sent).toHaveLength(0);
