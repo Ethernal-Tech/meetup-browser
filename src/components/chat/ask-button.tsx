@@ -10,8 +10,8 @@ const Robot = () => (
   <svg
     aria-hidden
     viewBox="0 0 24 24"
-    width="24"
-    height="24"
+    width="28"
+    height="28"
     className="shrink-0"
     fill="none"
     stroke="currentColor"
@@ -27,10 +27,14 @@ const never = () => () => {};
 /** The place that the frame of the list page has for the button, ahead of what the page holds. */
 const slot = () => document.getElementById("floating");
 
-/** The way into the chat, at the bottom right while the panel is away. It says what the chat is doing. */
+/**
+ * The way into the chat, a circle at the bottom right while the panel is away. What the chat is doing
+ * does not fit inside it, so that is said in a tag beside it, part of the same button.
+ */
 export function AskButton({ chat, ref }: { chat: Chat; ref: Ref<HTMLButtonElement> }) {
   const place = useSyncExternalStore(never, slot, () => null);
   const { status } = chat;
+  const name = status ? `Ask AI · ${status}` : "Ask AI";
 
   return (
     <>
@@ -42,20 +46,26 @@ export function AskButton({ chat, ref }: { chat: Chat; ref: Ref<HTMLButtonElemen
             ref={ref}
             type="button"
             data-ask
-            className="btn btn-primary fixed right-4 bottom-[calc(1rem+var(--ask-lift))] z-15 min-h-12 min-w-12 justify-center shadow-[0_4px_16px_rgb(0_0_0/0.35)] max-sm:px-3"
+            aria-label={name}
+            title={name}
+            className="fixed right-4 bottom-[calc(1rem+var(--ask-lift))] z-15 flex cursor-pointer items-center gap-2 rounded-full"
             onClick={chat.open}
           >
-            <Robot />
-            {status === "Thinking…" && <Busy />}
-            {/* A phone has room for the icon, and for what the chat is doing when it does something. */}
-            {status ? (
-              <span>
-                <span className="max-sm:sr-only">Ask AI · </span>
+            {status && (
+              <span
+                data-state
+                className="flex items-center gap-2 border border-ink bg-surface px-3 py-1.5 text-sm font-semibold whitespace-nowrap shadow-[0_4px_16px_rgb(0_0_0/0.35)]"
+              >
+                {status === "Thinking…" && <Busy />}
                 {status}
               </span>
-            ) : (
-              <span className="max-sm:sr-only">Ask AI</span>
             )}
+            <span
+              data-circle
+              className="btn btn-primary size-14 shrink-0 justify-center rounded-full p-0 shadow-[0_4px_16px_rgb(0_0_0/0.35)]"
+            >
+              <Robot />
+            </span>
           </button>,
           place,
         )}

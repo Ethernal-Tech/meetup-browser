@@ -46,7 +46,7 @@ export function Shell({
       </main>
       <footer className="mt-16 border-t border-line text-sm text-muted">
         {/* Room for the button at the end of the page, so that it covers nothing there. */}
-        <p className={`${width} pt-6 ${floating ? "pb-[calc(5rem+var(--ask-lift))]" : "pb-6"}`}>
+        <p className={`${width} pt-6 ${floating ? "pb-[calc(5.5rem+var(--ask-lift))]" : "pb-6"}`}>
           Made by Ethernal. Events belong to their organisers: check the details on their own page.{" "}
           <Link href="/privacy/" className="text-link underline">
             Privacy

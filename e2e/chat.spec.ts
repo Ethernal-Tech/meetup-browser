@@ -28,6 +28,9 @@ const inPanel = (page: Page, name: string | RegExp) => panel(page).getByRole("bu
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
 /** The floating button, by any of the names that say what the chat is doing. */
 const opener = (page: Page) => page.getByRole("button", { name: /^Ask AI($| · )/ });
+/** The round part of the floating button, and the tag beside it that says what the chat is doing. */
+const circle = (page: Page) => opener(page).locator("[data-circle]");
+const stateTag = (page: Page) => opener(page).locator("[data-state]");
 const loaded = (page: Page) => expect(count(page)).toHaveText(/ events?$/);
 type Box = { x: number; y: number; width: number; height: number };
 const boxOf = async (part: ReturnType<Page["locator"]>) => (await part.boundingBox())!;
@@ -253,7 +256,7 @@ test("without a question nothing changes", async ({ page }) => {
   );
   expect(hosts).not.toContain(google);
 
-  // One button, at the bottom right, with its words from the width of `sm` up.
+  // One button at the bottom right, a circle with the robot alone at every width.
   for (const [width, height] of [
     [1280, 800],
     [390, 844],
@@ -262,14 +265,18 @@ test("without a question nothing changes", async ({ page }) => {
     await expect(opener(page)).toHaveCount(1);
     await expect(opener(page)).toHaveAccessibleName("Ask AI");
     await expect(opener(page).locator("svg")).toHaveAttribute("aria-hidden", "true");
+    await expect(opener(page)).toHaveAttribute("title", "Ask AI");
+    await expect(opener(page)).toHaveText("");
     const box = await boxOf(opener(page));
     expect(width - box.x - box.width).toBeCloseTo(16, 0);
     expect(height - box.y - box.height).toBeCloseTo(16, 0);
-    expect(box.height).toBeGreaterThanOrEqual(48);
-    expect(box.width).toBeGreaterThanOrEqual(48);
-    if (width < 640) expect(box.width).toBeLessThanOrEqual(56);
-    else expect(box.width).toBeGreaterThan(100);
-    expect(await opener(page).evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe("none");
+    expect([box.width, box.height]).toEqual([56, 56]);
+    const look = await circle(page).evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { radius: parseFloat(style.borderTopLeftRadius), shadow: style.boxShadow };
+    });
+    expect(look.radius).toBeGreaterThanOrEqual(28);
+    expect(look.shadow).not.toBe("none");
   }
   expect(await extraOf(page)).toBe(0);
 
@@ -655,11 +662,13 @@ test("an answer behind a closed panel", async ({ page }) => {
   await inPanel(page, "Close").click();
   await expect(opener(page)).toHaveAccessibleName("Ask AI · Thinking…");
   await expect(opener(page)).toBeInViewport();
+  await expectState(page, "Thinking…", 1);
   await expect(announced).toHaveText("Thinking…");
   await expect(count(page)).toHaveCount(1);
   await expect(page.locator("output")).toHaveCount(0);
   first.release(said("Behind the button."));
   await expect(opener(page)).toHaveAccessibleName("Ask AI · Answer ready");
+  await expectState(page, "Answer ready", 0);
   await expect(announced).toHaveText("Answer ready");
   await opener(page).click();
   await expect(log(page)).toContainText("behind the button");
@@ -669,16 +678,17 @@ test("an answer behind a closed panel", async ({ page }) => {
   await expect.poll(() => sent.length).toBe(2);
   await page.setViewportSize({ width: 390, height: 844 });
   await inPanel(page, "Close").click();
-  // There too the state is seen, not only said: the button is wider than its icon.
+  // There too the state is seen, not only said.
   await expect(opener(page)).toHaveAccessibleName("Ask AI · Thinking…");
-  expect((await boxOf(opener(page))).width).toBeGreaterThan(100);
+  await expectState(page, "Thinking…", 1);
   second.release(said("On a phone."));
   await expect(opener(page)).toHaveAccessibleName("Ask AI · Answer ready");
-  expect((await boxOf(opener(page))).width).toBeGreaterThan(100);
+  await expectState(page, "Answer ready", 0);
   await opener(page).click();
   await expect(log(page)).toContainText("On a phone.");
   await inPanel(page, "Close").click();
   await expect(opener(page)).toHaveAccessibleName("Ask AI");
+  await expect(stateTag(page)).toHaveCount(0);
 
   await opener(page).click();
   await askNext(page, "to fail");
@@ -686,7 +696,20 @@ test("an answer behind a closed panel", async ({ page }) => {
   await inPanel(page, "Close").click();
   third.release({ status: 500 });
   await expect(opener(page)).toHaveAccessibleName("Ask AI · No answer");
+  await expectState(page, "No answer", 0);
 });
+
+/** The state is in words in a tag left of the circle, which stays a circle. Only thinking turns a ring. */
+async function expectState(page: Page, words: string, rings: number) {
+  await expect(opener(page)).toHaveAttribute("title", `Ask AI · ${words}`);
+  await expect(stateTag(page)).toHaveText(words);
+  await expect(stateTag(page)).toBeVisible();
+  await expect(opener(page).locator(".animate-spin")).toHaveCount(rings);
+  const [tag, round] = [await boxOf(stateTag(page)), await boxOf(circle(page))];
+  expect([round.width, round.height]).toEqual([56, 56]);
+  expect(tag.x).toBeGreaterThanOrEqual(0);
+  expect(tag.x + tag.width).toBeLessThan(round.x);
+}
 
 test("an answer that takes too long", async ({ page }) => {
   await page.clock.install();

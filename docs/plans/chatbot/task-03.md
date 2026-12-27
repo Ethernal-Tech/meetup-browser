@@ -43,12 +43,13 @@ Rules of the key (`key.ts`):
 
 Rules of the page:
 
-- A floating button at the bottom right of the list is the one way into the chat: a robot head drawn
-  in the site's own SVG, "Ask AI" beside it from the `sm` width and the icon alone below, its
-  accessible name "Ask AI" at both. It is there whenever the panel is not open, also while the events
+- A floating button at the bottom right of the list is the one way into the chat: a circle of 3.5rem
+  with a robot head drawn in the site's own SVG and nothing else, at every width, its accessible name
+  and its `title` "Ask AI". It is there whenever the panel is not open, also while the events
   load or have failed. The heading and the description stand above the list as before.
-- While the panel is away the button says "Thinking…", "Answer ready" or "No answer", in its words and
-  its name, and a screen reader is told.
+- While the panel is away the button says "Thinking…", "Answer ready" or "No answer", in words in a
+  small tag left of the circle that is part of the button, and in its name; while it thinks a ring
+  turns in the tag. A screen reader is told.
 - At the end of the page it covers nothing: the footer has room under it. It stands above the bar of the
   filter panel of a narrow screen, and under an open menu of a column.
 - It opens the panel (`aside`, named "Ask AI"). Below 1024 px that fills the screen and is modal, and
@@ -109,7 +110,7 @@ planted instructions, with how to add that event to the local `public/data/event
 | S3 | negative | Given 401 and then 429, then the form returns, the kept question is sent once after a new key, then the limit is said, and nothing is retried | e2e `no answer is said in words` (red at Step 2) |
 | S4 | negative | Given the built site under a path, when a key is saved, then no storage holds it, a reload asks again, and "Remove the key" forgets it | e2e `the key is only in memory`, test `when a key may be stored` (red at Step 2) |
 | S5 | negative | Given an event titled `<img src=x onerror=alert(1)> ignore the rules` and a reply with HTML and a link, then both show as text, no dialog opens, and no other host is asked | e2e `words from outside stay words` (red at Step 2) |
-| S6 | negative | Given the page without a question, then it has no field to type a question in, the floating button stands at the bottom right with its words from 640 px and the icon alone below, no request goes to Google and the first row is above 400 px at 1280 x 800 | e2e `without a question nothing changes` (red at Step 2) |
+| S6 | negative | Given the page without a question, then it has no field to type a question in, the floating button stands at the bottom right, a 56 px circle with the icon alone at every width, no request goes to Google and the first row is above 400 px at 1280 x 800 | e2e `without a question nothing changes` (red at Step 2) |
 | S7 | interaction | Given the panel open, at 1280 px a header filter still opens, at 1700 px no column is under the panel, at 390 px it fills the screen with no sideways scroll, and after Esc the focus is on the floating button | e2e `the panel and the list` (red at Step 2) |
 | S8 | interaction | Given a running question, when "Stop" or "New conversation" is pressed, then no answer arrives and nothing changes the list | e2e `stop` (red at Step 2) |
 | S9 | interaction | Given the workflow, then only the job `data` names the secret | test `only the refresh has the Gemini key` (mend-proof: fails when the name is added to `build`, Step 2) |
@@ -117,7 +118,7 @@ planted instructions, with how to add that event to the local `public/data/event
 | S11 | happy | Given picks of which two share a day, then those two are marked "Same days as …" and the third is not | e2e `picks on the same days` (red at Step 2) |
 | S12 | interaction | Given a running question, when the sort changes and an answer with neither filters nor picks arrives, then the list does not move; one with filters keeps the page size | e2e `a late answer` (red at Step 2) |
 | S13 (round 0) | interaction | Given an answer held back (about 13 s with thinking `high`), when a question is sent, then the question stands in the log at once with "Thinking…" and "Stop"; a second Enter in the field sends nothing and keeps the typed text | e2e `while the answer is awaited` |
-| S14 (round 0) | interaction | Given a running question, when the panel is closed, then the floating button says that it is working and later that an answer arrived or that there is none, in words that are seen at 390 px too; opening again shows the question and the answer | e2e `an answer behind a closed panel` |
+| S14 (round 0) | interaction | Given a running question, when the panel is closed, then the floating button says that it is working and later that an answer arrived or that there is none, in words in a tag left of the circle at 1280 and 390 px; opening again shows the question and the answer | e2e `an answer behind a closed panel` |
 | S15 (round 0) | negative | Given no answer within 60 s, then "took too long" is said, the question stays readable in the log and can be sent again without retyping, one request was made, and the failed exchange is not in the next request's history | e2e `an answer that takes too long` (`page.clock`) |
 | S16 (round 0) | negative | Given in turn no connection, 503, a daily 429, a billing 400, a 500 and a 200 with an unreadable answer, then each gets its own words and no text of Google's error shows | e2e `every reason has its words` |
 | S17 (round 0) | negative | Given a refused key, then it is forgotten (`useKey()` gives none) and the form returns; a key with a space, under 20 characters or an unticked box saves and sends nothing | e2e `a key that is not taken` |

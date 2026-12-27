@@ -16,7 +16,7 @@ There is no server: the page is only files on GitHub Pages. It is made like
 
 ## Ask AI
 
-The "Ask AI" button at the bottom right of the list opens a panel. Say there what you are after or how
+The round robot button ("Ask AI") at the bottom right of the list opens a panel. Say there what you are after or how
 you want to grow. The answer sets the filters of the list or picks events and says why. Back returns
 to what was there before. The AI can be wrong: check the event's own page.
 

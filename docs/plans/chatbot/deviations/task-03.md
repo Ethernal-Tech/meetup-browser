@@ -28,3 +28,4 @@
 - The question field is a `textarea` of several lines: Enter sends, Shift+Enter makes a new line, and Enter makes one too while an input method composes and with a coarse pointer. Two lines at rest, six at most, and tighter spacing in the panel so that "Save the key" stays in view at 1280 x 800: decided while building. Approved by: the owner.
 - For task 04: "About you" may use a `textarea`, which the focus trap (`reachable` in `chat-panel.tsx`) now covers; a `summary` it does not.
 - For task 07: the microphone stands beside a `textarea`, with "Send" at its bottom.
+- The floating button is a circle of 3.5rem with the robot alone, at every width, although the site has square corners elsewhere. A state stands in a tag left of it, part of the button, with the ring while it thinks; the footer got 0.5rem more room. This replaces the words beside the icon and the line above on a phone's state. Approved by: the owner.

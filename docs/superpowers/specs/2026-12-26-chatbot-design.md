@@ -86,9 +86,9 @@ floating button, which takes no row.
 
 ## The page
 
-- **Button.** **Decided.** A floating button with a robot icon at the bottom right of the list, the one
-  way into the chat, there whenever the panel is not open. "Ask AI" stands beside the icon from 640 px
-  of width; a phone has the icon alone. While the panel is away the button says "Thinking…", "Answer
+- **Button.** **Decided.** A round floating button with a robot icon alone at the bottom right of the
+  list, the one way into the chat, there whenever the panel is not open; "Ask AI" is its name and its
+  tooltip. While the panel is away, a tag beside it, part of the button, says "Thinking…", "Answer
   ready" or "No answer". At the end of the page it covers nothing.
 - **Panel "Ask AI"**, on the right. Everything is entered here: the key and every question. It holds the
   conversation, the chosen events with their reasons, one field for questions ("Describe what you want
