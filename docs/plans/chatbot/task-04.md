@@ -59,14 +59,14 @@ Rules:
 
 ## Steps
 
-- [ ] **Step 1: Write the failing tests** of the table. Add the new modules with their signatures,
+- [x] **Step 1: Write the failing tests** of the table. Add the new modules with their signatures,
   so that `npm run build` passes.
-- [ ] **Step 2: See them fail.** `npm test; npx playwright test e2e/profile.spec.ts`. Expected: the
+- [x] **Step 2: See them fail.** `npm test; npx playwright test e2e/profile.spec.ts`. Expected: the
   build passes and each new test fails on its own assertion.
-- [ ] **Step 3: Implement** `profile.ts`, the section and passing it to `askChat`.
-- [ ] **Step 4: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
+- [x] **Step 3: Implement** `profile.ts`, the section and passing it to `askChat`.
+- [x] **Step 4: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
   Expected: all pass.
-- [ ] **Step 5: Commit.**
+- [x] **Step 5: Commit.**
 
   ```bash
   git add src e2e/profile.spec.ts
