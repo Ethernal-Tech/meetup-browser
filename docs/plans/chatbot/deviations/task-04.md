@@ -18,3 +18,7 @@
 - Decided (class 3): `cut` of `chat.ts` is exported rather than copied. Evidence: S4 needs the same cut. Undo: copy it into `profile.ts`.
 - Decided (class 3): the words of the S17 rule, of the two additions to `/privacy/` and of the line in the README. Evidence: S17 and S18 assert them. Undo: edit the strings and their assertions.
 - Decided (class 3): the "About you" button looks chosen while the section is open. Evidence: the site's look of a chosen chip. Undo: `chat-panel.tsx`.
+- Decided (class 3): while the field differs from the saved text, the section says "Not saved yet. Only the saved text is sent.", also in place of the words on a refused storage. Evidence: without it unsaved text reads as sent. Undo: the order in `says()` of `about-you.tsx`.
+- Decided (class 3): after "Forget", or saving an emptied field, the section says "Forgotten. It is no longer sent with your questions.". Evidence: "Forget" on an unchanged field otherwise changes nothing for a screen reader. Undo: the `gone` flag in `about-you.tsx`.
+- Decided (class 3): with no key, the conversation scrolls to "Save the key" whenever the whole panel fits the screen, and a scroll of the visitor is not taken back on close. Evidence: S19 and the review of task 04. Undo: the layout effect in `chat-panel.tsx`.
+- Decided (class 3): "Your browser may still keep the old one." shows when the removal of an old profile throws, unless storage reads as empty. Evidence: with a blocked storage an old one cannot be ruled out. Undo: the `old` flag in `profile.ts`.
