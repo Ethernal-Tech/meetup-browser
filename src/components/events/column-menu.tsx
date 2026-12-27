@@ -14,7 +14,9 @@ function keepOnScreen(menu: HTMLDivElement | null) {
   if (!menu) return;
   menu.style.left = "0px";
   const { right, top } = menu.getBoundingClientRect();
-  const beyond = right - (document.documentElement.clientWidth - 8);
+  // The open chat covers the right side, so a menu ends where it begins. Filling the screen, it is at 0.
+  const chat = document.querySelector("aside[data-chat]")?.getBoundingClientRect().left;
+  const beyond = right - ((chat || document.documentElement.clientWidth) - 8);
   if (beyond > 0) menu.style.left = `${-beyond}px`;
   menu.style.maxHeight = `${Math.max(leastHeight, window.innerHeight - top - 8)}px`;
 }

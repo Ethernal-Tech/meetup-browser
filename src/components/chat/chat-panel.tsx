@@ -1,0 +1,380 @@
+"use client";
+
+// The conversation, on the right side of the page or, on a narrow screen, over all of it.
+import Link from "next/link";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
+import { createPortal, flushSync } from "react-dom";
+import { MOST_QUESTION } from "@/lib/ai/chat";
+import { everydayModel } from "@/lib/ai/models";
+import type { MergedEvent } from "@/lib/events/types";
+import { Busy } from "./busy";
+import { KeyForm } from "./key-form";
+import { ModelSelect } from "./model-select";
+import { PickList } from "./pick-list";
+import { waiting, type Chat, type Failure, type Turn } from "./use-chat";
+
+/** Why there is no answer. No word of an error of Google is shown. */
+function wordsFor({ reason, detail }: Failure, resent: boolean, other: boolean): string {
+  if (reason === "key") {
+    return resent
+      ? "Google refused the key. Copy it again from Google AI Studio and save it; your question is then sent."
+      : "Google refused the key.";
+  }
+  // A key can have none of another model at all, so nothing is said of a day or a minute.
+  if (other && (reason === "used-up" || reason === "limit")) return "Google says that a limit of your key is reached.";
+  if (reason === "used-up") return "The day's limit of your key is used up. Try again after Google resets it.";
+  if (reason === "limit") return "Too many questions in a minute. Wait a little, then ask again.";
+  if (reason === "busy") return "Google is busy. Try again in a while.";
+  if (other && reason === "billing") {
+    return "Google asks for billing. Turn it on for the project of your key in Google AI Studio.";
+  }
+  if (reason === "billing") {
+    return "Google asks for billing where you are. Turn it on for the project of your key in Google AI Studio.";
+  }
+  if (detail === "no response") return "No connection to Google. Check your internet connection.";
+  if (detail === "timed out") return "Google took too long to answer.";
+  if (detail === "stopped") return "Stopped.";
+  if (detail.startsWith("HTTP")) return "Google could not answer. Try again later.";
+  return "The answer could not be read.";
+}
+
+/**
+ * Whether no answer may come of the model that was chosen: any failure of another than the default,
+ * unless it is about the key or the connection, or the visitor stopped it.
+ */
+const mayBeTheModel = ({ model, failed }: Turn) =>
+  model !== everydayModel &&
+  failed!.reason !== "key" &&
+  failed!.detail !== "no response" &&
+  failed!.detail !== "stopped";
+
+/**
+ * How long the answer has been awaited. It moves also where the ring does not turn, and a screen
+ * reader is not told of each second.
+ */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <span aria-hidden className="font-normal tabular-nums">
+      {Math.max(0, Math.floor((now - since) / 1000))} s
+    </span>
+  );
+}
+
+/** From this width the list beside the panel can be used; below it the panel fills the screen. */
+const wide = "(min-width: 64rem)";
+function watchWidth(listener: () => void) {
+  const media = window.matchMedia(wide);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+const isWide = () => window.matchMedia(wide).matches;
+
+/** What Tab can reach in the panel. */
+const reachable = "a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)";
+
+interface Props {
+  chat: Chat;
+  events: readonly MergedEvent[];
+  zone: string;
+  /** Whether the events are there, without which no question goes out. */
+  ready: boolean;
+  /** The floating button, where the focus goes back to. */
+  button: RefObject<HTMLButtonElement | null>;
+  /** Puts the focus on the list. */
+  showList: () => void;
+}
+
+/** The panel, while it is open. */
+export function ChatPanel(props: Props) {
+  if (!props.chat.isOpen) return null;
+  // In the body itself, so that all else can be set aside while it fills the screen.
+  return createPortal(<Panel {...props} />, document.body);
+}
+
+function Panel({ chat, events, zone, ready, button, showList }: Props) {
+  const { key, turns, unsent } = chat;
+  const modal = !useSyncExternalStore(watchWidth, isWide, () => true);
+  const panel = useRef<HTMLElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const exchanges = useRef<HTMLDivElement>(null);
+  const questionField = useRef<HTMLTextAreaElement>(null);
+  const keyField = useRef<HTMLInputElement>(null);
+
+  /**
+   * Into the field of the key while there is none, else into that of the question. On a narrow
+   * screen a field would bring up the keyboard over the panel.
+   */
+  const focusStart = () => {
+    if (isWide()) (keyField.current ?? questionField.current)?.focus();
+    else panel.current?.focus();
+  };
+
+  // When it opens, and when the form of the key comes or goes.
+  const hasKey = key !== null;
+  const opened = useRef(false);
+  useEffect(() => {
+    // Google can refuse a key late: the visitor is not taken away from what they are at by then.
+    const at = document.activeElement;
+    if (opened.current && at !== document.body && !panel.current!.contains(at)) return;
+    // Nor from a question that is being typed.
+    if (opened.current && at === questionField.current && questionField.current?.value) return;
+    opened.current = true;
+    focusStart();
+  }, [hasKey]);
+
+  // Filling the screen, it sets the page behind it aside.
+  useLayoutEffect(() => {
+    if (!modal) return;
+    const others = [...document.body.children].filter((one) => one !== panel.current && !one.hasAttribute("inert"));
+    others.forEach((one) => one.setAttribute("inert", ""));
+    // Narrowed while the focus was in the list: Esc works only from inside.
+    if (!panel.current!.contains(document.activeElement)) panel.current!.focus();
+    const root = document.documentElement.style;
+    const before = root.overflow;
+    root.overflow = "hidden";
+    return () => {
+      others.forEach((one) => one.removeAttribute("inert"));
+      root.overflow = before;
+    };
+  }, [modal]);
+
+  // The latest question is at the top, with as much of its answer as there is room for.
+  useLayoutEffect(() => {
+    const log = exchanges.current!;
+    const latest = log.lastElementChild as HTMLElement | null;
+    if (latest) scroller.current!.scrollTop = latest.offsetTop - log.offsetTop;
+  }, [turns, unsent]);
+
+  const leave = (how: () => void) => {
+    flushSync(how);
+    button.current?.focus();
+  };
+
+  const keys = (event: KeyboardEvent) => {
+    if (event.key === "Escape") leave(chat.close);
+    if (event.key !== "Tab" || !modal) return;
+    // The focus goes round inside.
+    const all = [...panel.current!.querySelectorAll<HTMLElement>(reachable)];
+    const [edge, other] = event.shiftKey ? [all[0], all.at(-1)] : [all.at(-1), all[0]];
+    if (document.activeElement !== edge && !(event.shiftKey && document.activeElement === panel.current)) return;
+    event.preventDefault();
+    other?.focus();
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!chat.send(chat.draft)) return;
+    chat.setDraft("");
+    // Without a key, on to what the question waits for.
+    if (!hasKey) focusStart();
+  };
+
+  /**
+   * Enter sends and Shift+Enter makes a new line. Enter makes a new line too while an input method
+   * composes a word, and on a phone or tablet, whose keyboard has no Shift+Enter.
+   */
+  const sendOnEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Safari says of the Enter that ends a composition only that its code is 229.
+    const composing = event.nativeEvent.isComposing || event.keyCode === 229;
+    if (event.key !== "Enter" || event.shiftKey || composing || window.matchMedia("(pointer: coarse)").matches) return;
+    event.preventDefault();
+    event.currentTarget.form!.requestSubmit();
+  };
+
+  /** What the button was for goes away, so the focus moves on. */
+  const then = (act: () => void) => () => {
+    flushSync(act);
+    focusStart();
+  };
+
+  const removeKey = () => {
+    then(chat.removeKey)();
+    // On a phone it can be below a long answer.
+    keyField.current?.form?.scrollIntoView();
+  };
+
+  // Only the last answer about the list leads to it.
+  const changed = turns.findLast(({ reply }) => reply && (reply.filters || reply.picks.length > 0));
+  const applied = turns.findLast(({ shows }) => shows !== undefined);
+
+  const answered = (turn: Turn) => {
+    if (waiting(turn)) {
+      return (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="flex items-center gap-2 text-lg font-semibold">
+            <Busy />
+            Thinking…
+            <Elapsed since={turn.since} />
+          </p>
+          <button type="button" className="chip" onClick={then(chat.stop)}>
+            Stop
+          </button>
+          <p className="basis-full text-sm text-muted">
+            An answer can take up to {turn.model === everydayModel ? "a minute" : "two minutes"}.
+          </p>
+        </div>
+      );
+    }
+    if (turn.failed) {
+      return (
+        <div className="flex flex-col items-start gap-2">
+          <div className="flex flex-col gap-1 border-l-4 border-link pl-3">
+            <p>{wordsFor(turn.failed, chat.resends(turn), turn.model !== everydayModel)}</p>
+            {mayBeTheModel(turn) && (
+              <p>The model you chose may not be open to your key. You can choose another one below.</p>
+            )}
+          </div>
+          {turn === turns.at(-1) && turn.failed.reason !== "key" && (
+            <button type="button" className="chip" onClick={then(() => chat.again(turn))}>
+              Ask again
+            </button>
+          )}
+        </div>
+      );
+    }
+    const { reply, picks } = turn.reply!;
+    return (
+      <>
+        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{reply}</p>
+        {picks.length > 0 && <PickList picks={picks} events={events} zone={zone} />}
+        {/* Only while it is so: after Back, or another choice, the list shows something else. */}
+        {turn === applied && turn.shows === chat.address && (
+          <p className="text-sm text-muted">
+            The list now shows this. The browser&apos;s Back button brings back what was there before.
+          </p>
+        )}
+        {turn === changed && (
+          <button
+            type="button"
+            className="btn self-start lg:hidden"
+            onClick={() => {
+              flushSync(chat.close);
+              showList();
+            }}
+          >
+            Show in the list
+          </button>
+        )}
+      </>
+    );
+  };
+
+  const asked = (question: string) => (
+    <p className="max-w-[90%] self-end border border-line bg-quiet px-3 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+      <span className="sr-only">You asked: </span>
+      {question}
+    </p>
+  );
+
+  const first = turns.length === 0 && !unsent;
+  const modelSelect = <ModelSelect model={chat.model} onChange={chat.setModel} />;
+
+  return (
+    <aside
+      ref={panel}
+      data-chat
+      aria-label="Ask AI"
+      role={modal ? "dialog" : undefined}
+      aria-modal={modal || undefined}
+      tabIndex={-1}
+      className="fixed inset-0 z-30 flex flex-col overflow-y-auto overscroll-contain bg-surface lg:left-auto lg:w-(--chat-width) lg:border-l lg:border-ink"
+      onKeyDown={keys}
+    >
+      <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+        <h2 className="mr-auto text-lg">Ask AI</h2>
+        <button type="button" className="chip" onClick={() => leave(chat.close)}>
+          Close
+        </button>
+      </div>
+
+      <div ref={scroller} className="flex min-h-32 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3">
+        {first && (
+          <p className="text-muted">
+            Say what you are after or how you want to grow, such as “AI conferences near Serbia in spring”.
+          </p>
+        )}
+        {/* Always here, so that a screen reader says what is added. */}
+        <div ref={exchanges} role="log" aria-label="Conversation" className="flex flex-col gap-4 empty:-mt-3">
+          {turns.map((turn) => (
+            <div key={turn.id} className="flex flex-col gap-2">
+              {asked(turn.asked)}
+              {answered(turn)}
+            </div>
+          ))}
+          {unsent && (
+            <div className="flex flex-col gap-2">
+              {asked(unsent.asked)}
+              <p className="text-sm text-muted">It is sent when your key is saved.</p>
+            </div>
+          )}
+        </div>
+        {!hasKey && (
+          <KeyForm ref={keyField} onSaved={chat.keySaved}>
+            {modelSelect}
+          </KeyForm>
+        )}
+      </div>
+
+      <div className="border-t border-line px-4 pt-2 pb-2">
+        <form onSubmit={submit}>
+          <div className="flex items-end gap-2">
+            {/* It grows with its text where the browser can size a field so; elsewhere it stays two lines. */}
+            <textarea
+              ref={questionField}
+              rows={2}
+              className="field field-sizing-content max-h-[calc(6lh+0.75rem+2px)] min-h-[calc(2lh+0.75rem+2px)] min-w-0 flex-1 resize-none py-1.5"
+              aria-label={first ? "Describe what you want to find" : "Next question"}
+              placeholder={first ? "Describe what you want to find…" : "Ask more…"}
+              maxLength={MOST_QUESTION}
+              value={chat.draft}
+              onChange={(event) => chat.setDraft(event.target.value)}
+              onKeyDown={sendOnEnter}
+            />
+            {/* Only faded: a button that turns `disabled` under the focus drops it, and Esc with it. */}
+            <button
+              type="submit"
+              className="btn btn-primary shrink-0 aria-disabled:opacity-40 max-sm:px-3"
+              aria-disabled={chat.busy || !ready}
+            >
+              Send
+            </button>
+          </div>
+          {/* On a phone the panel covers what the page itself says about them. */}
+          <p className="mt-1.5 text-sm text-muted">
+            {ready
+              ? "The AI can be wrong and sees no live data. Check before you rely on it."
+              : "The events are not loaded, so nothing can be sent. Close this to see the list."}
+          </p>
+        </form>
+        {hasKey && <div className="mt-2">{modelSelect}</div>}
+        <div className="flex flex-wrap items-center gap-x-4 text-sm">
+          <button type="button" className="min-h-10 cursor-pointer text-link underline" onClick={then(chat.newConversation)}>
+            New conversation
+          </button>
+          {hasKey && (
+            <button type="button" className="min-h-10 cursor-pointer text-link underline" onClick={removeKey}>
+              Remove the key
+            </button>
+          )}
+          <Link className="ml-auto text-link underline" href="/privacy/" target="_blank" rel="noopener">
+            Privacy<span className="sr-only"> (opens in a new tab)</span>
+          </Link>
+        </div>
+      </div>
+    </aside>
+  );
+}

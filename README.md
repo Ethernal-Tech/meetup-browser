@@ -11,10 +11,32 @@ and over the whole of a phone, with an address of its own. Once a day the organi
 for a short description and whether the event is free or paid, never for an amount. The panel marks what
 comes from such a page. [docs/sources.md](docs/sources.md) says what may be read.
 
-**It is being built.** The chatbot is not there yet.
-
 There is no server: the page is only files on GitHub Pages. It is made like
 [Grants Assistant](https://github.com/Ethernal-Tech/grants-assistant).
+
+## Ask AI
+
+The round robot button ("Ask AI") at the bottom right of the list opens a panel. Say there what you are after or how
+you want to grow. The answer sets the filters of the list or picks events and says why. Back returns
+to what was there before.
+
+The events are its main work, but you can ask it anything, such as how a trip to a conference might go.
+It does not search the web: it has no weather forecast, current prices or opening hours, only what is
+typical as far as it knows. The AI can be wrong: check before you rely on it.
+
+You need your own Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey), and to
+be 18 or older. In the EU, the EEA, Switzerland and the United Kingdom, Google's terms ask for a key
+of a project with billing turned on. Without a key the list works as before.
+
+Under "Model" you can choose which model of Google answers, such as one that needs a key of a project with billing.
+The default is `gemini-3.5-flash-lite`. The choice is not kept after you reload the page.
+
+Your browser sends each question straight to Google, with the key, the conversation, the list of
+upcoming events, the filters and picks that are on, and today's date. While the site shares its
+address (on github.io, or under a path), the key is only in the memory of the open page. The page
+`/privacy/` of the site says it all.
+
+[docs/chatbot-questions.md](docs/chatbot-questions.md) has questions to try it with.
 
 ## Run it on your computer
 
@@ -28,7 +50,7 @@ npm run dev    # http://localhost:3100
 | Command | What it does |
 | --- | --- |
 | `npm test` | Tests of the logic. They never use the network. |
-| `npm run e2e` | Tests in a real browser. First: `npx playwright install chromium`. |
+| `npm run e2e` | Tests in a real browser, which answer for Google themselves. First: `npx playwright install chromium`. |
 | `npm run typecheck`, `npm run lint` | Checks of the code. |
 | `npm run sources:check` | Reads every source and shows what it gives today. It changes nothing. |
 | `npm run data` | Reads every source and the pages of organizers, and writes `public/data/events.json`, `past.json` and `details.json`. |

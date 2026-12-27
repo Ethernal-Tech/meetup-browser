@@ -4,9 +4,10 @@
 import { useEffect, useId, useRef } from "react";
 import { detailOf, priceText } from "@/lib/events/details";
 import { formatNames, kindNames, labelOf } from "@/lib/events/labels";
+import { linkOf } from "@/lib/events/link";
 import { idsOf, onNow, placeText, whenText, type Clock } from "@/lib/events/list";
 import type { MergedEvent } from "@/lib/events/types";
-import { linkOf, Place, sourcesOf, topicsOf } from "./event-table";
+import { Place, sourcesOf, topicsOf } from "./event-table";
 import { useDetails, type Details } from "./use-details";
 
 /**

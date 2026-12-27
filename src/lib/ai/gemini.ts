@@ -1,5 +1,5 @@
 // The only place that calls Gemini. The answer is untrusted: it is JSON, but may say anything.
-import { everydayModel } from "./models";
+import { chatModels, everydayModel, type ChatModel } from "./models";
 
 const ADDRESS = "https://generativelanguage.googleapis.com/v1/interactions";
 const TIMEOUT_MS = 90_000;
@@ -18,6 +18,8 @@ export type Step = { type: "user_input" | "model_output"; content: Part[] };
 
 export interface Question {
   key: string;
+  /** `everydayModel` when not given, and for any that is not in the list of the chat. */
+  model?: ChatModel;
   /** A prompt alone, or the steps of a conversation. */
   input: string | Step[];
   system?: string;
@@ -64,9 +66,11 @@ function read(body: Interaction): Answer {
   return data === undefined ? failed("the answer is not JSON") : { ok: true, data };
 }
 
-function refusal(status: number, text: string): Answer {
+/** `other` is a model that the visitor chose instead of the default one. */
+function refusal(status: number, text: string, other: boolean): Answer {
   // Google words this refusal in another shape than all others.
-  if (status === 401 || status === 403 || /API_KEY_INVALID|API key not valid/i.test(text)) {
+  // Of another model, a 403 can mean that the key may not use it: the key itself is then not refused.
+  if (status === 401 || (status === 403 && !other) || /API_KEY_INVALID|API key not valid/i.test(text)) {
     return { ok: false, reason: "key", detail: `HTTP ${status}, key refused` };
   }
   const code = word((parsed(text) as { error?: { code?: unknown } } | undefined)?.error?.code);
@@ -91,7 +95,7 @@ function either(first: AbortSignal, second: AbortSignal): AbortSignal {
 }
 
 export async function askGemini(
-  { key, input, system, schema, signal: stop, timeoutMs = TIMEOUT_MS, thinking }: Question,
+  { key, model, input, system, schema, signal: stop, timeoutMs = TIMEOUT_MS, thinking }: Question,
   send: Send = fetch,
 ): Promise<Answer> {
   const time = AbortSignal.timeout(timeoutMs);
@@ -101,6 +105,7 @@ export async function askGemini(
     reason: "failed",
     detail: !signal.aborted ? "no response" : stop && signal.reason === stop.reason ? "stopped" : "timed out",
   });
+  const sent = chatModels.find(({ id }) => id === model)?.id ?? everydayModel;
   try {
     const response = await send(ADDRESS, {
       method: "POST",
@@ -111,7 +116,7 @@ export async function askGemini(
       referrerPolicy: "no-referrer",
       headers: { "x-goog-api-key": key, "content-type": "application/json" },
       body: JSON.stringify({
-        model: everydayModel,
+        model: sent,
         system_instruction: system,
         input: typeof input === "string" ? [{ type: "text", text: input }] : input,
         // Otherwise Google keeps the question and the answer for later requests to build on.
@@ -123,7 +128,7 @@ export async function askGemini(
     if (!response.ok) {
       // When the body does not come in time, the status still says why there is no answer.
       const text = await response.text().catch(() => "");
-      return stop?.aborted ? ended() : refusal(response.status, text);
+      return stop?.aborted ? ended() : refusal(response.status, text, sent !== everydayModel);
     }
     return read(((await response.json()) ?? {}) as Interaction);
   } catch {

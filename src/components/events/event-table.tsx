@@ -2,6 +2,7 @@
 
 import { hasDetails } from "@/lib/events/details";
 import { formatNames, kindNames, labelOf, priceNames, sortWords, sourceName } from "@/lib/events/labels";
+import { linkOf } from "@/lib/events/link";
 import { onNow, placeText, whenText } from "@/lib/events/list";
 import { mapsUrl } from "@/lib/events/maps";
 import { columns, descendingByDefault, sorts, type Column, type Query, type Sort } from "@/lib/events/query";
@@ -23,9 +24,6 @@ const widths: Record<Column, string> = {
   source: "w-[12%]",
   price: "w-[7%]",
 };
-
-/** The files are ours, but an address must never run a script. */
-export const linkOf = (url: string) => (/^https?:\/\//i.test(url) ? url : undefined);
 
 const Missing = () => (
   <>
