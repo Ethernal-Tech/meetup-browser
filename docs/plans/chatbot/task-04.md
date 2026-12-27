@@ -53,6 +53,7 @@ Rules:
 | S14 (round 0) | interaction | Given no key, when a question waits, a profile is saved and then the key, then nothing goes to Google before the key, and the request holds the profile | e2e `a profile without a key goes nowhere` |
 | S15 (round 0) | interaction | Given a saved profile, then it stays through "New conversation" and "Remove the key", and "Ask again" sends the current one | e2e `the profile outlives the conversation and the key` |
 | S16 (round 0) | interaction | Given answers made with a profile, when it is forgotten and a follow-up goes out, then there is no profile block; the earlier exchanges still go until "New conversation" | e2e `forget the profile` |
+| S17 (round 0) | negative | Given a profile, then the rules of the question say that the words of `filters.text` are never taken from it, so that it does not reach the address | test `the rules keep the profile out of the search words` in `chat.test.ts` |
 | S18 (round 0) | happy | Given `/privacy/`, then the list of what goes with each question names the profile, and "What your browser keeps" says where it is kept | e2e `the privacy page names the profile` |
 | S19 (round 0) | boundary | Given 1280 x 800 without a key and 844 x 390 with one, the section closed or open, then "Save the key" stays in view, the conversation keeps 128 px, and every control of the section can be scrolled into view | e2e `about you takes no room from the conversation` |
 
