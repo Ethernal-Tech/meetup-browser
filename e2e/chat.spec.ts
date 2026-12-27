@@ -25,7 +25,9 @@ const log = (page: Page) => panel(page).getByRole("log");
 const keyField = (page: Page) => panel(page).getByLabel("Your Gemini API key");
 const ageBox = (page: Page) => panel(page).getByRole("checkbox", { name: /^I am 18 or older\./ });
 const modelSelect = (page: Page) => panel(page).getByRole("combobox", { name: "Model" });
-const modelHint = "Other models can be slower, and Google sets each its own limits and prices.";
+const modelHint =
+  "Other models can be slower, and Google sets each its own limits and prices. With a paid key each question, " +
+  "which carries the whole list of events, is charged.";
 const notOpen = "The model you chose may not be open to your key. You can choose another one below.";
 const inPanel = (page: Page, name: string | RegExp) => panel(page).getByRole("button", { name, exact: true });
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
@@ -873,6 +875,9 @@ test("the privacy page says what happens", async ({ page }) => {
     "it is gone when you reload or close the page, or go to another page of this site.",
     "are counted in your time zone, which what is sent can show.",
     "such as your IP address and your browser.",
+    "the name of the model that answers.",
+    "With a key of a project with billing Google does not use your questions and answers to improve its products " +
+      "either.",
   ]) {
     await expect(text).toContainText(words);
   }
@@ -1078,8 +1083,10 @@ test("the visitor chooses the model", async ({ page }) => {
     "gemini-4-carbon (paid key)",
     "gemini-4-neon (paid key)",
   ]);
-  await expect(inForm).toHaveAccessibleDescription(modelHint);
+  // Nothing is said of other models until one is chosen.
+  await expect(panel(page).getByText(modelHint)).toHaveCount(0);
   await inForm.selectOption("gemini-3.8-flash");
+  await expect(inForm).toHaveAccessibleDescription(modelHint);
   await askFirst(page, "first");
   await expect(log(page)).toContainText("One.");
 
@@ -1091,6 +1098,7 @@ test("the visitor chooses the model", async ({ page }) => {
   await expect(panel(page).getByText(modelHint)).toBeVisible();
   expect((await boxOf(modelSelect(page))).y).toBeGreaterThan((await boxOf(next(page))).y);
   await modelSelect(page).selectOption("gemini-3.5-flash-lite");
+  await expect(panel(page).getByText(modelHint)).toHaveCount(0);
   await askNext(page, "second");
   await expect(log(page)).toContainText("Two.");
 
@@ -1137,6 +1145,9 @@ test("a model that may not be open to the key", async ({ page }) => {
   expect((await boxOf(lines)).y).toBeLessThan((await boxOf(modelSelect(page))).y);
   await askNext(page, "used up");
   await expect(lines).toHaveCount(2);
+  // Nothing about the day is said of a model that the key may have none of.
+  await expect(log(page)).toContainText("Google says that a limit of your key is reached.");
+  await expect(log(page)).not.toContainText("The day's limit");
 
   // Not about the model: no connection, a press on "Stop", a refused key.
   await askNext(page, "offline");
@@ -1149,14 +1160,15 @@ test("a model that may not be open to the key", async ({ page }) => {
   await expect(lines).toHaveCount(2);
 });
 
-// Google could answer so for a model that a key has no right to; the key is then taken for refused.
-test("a forbidden answer to another model names the model too", async ({ page }) => {
+// Google could answer so for a model that a key has no right to.
+test("a forbidden answer to another model keeps the key", async ({ page }) => {
   await open(page, [{ status: 403 }]);
   await opener(page).click();
   await modelSelect(page).selectOption("gemini-4-carbon");
   await askFirst(page, "closed to the key");
-  await expect(log(page)).toContainText("Google refused the key.");
+  await expect(log(page)).toContainText("Google could not answer.");
   await expect(log(page).getByText(notOpen)).toHaveCount(1);
+  await expect(inPanel(page, "Remove the key")).toBeVisible();
 });
 
 test("another model has two minutes", async ({ page }) => {

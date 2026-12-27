@@ -23,15 +23,20 @@ import { PickList } from "./pick-list";
 import { waiting, type Chat, type Failure, type Turn } from "./use-chat";
 
 /** Why there is no answer. No word of an error of Google is shown. */
-function wordsFor({ reason, detail }: Failure, resent: boolean): string {
+function wordsFor({ reason, detail }: Failure, resent: boolean, other: boolean): string {
   if (reason === "key") {
     return resent
       ? "Google refused the key. Copy it again from Google AI Studio and save it; your question is then sent."
       : "Google refused the key.";
   }
+  // A key can have none of another model at all, so nothing is said of a day or a minute.
+  if (other && (reason === "used-up" || reason === "limit")) return "Google says that a limit of your key is reached.";
   if (reason === "used-up") return "The day's limit of your key is used up. Try again after Google resets it.";
   if (reason === "limit") return "Too many questions in a minute. Wait a little, then ask again.";
   if (reason === "busy") return "Google is busy. Try again in a while.";
+  if (other && reason === "billing") {
+    return "Google asks for billing. Turn it on for the project of your key in Google AI Studio.";
+  }
   if (reason === "billing") {
     return "Google asks for billing where you are. Turn it on for the project of your key in Google AI Studio.";
   }
@@ -44,12 +49,11 @@ function wordsFor({ reason, detail }: Failure, resent: boolean): string {
 
 /**
  * Whether no answer may come of the model that was chosen: any failure of another than the default,
- * unless it is about the key or the connection, or the visitor stopped it. A 403 counts, since it can
- * be the model that the key may not use.
+ * unless it is about the key or the connection, or the visitor stopped it.
  */
 const mayBeTheModel = ({ model, failed }: Turn) =>
   model !== everydayModel &&
-  (failed!.reason !== "key" || failed!.detail.startsWith("HTTP 403")) &&
+  failed!.reason !== "key" &&
   failed!.detail !== "no response" &&
   failed!.detail !== "stopped";
 
@@ -229,7 +233,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
       return (
         <div className="flex flex-col items-start gap-2">
           <div className="flex flex-col gap-1 border-l-4 border-link pl-3">
-            <p>{wordsFor(turn.failed, chat.resends(turn))}</p>
+            <p>{wordsFor(turn.failed, chat.resends(turn), turn.model !== everydayModel)}</p>
             {mayBeTheModel(turn) && (
               <p>The model you chose may not be open to your key. You can choose another one below.</p>
             )}

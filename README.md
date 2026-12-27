@@ -28,7 +28,7 @@ You need your own Gemini API key from [Google AI Studio](https://aistudio.google
 be 18 or older. In the EU, the EEA, Switzerland and the United Kingdom, Google's terms ask for a key
 of a project with billing turned on. Without a key the list works as before.
 
-Under "Model" you can choose which model of Google answers, such as one that your paid plan gives you.
+Under "Model" you can choose which model of Google answers, such as one that needs a key of a project with billing.
 The default is `gemini-3.5-flash-lite`. The choice is not kept after you reload the page.
 
 Your browser sends each question straight to Google, with the key, the conversation, the list of

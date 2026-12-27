@@ -91,6 +91,19 @@ test("a prompt alone goes out as before", async () => {
   );
 });
 
+// A model that the key has no right to is no reason to forget a key that works.
+test("a forbidden answer of another model leaves the key alone", async () => {
+  const reason = async (model: ChatModel | undefined, status: number, body = "") => {
+    const result = await asked({ model }, async () => new Response(body, { status }));
+    return result.ok ? "" : result.reason;
+  };
+  expect(await reason("gemini-4-carbon", 403)).toBe("failed");
+  expect(await reason("gemini-4-carbon", 403, "API_KEY_INVALID")).toBe("key");
+  expect(await reason("gemini-4-carbon", 401)).toBe("key");
+  expect(await reason(undefined, 403)).toBe("key");
+  expect(await reason(everydayModel, 403)).toBe("key");
+});
+
 test("the models that can be chosen", () => {
   expect(chatModels.map(({ id, paid }) => [id, paid])).toEqual([
     ["gemini-3.5-flash-lite", false],

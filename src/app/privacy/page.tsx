@@ -23,7 +23,8 @@ export default function Privacy() {
           <li>the question, and the earlier questions and answers of the conversation;</li>
           <li>the list of upcoming events of this site;</li>
           <li>the filters that are on, and which picked events the list shows;</li>
-          <li>today&apos;s date, and the rules that the AI is given.</li>
+          <li>today&apos;s date, and the rules that the AI is given;</li>
+          <li>the name of the model that answers.</li>
         </ul>
         <p>
           The site sends no location and nothing about your device. The days of the events and today&apos;s date are
@@ -40,7 +41,8 @@ export default function Privacy() {
           With a free key, Google may use your questions and the answers to improve its products, and people may read
           them. In the European Economic Area, Switzerland and the United Kingdom Google does not use your questions and
           answers to improve its products, but it still keeps them for a limited time to detect misuse, and its staff may
-          look at what is flagged. Do not put into a question what you would not want others to read.
+          look at what is flagged. With a key of a project with billing Google does not use your questions and answers to
+          improve its products either. Do not put into a question what you would not want others to read.
         </p>
         <p>
           Google offers the Gemini API for professional and business use.{" "}

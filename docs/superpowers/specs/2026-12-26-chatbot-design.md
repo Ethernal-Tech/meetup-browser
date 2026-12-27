@@ -110,10 +110,12 @@ floating button, which takes no row.
   `gemini-3.5-flash-lite` (the default), `gemini-3.8-flash`, `gemini-helium`, and for paid keys
   `gemini-4-carbon` and `gemini-4-neon`, as Google's docs gave them that day. No other is ever sent.
 - The choice, "Model", stands in the key form while there is no key and in the lower part of the panel
-  once there is one, with: "Other models can be slower, and Google sets each its own limits and
-  prices." It is kept in memory only, for as long as the page is open.
+  once there is one. With another model than the default it says: "Other models can be slower, and
+  Google sets each its own limits and prices. With a paid key each question, which carries the whole
+  list of events, is charged." It is kept in memory only, for as long as the page is open.
 - Another model than the default has 120 seconds to answer. When it gives no answer for a reason that
-  is not the key or the connection, the panel adds that the model may not be open to the key.
+  is not the key or the connection, the panel adds that the model may not be open to the key. A 403
+  for such a model does not count against the key, and of its limits no day or minute is named.
 
 ## What the chat may answer
 
