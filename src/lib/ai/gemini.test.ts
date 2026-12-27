@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { askGemini, type Question } from "./gemini";
-import { everydayModel } from "./models";
+import { chatModels, everydayModel, type ChatModel } from "./models";
 
 /** Made up, in the form of a real key: 39 characters of a word. */
 const key = "Fake0Key".padEnd(39, "x");
@@ -89,6 +89,45 @@ test("a prompt alone goes out as before", async () => {
       response_format: { type: "text", mime_type: "application/json", schema: { type: "object" } },
     }),
   );
+});
+
+// A model that the key has no right to is no reason to forget a key that works.
+test("a forbidden answer of another model leaves the key alone", async () => {
+  const reason = async (model: ChatModel | undefined, status: number, body = "") => {
+    const result = await asked({ model }, async () => new Response(body, { status }));
+    return result.ok ? "" : result.reason;
+  };
+  expect(await reason("gemini-4-carbon", 403)).toBe("failed");
+  expect(await reason("gemini-4-carbon", 403, "API_KEY_INVALID")).toBe("key");
+  expect(await reason("gemini-4-carbon", 401)).toBe("key");
+  expect(await reason(undefined, 403)).toBe("key");
+  expect(await reason(everydayModel, 403)).toBe("key");
+});
+
+test("the models that can be chosen", () => {
+  expect(chatModels.map(({ id, paid }) => [id, paid])).toEqual([
+    ["gemini-3.5-flash-lite", false],
+    ["gemini-3.8-flash", false],
+    ["gemini-helium", false],
+    ["gemini-4-carbon", true],
+    ["gemini-4-neon", true],
+  ]);
+  expect(chatModels[0].id).toBe(everydayModel);
+});
+
+test("only a model of the list is ever sent", async () => {
+  const sentFor = async (model?: string) => {
+    let body = "";
+    await asked({ model: model as ChatModel | undefined }, async (_, init) => {
+      body = String(init.body);
+      return answer("{}");
+    });
+    return (JSON.parse(body) as { model: string }).model;
+  };
+  for (const { id } of chatModels) expect(await sentFor(id)).toBe(id);
+  for (const other of [undefined, "", "gemini-2.5-pro", "gemini-3.8-flash:generateContent", "GEMINI-4-NEON", key]) {
+    expect(await sentFor(other)).toBe(everydayModel);
+  }
 });
 
 test("says why there is no answer", async () => {

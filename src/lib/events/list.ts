@@ -50,7 +50,7 @@ function at(time: string, zone: string): { day: string; hour: string } {
 
 const hasHour = (time: string) => time.length > 10;
 /** A day without an hour is the same day everywhere. */
-const localDay = (time: string, zone: string) => (hasHour(time) ? at(time, zone).day : time);
+export const localDay = (time: string, zone: string) => (hasHour(time) ? at(time, zone).day : time);
 
 export const dayOf = (moment: Date, zone: string) => at(moment.toISOString(), zone).day;
 

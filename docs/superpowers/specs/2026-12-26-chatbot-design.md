@@ -1,7 +1,11 @@
 # Chatbot: ask for events in your own words
 
 Status: approved by the owner on 26 December 2026. The same day, while planning, the owner moved the
-field beside the heading and chose that the panel lies over the list (see Approaches).
+field beside the heading and chose that the panel lies over the list (see Approaches). On 27 December
+2026, after trying the panel, the owner moved the field under the introduction, and then replaced it
+with a floating button, so that everything is entered in the panel. After trying that with their own key,
+the owner asked for a field of several lines, a round button, answers to any question and a choice of
+the model.
 
 "**Decided**" marks what the owner chose. "**Proposed**" marks a call made while writing, which the
 owner can change before approving.
@@ -66,48 +70,72 @@ The work has failed, even if it runs, when:
 
 | Approach | Trade-off |
 | --- | --- |
-| A. A field to type in, the conversation in a panel on the right (**chosen**) | Seen at once, the whole answer has room. The panel covers part of the list on most screens |
-| B. A button and the panel | Nothing moves, many would not notice it |
+| A. A field to type in on the page, the conversation in a panel on the right | Seen at once, but the field takes room at the top of the page, and there are two places to type in |
+| B. A floating button and the panel on the right (**chosen**) | Nothing of the list moves, one way in and one field. Less noticeable than a field, and the button lies over a corner of the page |
 | C. The conversation above the list | Full width, but pushes the list down |
 
-**Where the field and the panel stand** (decided while planning). The first row of the list starts at
-387 px on a 1280 x 800 screen, so a row of its own for the field would push it beyond 400 px.
+**Where the way in and the panel stand.** While planning, a field was put beside the heading, so that
+the first row of the list stayed at 387 px on a 1280 x 800 screen. After trying it, the owner chose a
+row under the introduction, where the first row started at 435 px. After trying that, the owner chose a
+floating button, which takes no row.
 
 | Approach | Trade-off |
 | --- | --- |
-| Field beside the heading; panel over the list, beside it only when there is room (**chosen**) | No row is lost and the list keeps its form. The open panel covers the right columns |
-| Field in a row of its own | Wider field, the list starts about 55 px lower |
+| Floating button; panel over the list, beside it only when there is room (**chosen**) | The top of the page is as without the chat. The open panel covers the right columns |
+| Field under the introduction | Reads from top to bottom, but the list starts 48 px lower on a wide screen |
+| Field beside the heading | No row is lost, but the top of the page is less tidy |
 | Panel always beside the list | Nothing covered, but the list turns into cards below about 1700 px |
 
 ## The page
 
-- **Ask field.** **Decided.** Beside the heading of the list, and under it on a narrow screen:
-  "Describe what you want to find…", with a microphone button. Sending opens the panel.
-- **Panel "Ask AI"**, on the right. It holds the conversation, the chosen events with their reasons,
-  the field for more questions, "About you", "New conversation", "Remove the key", a button that
-  folds it to the edge and a close button. Folding and closing keep the conversation until the page
-  is reloaded.
+- **Button.** **Decided.** A round floating button with a robot icon alone at the bottom right of the
+  list, the one way into the chat, there whenever the panel is not open; "Ask AI" is its name and its
+  tooltip. While the panel is away, a tag beside it, part of the button, says "Thinking…", "Answer
+  ready" or "No answer". At the end of the page it covers nothing.
+- **Panel "Ask AI"**, on the right. Everything is entered here: the key and every question. It holds the
+  conversation, the chosen events with their reasons, one field for questions ("Describe what you want
+  to find…" before the first one), of several lines that grow with the text (**decided**: Enter sends,
+  Shift+Enter makes a new line, and on a phone Enter makes a new line), with a microphone button, "About you", "New conversation", "Remove
+  the key" and a close button. Closing keeps the conversation until the page is reloaded.
 - **Decided.** From 1024 px of window width the panel lies over the right side of the list, which can
   still be used. From 1700 px there is room, and the page leaves the panel its own space, so nothing
   is covered. Below 1024 px it fills the screen. The list keeps its form at every width.
 - On a phone, "Show in the list" closes the sheet.
-- The panel is reachable by keyboard: focus moves into it, Esc closes it, new answers are
-  announced, the microphone says whether it is recording.
+- The panel is reachable by keyboard: focus moves into it, Esc closes it and the focus goes back to
+  the button, new answers are announced, the microphone says whether it is recording.
+
+## Which model answers
+
+- **Decided** (27 December 2026). The visitor can choose the model, so that a paid plan can be used:
+  `gemini-3.5-flash-lite` (the default), `gemini-3.8-flash`, `gemini-helium`, and for paid keys
+  `gemini-4-carbon` and `gemini-4-neon`, as Google's docs gave them that day. No other is ever sent.
+- The choice, "Model", stands in the key form while there is no key and in the lower part of the panel
+  once there is one. With another model than the default it says: "Other models can be slower, and
+  Google sets each its own limits and prices. With a paid key each question, which carries the whole
+  list of events, is charged." It is kept in memory only, for as long as the page is open.
+- Another model than the default has 120 seconds to answer. When it gives no answer for a reason that
+  is not the key or the connection, the panel adds that the model may not be open to the key. A 403
+  for such a model does not count against the key, and of its limits no day or minute is named.
 
 ## What the chat may answer
 
-- Questions about the events of the list, choosing among them, planning, and how to use the list.
+- Its main work is the events of the list: questions about them, choosing among them, planning, and how
+  to use the list.
+- **Decided** (27 December 2026). It answers any other question too: a trip to an event, a city, a
+  field, anything. Filters and picks only when the question is about the list.
+- It does not search the web. Asked for a weather forecast, current prices, flights, hotels, opening
+  hours or news, it says that it has none, and may give what is typical and a rough estimate from what
+  it knows, marked as rough and possibly out of date.
 - **Proposed.** It may add what it knows about a well-known event or field, and says that this is not
   from the list.
-- It states no price, venue, hour, agenda, speaker or deadline that the list does not have; it says
-  that the event's page has to be checked. Only about a quarter of the events have a description, and
-  it does not make one up.
-- **Proposed.** It refuses what has nothing to do with events.
+- About the events of the list it states no price, venue, hour, agenda, speaker or deadline that the
+  list does not have; it says that the event's page has to be checked. Only about a quarter of the
+  events have a description, and it does not make one up.
 - **Proposed.** It knows the upcoming events only, and says so when asked about past ones.
 - **Proposed.** "Near" without a place means Serbia and its neighbours, and the answer says that it
   took it so.
 
-Under the field stands: "The AI can be wrong. Check the event's own page."
+Under the field stands: "The AI can be wrong and sees no live data. Check before you rely on it."
 
 ## What an answer can do
 
@@ -137,7 +165,8 @@ Then:
 
 As in Grants Assistant:
 
-- The first question without a key shows the form; the typed question is kept.
+- Without a key the opened panel shows the form at once, so that the visitor knows before typing that
+  a key is needed. A question that is sent without one is kept.
 - A password field, a link to Google AI Studio, and a box that must be ticked: "I am 18 or older. If
   I am in the EU, the EEA, Switzerland or the United Kingdom, my key belongs to a Google project with
   billing turned on, because Google's terms ask for that there. Google may then charge me for what I
@@ -209,11 +238,12 @@ the event's own page. This risk is accepted.
   upcoming events, 136,000 characters). On a paid key with `gemini-3.5-flash-lite` that is about 1 to
   2 US cents a question, from the prices read on 26 December 2026. The limits of a free key are not
   published; each key shows its own in AI Studio. A minute of speech adds about 2,000 tokens.
-- **Proposed.** The model is the one that sorts topics, `everydayModel`. A stronger one is a change
-  of one line.
+- The default model is the one that sorts topics, `everydayModel`. The sorting stays on it, whatever
+  the visitor chooses for the chat.
 - A question has at most 1,000 characters. The last eight exchanges are sent. One question runs at a
   time, with "Stop". Nothing is asked again by itself, which would spend the visitor's quota. After
-  60 seconds without an answer the question is given up.
+  60 seconds without an answer the question is given up, or after 120 with another model than the
+  default.
 - The list stands first and stays the same through a conversation, so that Google's cache can apply.
   Nothing relies on it.
 - Should the list grow beyond 600,000 characters, the descriptions are left out first, then the
@@ -248,7 +278,7 @@ the event's own page. This risk is accepted.
 
 One pull request each:
 
-1. The conversation: key, field, panel, filters and picks, `/privacy/`, README.
+1. The conversation: key, button, panel, filters and picks, `/privacy/`, README.
 2. My profile.
 3. My list and the calendar.
 4. Ask about this.
@@ -258,7 +288,7 @@ The first is tried with a real key before the others are built.
 
 ## Done when
 
-- At 1280 x 800 the first row of the list still starts higher than 400 px.
+- At 1280 x 800 the first row of the list starts higher than 400 px.
 - Without a key the list works as today, and nothing goes to Google.
 - A question can end in filters or in picks that the list shows, and Back undoes it.
 - `npm test`, `npm run e2e`, `npm run typecheck` and `npm run lint` pass.

@@ -5,10 +5,11 @@ import { sources } from "@/lib/sources/catalog";
 
 export default function Page() {
   return (
-    <Shell>
-      <h1 className="title">Meetups and conferences</h1>
-      <p className="mt-2 mb-6 max-w-[70ch] text-muted">{siteDescription}</p>
-      <EventBrowser />
+    <Shell floating>
+      <EventBrowser>
+        <h1 className="title">Meetups and conferences</h1>
+        <p className="mt-2 mb-6 max-w-[70ch] text-muted">{siteDescription}</p>
+      </EventBrowser>
       <section aria-labelledby="sources" className="mt-12 text-sm text-muted">
         <h2 id="sources" className="text-base text-ink">
           Sources
