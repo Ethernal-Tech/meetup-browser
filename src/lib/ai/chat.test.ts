@@ -646,3 +646,12 @@ test("an empty list can be asked about", async () => {
   expect(listed(steps)).toEqual([]);
   expect(result).toMatchObject({ ok: true, reply: { picks: [] } });
 });
+
+test("the rules keep the profile out of the search words", async () => {
+  const { question } = await ask({ profile: "I work at Acme on their payments." });
+  expect(question.system).toContain(
+    'Never take a word of "filters.text" from the profile, not even a name that it holds: these words go into the address of the page, which the visitor may send to others.',
+  );
+  // Nothing of the profile is part of the rules.
+  expect(question.system).not.toContain("Acme");
+});

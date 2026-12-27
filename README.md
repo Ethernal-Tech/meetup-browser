@@ -32,9 +32,9 @@ Under "Model" you can choose which model of Google answers, such as one that nee
 The default is `gemini-3.5-flash-lite`. The choice is not kept after you reload the page.
 
 Your browser sends each question straight to Google, with the key, the conversation, the list of
-upcoming events, the filters and picks that are on, and today's date. While the site shares its
-address (on github.io, or under a path), the key is only in the memory of the open page. The page
-`/privacy/` of the site says it all.
+upcoming events, the filters and picks that are on, what you saved under "About you", and today's
+date. While the site shares its address (on github.io, or under a path), the key is only in the memory
+of the open page. The page `/privacy/` of the site says it all.
 
 [docs/chatbot-questions.md](docs/chatbot-questions.md) has questions to try it with.
 

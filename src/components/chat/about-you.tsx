@@ -1,0 +1,60 @@
+"use client";
+
+import { MOST_PROFILE } from "@/lib/ai/chat";
+import { isShared } from "@/lib/ai/key";
+import { forgetProfile, saveProfile, useProfile, useUnkept } from "@/lib/profile";
+import { basePath, siteUrl } from "@/lib/site";
+
+/** What the visitor says of themselves, which goes with each question once it is saved. */
+export function AboutYou({
+  id,
+  draft,
+  onDraft,
+}: {
+  id: string;
+  /** What is typed and not saved, or `null` while the field shows what is saved. */
+  draft: string | null;
+  onDraft: (draft: string | null) => void;
+}) {
+  const saved = useProfile();
+  const unkept = useUnkept();
+  const text = draft ?? saved;
+
+  const act = (how: () => void) => () => {
+    how();
+    onDraft(null);
+  };
+
+  return (
+    <div id={id} data-about className="flex flex-col gap-2 border-b border-line px-4 py-2">
+      <label className="flex flex-col gap-1">
+        What you do and where you want to grow
+        <textarea
+          rows={3}
+          className="field w-full resize-none py-1.5"
+          maxLength={MOST_PROFILE}
+          value={text}
+          onChange={(event) => onDraft(event.target.value)}
+        />
+      </label>
+      <div className="flex gap-2">
+        <button type="button" className="chip" onClick={act(() => saveProfile(text))}>
+          Save
+        </button>
+        <button type="button" className="chip" onClick={act(forgetProfile)}>
+          Forget
+        </button>
+      </div>
+      {/* Always here, so that a screen reader says what changes. It is no `status`: the count is the one. */}
+      <p aria-live="polite" className="text-sm text-muted">
+        {unkept === "stuck"
+          ? "Your browser may still keep it."
+          : unkept === "held"
+            ? "Your browser will not keep it, so it is held only until you leave the page. It is sent to Google with each question."
+            : "Kept in this browser and sent to Google with each question."}
+        {/* Nothing of a text that is only held can be read by them. */}
+        {unkept !== "held" && isShared(basePath, siteUrl) && " Other sites of the same owner can read it."}
+      </p>
+    </div>
+  );
+}
