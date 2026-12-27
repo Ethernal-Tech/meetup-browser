@@ -45,7 +45,7 @@ export function newEvent(draft: EventDraft): NewEvent {
     id: `${sourceId}-${createHash("sha256").update(String(key)).digest("hex").slice(0, 12)}`,
     kind: check("kind", oneOf(eventKinds)),
     title: check("title", (value) => shorten(needed(value), longestName)),
-    description: check("description", (value) => shorten(text(value), longestDescription)),
+    description: check("description", excerpt),
     startsAt,
     endsAt: check("endsAt", (value) => readEnd(text(value), startsAt)),
     timezone: check("timezone", (value) => readTimezone(text(value))),
@@ -69,6 +69,11 @@ export function newEvent(draft: EventDraft): NewEvent {
   if (unknown.length > 3) problems.push(`${unknown.length - 3} more unknown fields`);
   // Without a problem, only the fields that may be null are null.
   return problems.length > 0 ? { ok: false, problems } : { ok: true, event: event as ListedEvent };
+}
+
+/** A description as it is kept: plain, visible and short, or `null`. Throws on what is no text. */
+export function excerpt(value: unknown): string | null {
+  return shorten(text(value), longestDescription);
 }
 
 function text(value: unknown): string | null {

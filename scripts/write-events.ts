@@ -1,10 +1,11 @@
-// The files of the events: what the browser reads, and what the next refresh compares with.
+// The files of the events: what the browser reads, and what the next refresh compares with or remembers.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { newEvent } from "../src/lib/events/new-event";
-import type { EventList, ListedEvent, MergedEvent } from "../src/lib/events/types";
+import type { Detail, EventList, ListedEvent, MergedEvent } from "../src/lib/events/types";
 import { sourceIds, sources } from "../src/lib/sources/catalog";
 import type { Kept } from "./combine";
+import type { Pages } from "./details";
 import type { Links } from "./links";
 
 /** A file is replaced only once it is written whole. */
@@ -16,10 +17,12 @@ async function replace(file: string, content: unknown) {
 
 export async function writeEvents(
   folder: string,
-  { upcoming, past }: { upcoming: MergedEvent[]; past: MergedEvent[] },
+  { upcoming, past, details }: { upcoming: MergedEvent[]; past: MergedEvent[]; details: Record<string, Detail> },
   now: Date,
 ): Promise<void> {
   const list = (events: MergedEvent[]): EventList => ({ readAt: now.toISOString(), sources, events });
+  // First, so that no event says it has an entry before the entry is there.
+  await replace(path.join(folder, "details.json"), { readAt: now.toISOString(), events: details });
   await replace(path.join(folder, "events.json"), list(upcoming));
   await replace(path.join(folder, "past.json"), list(past));
 }
@@ -27,6 +30,18 @@ export async function writeEvents(
 export const writeKept = (file: string, kept: Partial<Kept>) => replace(file, kept);
 
 export const writeLinks = (file: string, links: Links) => replace(file, links);
+
+export const writePages = (file: string, pages: Pages) => replace(file, pages);
+
+/** A missing or broken cache means no pages. `readDetails` checks every entry. */
+export async function readPages(file: string): Promise<Pages> {
+  try {
+    const read: unknown = JSON.parse(await readFile(file, "utf8"));
+    return typeof read === "object" && read !== null && !Array.isArray(read) ? (read as Pages) : {};
+  } catch {
+    return {};
+  }
+}
 
 /** The event as a reader would make it today, with the id it has, or `null`. */
 function checked(value: unknown, sourceId: string): ListedEvent | null {

@@ -6,6 +6,11 @@ and ask AI about them with your own Gemini key.
 The list has a tab for meetups and one for conferences, filters with counts in the column headers (in one panel on narrower screens), search, sorting and pages.
 What it shows stands in the address, so that it can be shared. Times are in the visitor's zone.
 
+"Details" under an event opens a panel with what the site knows about it, at the side of a wide screen
+and over the whole of a phone, with an address of its own. Once a day the organizers' pages are read
+for a short description and whether the event is free or paid, never for an amount. The panel marks what
+comes from such a page. [docs/sources.md](docs/sources.md) says what may be read.
+
 There is no server: the page is only files on GitHub Pages. It is made like
 [Grants Assistant](https://github.com/Ethernal-Tech/grants-assistant).
 
@@ -41,7 +46,7 @@ npm run dev    # http://localhost:3100
 | `npm run e2e` | Tests in a real browser, which answer for Google themselves. First: `npx playwright install chromium`. |
 | `npm run typecheck`, `npm run lint` | Checks of the code. |
 | `npm run sources:check` | Reads every source and shows what it gives today. It changes nothing. |
-| `npm run data` | Reads every source and writes `public/data/events.json` and `past.json`. |
+| `npm run data` | Reads every source and the pages of organizers, and writes `public/data/events.json`, `past.json` and `details.json`. |
 | `npm run build` | Writes the site to `out/`. Set `NEXT_PUBLIC_SITE_URL` to its address, and `NEXT_PUBLIC_BASE_PATH=/name` when it is not at the root of that. |
 
 `.github/workflows/site.yml` checks every pull request, publishes `main`, and reads the sources anew

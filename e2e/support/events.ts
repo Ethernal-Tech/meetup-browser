@@ -1,13 +1,17 @@
 // Made-up events in place of the files that the refresh writes. Their days count from today.
+import { createHash } from "node:crypto";
 import type { Page } from "@playwright/test";
 import type { MergedEvent } from "../../src/lib/events/types";
 
 export const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10);
 
+/** An id in the form of a real one. */
+export const idOf = (title: string) => `owasp-${createHash("sha256").update(title).digest("hex").slice(0, 12)}`;
+
 export function event(title: string, rest: Partial<MergedEvent> = {}): MergedEvent {
-  const id = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return {
-    id,
+    id: idOf(title),
     kind: "meetup",
     title,
     description: null,
@@ -23,7 +27,7 @@ export function event(title: string, rest: Partial<MergedEvent> = {}): MergedEve
     organizer: null,
     provider: null,
     price: "unknown",
-    url: `https://example.com/${id}`,
+    url: `https://example.com/${slug}`,
     sourceId: "owasp",
     alsoIn: [],
     ...rest,
@@ -45,4 +49,9 @@ export async function serveEvents(page: Page, events = upcoming, over = past) {
   const file = (list: MergedEvent[]) => ({ json: { readAt: new Date().toISOString(), events: list } });
   await page.route("**/data/events.json", (route) => route.fulfill(file(events)));
   await page.route("**/data/past.json", (route) => route.fulfill(file(over)));
+}
+
+/** Answers for the file of the details. */
+export async function serveDetails(page: Page, events: Record<string, unknown>) {
+  await page.route("**/data/details.json", (route) => route.fulfill({ json: { readAt: new Date().toISOString(), events } }));
 }

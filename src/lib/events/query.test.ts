@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { clearedQuery, dateProblem, defaultQuery, parseQuery, toSearch, viewsLeft, type Query } from "./query";
+import { changedQuery, clearedQuery, dateProblem, defaultQuery, parseQuery, toSearch, viewsLeft, type Query } from "./query";
 
 const parse = (search: string) => parseQuery(new URLSearchParams(search));
 
@@ -113,4 +113,38 @@ test("only a filter leaves the views", () => {
   }
   expect(viewsLeft({ kind: "meetup", pick: ["a"] })).toEqual({ kind: "meetup", pick: ["a"] });
   expect(clearedQuery({ ...defaultQuery, pick: ["a"] }).pick).toEqual([]);
+});
+
+test("a panel opens over picked events and keeps them", () => {
+  const picked = parse("pick=owasp-0123456789ab&page=2");
+  const opened = changedQuery(picked, viewsLeft({ open: "owasp-0123456789ab" }));
+  expect(opened).toMatchObject({ open: "owasp-0123456789ab", page: 2, pick: ["owasp-0123456789ab"] });
+  expect(toSearch(opened)).toBe("?page=2&pick=owasp-0123456789ab&event=owasp-0123456789ab");
+  expect(changedQuery(opened, viewsLeft({ text: "x" }))).toMatchObject({ open: null, pick: [], page: 1 });
+});
+
+test("reads only an id from the address", () => {
+  const id = "dev-events-0123456789ab";
+  expect(parse(`event=${id}`).open).toBe(id);
+  expect(toSearch(parse(`event=${id}`))).toBe(`?event=${id}`);
+  const odd = [
+    "",
+    "<img src=x>",
+    "0123456789ab",
+    "-0123456789ab",
+    "owasp-0123456789a",
+    "owasp-0123456789AB",
+    "owasp-0123456789ab\n",
+    'owasp-0123456789ab"]',
+    `${"a".repeat(80)}-0123456789ab`,
+  ];
+  for (const value of odd) expect(parse(`event=${encodeURIComponent(value)}`).open).toBeNull();
+});
+
+test("a change closes the panel, and opening one keeps the page", () => {
+  const open = parse("page=3&event=owasp-0123456789ab");
+  expect(changedQuery(open, { text: "x" })).toMatchObject({ open: null, page: 1 });
+  expect(changedQuery(open, { page: 2 })).toMatchObject({ open: null, page: 2 });
+  expect(changedQuery(open, { open: null })).toMatchObject({ open: null, page: 3 });
+  expect(changedQuery(parse("page=3"), { open: "owasp-0123456789ab" })).toMatchObject({ open: "owasp-0123456789ab", page: 3 });
 });

@@ -41,6 +41,9 @@ export const waiting = (turn: Turn) => !turn.reply && !turn.failed;
 
 export type Chat = ReturnType<typeof useChat>;
 
+/** The address of the list alone: the open panel of an event changes nothing in it. */
+const listed = (query: Query) => toSearch({ ...query, open: null });
+
 export function useChat(list: {
   /** All upcoming events, or `null` until they are loaded. */
   events: readonly MergedEvent[] | null;
@@ -103,8 +106,8 @@ export function useChat(list: {
       picks.length > 0
         ? { ...cleared, sort: "date", descending: false, pick: picks.map(({ id }) => id) }
         : { ...cleared, ...filters };
-    // When the list shows this already, there is nothing to go back to.
-    if (toSearch({ ...next, page: query.page }) === toSearch(query)) return;
+    // When the list shows this already, there is nothing to go back to, and an event that is open stays.
+    if (toSearch({ ...next, page: query.page }) === listed(query)) return;
     change(next);
     return toSearch(next);
   }
@@ -177,8 +180,8 @@ export function useChat(list: {
     key,
     /** Whether an answer is awaited, so that no other question can be sent. */
     busy,
-    /** What the address holds now. */
-    address: toSearch(list.query),
+    /** What the address says of the list now. */
+    address: listed(list.query),
     /** Whether this question, refused with the old key, goes out when a new one is saved. */
     resends: (turn: Turn) => turn === turns.at(-1) && refused(turn),
     turns,

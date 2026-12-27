@@ -7,6 +7,7 @@ import { ChatPanel } from "@/components/chat/chat-panel";
 import { useChat } from "@/components/chat/use-chat";
 import { dayOf, idsOf, listOf, pageOf, removals, written, type Clock } from "@/lib/events/list";
 import { clearedQuery, dateProblem, listChange, notStated, pageSizes, type Query } from "@/lib/events/query";
+import { OpenedEvent } from "./details-panel";
 import { EventTable } from "./event-table";
 import { eventsCount } from "./filter-groups";
 import { Filters } from "./filters";
@@ -18,7 +19,7 @@ import { useQuery } from "./use-query";
  * and the chat are there in every state of the list.
  */
 export function EventBrowser({ heading, children }: { heading: ReactNode; children: ReactNode }) {
-  const [query, change] = useQuery();
+  const [query, change, close] = useQuery();
   const [upcoming, retryUpcoming] = useEvents("events", true);
   const viewing = query.pick.length > 0;
   // A picked event that is not to come may be over.
@@ -269,6 +270,8 @@ export function EventBrowser({ heading, children }: { heading: ReactNode; childr
           </div>
         </nav>
       )}
+
+      <OpenedEvent events={events} id={query.open} clock={clock} close={close} focusCount={focusCount} />
     </div>,
   );
 }

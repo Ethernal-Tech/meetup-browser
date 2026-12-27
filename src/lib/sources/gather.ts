@@ -112,12 +112,32 @@ const entities = new Map([
   ["nbsp", " "],
 ]);
 
+/** The names of U+00A0 to U+00FF, in their order. */
+const latin1 = `nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn
+sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc
+Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute
+Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml
+aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde
+ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml`.split(/\s+/);
+
+/** More that pages use. Unlike those above, a name counts only as it is written here. */
+const named = new Map([
+  ...latin1.map((name, i) => [name, String.fromCharCode(0xa0 + i)] as const),
+  ...Object.entries({
+    lsquo: "‘", rsquo: "’", sbquo: "‚", ldquo: "“", rdquo: "”", bdquo: "„", lsaquo: "‹", rsaquo: "›",
+    ndash: "–", mdash: "—", hellip: "…", bull: "•", dagger: "†", Dagger: "‡", permil: "‰", prime: "′",
+    Prime: "″", larr: "←", rarr: "→", euro: "€", trade: "™", ensp: "\u2002", emsp: "\u2003", thinsp: "\u2009",
+    OElig: "Œ", oelig: "œ", Scaron: "Š", scaron: "š", Zcaron: "Ž", zcaron: "ž", Ccaron: "Č", ccaron: "č",
+    Cacute: "Ć", cacute: "ć", Dstrok: "Đ", dstrok: "đ", Yuml: "Ÿ",
+  }),
+]);
+
 /** For sources whose texts are HTML. */
 export const plainText = (html: string) =>
   html
     .replace(/<[^<>]*>/g, " ")
-    .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (all, decimal, hex, name) => {
-      if (name) return entities.get(name.toLowerCase()) ?? all;
+    .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+\d{0,2}));/gi, (all, decimal, hex, name) => {
+      if (name) return entities.get(name.toLowerCase()) ?? named.get(name) ?? all;
       const code = decimal ? Number(decimal) : parseInt(hex, 16);
       return code <= 0x10ffff ? String.fromCodePoint(code) : all;
     });

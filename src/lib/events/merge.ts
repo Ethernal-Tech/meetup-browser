@@ -13,7 +13,7 @@ const NEAR_DAYS = 2;
 const tracking = /^(utm_.*|ref|fbclid|gclid|mc_cid|mc_eid)$/i;
 
 /** An address as it is compared, never as it is shown. */
-function addressOf(address: string): string {
+export function addressOf(address: string): string {
   const url = new URL(address);
   for (const name of [...url.searchParams.keys()]) if (tracking.test(name)) url.searchParams.delete(name);
   url.searchParams.sort();
@@ -31,7 +31,7 @@ const plain = (text: string) =>
     .replace(/[^\p{L}\p{N}]/gu, "");
 
 /** A title without its year, which some lists write and some do not. */
-const nameOf = (title: string) => plain(title.replace(/\b20\d\d\b|['’]\d\d\b/g, ""));
+export const nameOf = (title: string) => plain(title.replace(/\b20\d\d\b|['’]\d\d\b/g, ""));
 
 const agree = (a: string | null, b: string | null) => a === null || b === null || plain(a) === plain(b);
 const samePlace = (a: ListedEvent, b: ListedEvent) => agree(a.city, b.city) && agree(a.country, b.country);

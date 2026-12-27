@@ -1,9 +1,11 @@
 // The list of picked events, which stands in the address.
 import { expect, test, type Page } from "@playwright/test";
-import { day, event, serveEvents, upcoming } from "./support/events";
+import { day, event, idOf, serveEvents, upcoming } from "./support/events";
 
 // The days of the made-up events are counted in UTC.
 test.use({ timezoneId: "UTC" });
+
+const [rust, cloud, old] = ["Rust evening", "Cloud summit", "Old talk"].map(idOf);
 
 const titles = (page: Page) => page.locator("tbody tr a > [data-title]");
 const all = ["Rust evening", "Model builders", "Cloud summit", "Security days"];
@@ -34,7 +36,7 @@ function pastAsked(page: Page) {
 }
 
 test("picked events stand in the list", async ({ page }) => {
-  await open(page, "?pick=rust-evening&pick=old-talk");
+  await open(page, `?pick=${rust}&pick=${old}`);
   await expect(titles(page)).toHaveText(["Old talk", "Rust evening"]);
   await expect(count(page)).toHaveText("1–2 of 2 picked events");
   await expect(chipOf(page, "AI picks (2)")).toHaveText("AI picks (2)✕");
@@ -45,7 +47,7 @@ test("picked events stand in the list", async ({ page }) => {
 });
 
 test("a filter leaves the picks", async ({ page }) => {
-  await open(page, "?pick=rust-evening&pick=cloud-summit");
+  await open(page, `?pick=${rust}&pick=${cloud}`);
   await expect(titles(page)).toHaveText(["Rust evening", "Cloud summit"]);
   await button(page, "Conferences").click();
   await expect(titles(page)).toHaveText(["Cloud summit", "Security days"]);
@@ -75,7 +77,7 @@ test("picks that are gone", async ({ page }) => {
 test("past events fail beside the picks", async ({ page }) => {
   await serveEvents(page);
   await servePast(page, (route) => route.fulfill({ status: 500 }));
-  await page.goto("./?pick=rust-evening&pick=gone");
+  await page.goto(`./?pick=${rust}&pick=gone`);
   await expect(titles(page)).toHaveText(["Rust evening"]);
   await expect(failure(page)).toBeVisible();
   await expect(count(page)).toHaveText("1–1 of 1 picked event");
@@ -93,7 +95,7 @@ test("malformed picks alone show the whole list", async ({ page }) => {
 
 test("upcoming picks do not load the past", async ({ page }) => {
   const asked = pastAsked(page);
-  await open(page, "?pick=cloud-summit&pick=rust-evening");
+  await open(page, `?pick=${cloud}&pick=${rust}`);
   await expect(titles(page)).toHaveText(["Rust evening", "Cloud summit"]);
   await sortByTitle(page);
   await expect(titles(page)).toHaveText(["Cloud summit", "Rust evening"]);
@@ -108,7 +110,7 @@ test("past picks while they load", async ({ page }) => {
     await answered;
     await route.fallback();
   });
-  await page.goto("./?pick=old-talk");
+  await page.goto(`./?pick=${old}`);
   await expect(count(page)).toHaveText("Loading events…");
   await expect(chipOf(page, "AI picks")).toBeVisible();
   await expect(page.getByTestId("no-result")).toHaveCount(0);
@@ -120,7 +122,7 @@ test("past picks while they load", async ({ page }) => {
 test("past picks are tried again", async ({ page }) => {
   await serveEvents(page);
   await servePast(page, (route) => route.fulfill({ status: 500 }));
-  await page.goto("./?pick=old-talk");
+  await page.goto(`./?pick=${old}`);
   await expect(failure(page)).toBeVisible();
   await expect(button(page, "Show upcoming events")).toHaveCount(0);
   await expect(page.getByTestId("no-result")).toHaveCount(0);
@@ -133,7 +135,7 @@ test("past picks are tried again", async ({ page }) => {
 test("picks in an old past address", async ({ page }) => {
   await serveEvents(page);
   await servePast(page, (route) => route.fulfill({ status: 500 }));
-  await page.goto("./?past=1&pick=rust-evening&pick=old-talk");
+  await page.goto(`./?past=1&pick=${rust}&pick=${old}`);
   await expect(titles(page)).toHaveText(["Rust evening"]);
   await expect(failure(page)).toBeVisible();
   await expect(chips(page)).toHaveText(["AI picks (1)✕"]);
@@ -145,7 +147,7 @@ test("the view shows no filter notices", async ({ page }) => {
   // Each of these would bring its notice to the whole list.
   await serveEvents(page, [...upcoming, event("Unsorted talk", { country: "RS" })]);
   for (const days of ["", `&to=${day(-10)}`, `&from=${day(20)}&to=${day(10)}`]) {
-    await page.goto(`./?pick=rust-evening&topic=ai&where=region${days}`);
+    await page.goto(`./?pick=${rust}&topic=ai&where=region${days}`);
     await expect(titles(page)).toHaveText(["Rust evening"]);
     await expect(page.getByText("with no topic yet")).toHaveCount(0);
     await expect(page.getByText("Serbia & region is Serbia")).toHaveCount(0);
@@ -156,25 +158,25 @@ test("the view shows no filter notices", async ({ page }) => {
 });
 
 test("the caption of picked events", async ({ page }) => {
-  await open(page, "?pick=old-talk&pick=rust-evening");
+  await open(page, `?pick=${old}&pick=${rust}`);
   await expect(page.locator("caption")).toHaveText("Picked events");
 });
 
 test("back after typing in the view", async ({ page }) => {
-  await open(page, "?pick=rust-evening&text=x");
+  await open(page, `?pick=${rust}&text=x`);
   await expect(titles(page)).toHaveText(["Rust evening"]);
   const search = page.getByRole("searchbox", { name: "Search events" });
   await search.press("End");
   await search.pressSequentially("yz");
   await expect(page).toHaveURL(/\?text=xyz$/);
   await page.goBack();
-  await expect(page).toHaveURL(/\?pick=rust-evening&text=x$/);
+  await expect(page).toHaveURL(new RegExp(`\\?pick=${rust}&text=x$`));
   await expect(titles(page)).toHaveText(["Rust evening"]);
   await expect(search).toHaveValue("x");
 });
 
 test("leaving the view brings the filters back", async ({ page }) => {
-  await open(page, "?pick=rust-evening&country=DE");
+  await open(page, `?pick=${rust}&country=DE`);
   await expect(titles(page)).toHaveText(["Rust evening"]);
   await expect(chipOf(page, "Place: Germany")).toHaveCount(0);
   await chipOf(page, "AI picks (1)").click();
@@ -183,13 +185,13 @@ test("leaving the view brings the filters back", async ({ page }) => {
 });
 
 test("a change after back keeps the picks", async ({ page }) => {
-  await open(page, "?pick=rust-evening&pick=cloud-summit");
+  await open(page, `?pick=${rust}&pick=${cloud}`);
   await expect(titles(page)).toHaveText(["Rust evening", "Cloud summit"]);
   await button(page, "Conferences").click();
   await expect(page).toHaveURL(/\?kind=conference$/);
   await page.goBack();
   await expect(titles(page)).toHaveText(["Rust evening", "Cloud summit"]);
   await sortByTitle(page);
-  await expect(page).toHaveURL(/\?sort=title&pick=rust-evening&pick=cloud-summit$/);
+  await expect(page).toHaveURL(new RegExp(`\\?sort=title&pick=${rust}&pick=${cloud}$`));
   await expect(titles(page)).toHaveText(["Cloud summit", "Rust evening"]);
 });

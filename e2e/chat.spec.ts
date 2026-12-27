@@ -1,6 +1,6 @@
 // The chat about the events. Google is answered by the test.
 import { expect, test, type Page } from "@playwright/test";
-import { day, event, serveEvents, upcoming } from "./support/events";
+import { day, event, idOf, serveEvents, upcoming } from "./support/events";
 import { answerGemini, held, type Answer, type Sent } from "./support/gemini";
 
 // The days of the made-up events are counted in UTC.
@@ -125,7 +125,7 @@ test("a question ends in picks", async ({ page }) => {
   );
   await expect(next(page)).toBeVisible();
   await expect(panel(page)).toContainText("The AI can be wrong. Check the event's own page.");
-  expect(await address(page)).toBe("?pick=rust-evening&pick=cloud-summit");
+  expect(await address(page)).toBe(`?pick=${idOf("Rust evening")}&pick=${idOf("Cloud summit")}`);
   expect(sent).toHaveLength(1);
   expect(sent[0]!.store).toBe(false);
   expect(askedOf(sent[0]!)).toBe("something on rust");
@@ -730,7 +730,7 @@ test("the picks on screen go with the question", async ({ page }) => {
   expect(lastText(sent[0]!)).toContain("Filters that are on: none");
 });
 
-for (const search of ["?past=1", "?pick=old-talk"]) {
+for (const search of ["?past=1", `?pick=${idOf("Old talk")}`]) {
   test(`only upcoming events are sent from ${search}`, async ({ page }) => {
     const sent = await open(page, [said("Seen.")], search);
     await expect(titles(page)).toHaveText(["Old talk"]);
@@ -824,6 +824,45 @@ test("picks after back", async ({ page }) => {
   await askNext(page, "and now?");
   await expect(log(page)).toContainText("Seen.");
   expect(lastText(sent[1]!)).not.toContain("as your picks");
+});
+
+test("the chat beside the details of an event", async ({ page }) => {
+  const second = held();
+  const third = held();
+  await open(page, [picks(1, 3), second.answer, third.answer]);
+  await askFirst(page);
+  await expect(titles(page)).toHaveText(["Rust evening", "Cloud summit"]);
+  const details = page.getByRole("dialog");
+  const opener = button(page, "Details: Rust evening");
+
+  // Esc closes the panel of the event alone.
+  await opener.click();
+  await expect(details).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(opener).toBeFocused();
+
+  // An answer that leaves the list as it is leaves the event open too.
+  await askNext(page, "are you sure?");
+  await opener.click();
+  second.release(picks(1, 3));
+  await expect(panel(page)).not.toContainText("Thinking…");
+  await expect(details).toBeVisible();
+  expect(await address(page)).toContain(`event=${idOf("Rust evening")}`);
+  await details.getByRole("button", { name: "Close" }).click();
+  await expect(details).toHaveCount(0);
+
+  // One that changes the list closes it, as every change does, and Back brings it back.
+  await askNext(page, "something online");
+  await opener.click();
+  third.release(picks(2));
+  await expect(titles(page)).toHaveText(["Model builders"]);
+  await expect(details).toHaveCount(0);
+  await expect(log(page)).toContainText(listShows);
+  await page.goBack();
+  await expect(details).toBeVisible();
+  await expect(titles(page)).toHaveText(["Rust evening", "Cloud summit"]);
 });
 
 test("screenshots", async ({ page }) => {
