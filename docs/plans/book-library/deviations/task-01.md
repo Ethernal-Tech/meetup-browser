@@ -1,0 +1,21 @@
+# Task 01 deviations
+
+- Decided (class 3): a book's page must start with `https://open.umn.edu/` (textbooks) or `https://openstax.org/` (OpenStax); the programming books have none. Evidence: the index's source list. Undo: edit `pages` in `scripts/books/rules.ts`.
+- Decided (class 3): `politeGet` waits its pause when the next request is made, not on a timer after each answer, so nothing keeps the process alive. Evidence: S29, `scripts/get.test.ts`. Undo: restore the timer and end `scripts/read-books.ts` with `process.exit()`.
+- Decided (class 3): an unreadable memory file, or an unreadable request time in it, waits the full 120 seconds first. Evidence: the index's pace, S15. Undo: set `askedAt` to null in `load`.
+- Decided (class 4): a page that failed three times is passed over by the next run without a request, and a run ends where its round ends. Evidence: S5, S6, S17. Undo: change the loop in `readOtl`.
+- Decided (class 3): the last known number of pages is kept into the next round. Evidence: passing over the last page needs it. Undo: reset `pages` in `finishRound`.
+- Decided (class 4): a single subject such as "Software Security" also gives security, since a subject of the book gives software. Evidence: the task's topic table. Undo: require a different subject in `topicsOfBook`.
+- Decided (class 3): in `allBooks`, a title, author list, topic list or link list of the wrong type drops the book; other wrong values become null. Evidence: S11, S25. Undo: edit `checked` in `scripts/books/store.ts`.
+- Decided (class 4): `writeBooks` also returns the 14-day warnings, so the publishing run shows them. Evidence: S12. Undo: remove the `oldOnes` line.
+- Decided (class 3): when nothing is written, an older `books.json` at the target is left alone. Evidence: S26; CI starts with none. Undo: remove the target in `writeBooks`.
+- Decided (class 4): `npm run books` prints every topic's count, zeros included, and the pages asked and the next page. Evidence: the task's Warnings and Jobs text. Undo: edit `scripts/read-books.ts`.
+- Decided (class 3): limits of 50 rows a page, 1,000 pages and 10,000 books. Evidence: the source gives 10 rows and 207 pages; security review finding 1. Undo: change the constants.
+- A book not seen for 30 days is dropped at the end of a round, also when the round saw too few or passed a page over, while the source can still be read. Why: otherwise books planted by a bad answer stay published for good (security review finding 2). Approved by: the owner, 27 December 2026.
+- For task 02: OpenStax and the programming books get the same rules: at most 10,000 books, and a book not seen for 30 days leaves while the source can still be read. Why: security review findings 1 and 2. Approved by: main session.
+- For task 02: one source over its limit must not stop `books.json` for the others: leave out only that source, or give each a smaller share of the 10,000. Why: security review, delta note. Approved by: main session.
+- Decided (class 3): a memory already at 10,000 books still updates the known ones, leaves new ones out and warns. Evidence: writing more would make the next run discard the file. Undo: change `remember` in `scripts/books/store.ts`.
+- Decided (class 3): a memory file over 10,000 books is treated as unreadable, and while one is there no `books.json` is written. Evidence: Step 9. Undo: cut the list in `load`, remove the `tooMany` condition in `writeBooks`.
+- Decided (class 4): the no-memory warning also appears on the very first run. Evidence: Step 7. Undo: drop the `found === "none"` line in `readOtl`.
+- Decided (class 3): a time of last sight that is no number or lies in the future counts as now. Evidence: such a book could never age out. Undo: change the mapping in `load`.
+- Decided (class 3): a round that saw too few but let old books go says how many it dropped. Evidence: "none are dropped" would be false. Undo: restore the single message in `finishRound`.
