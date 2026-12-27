@@ -163,22 +163,32 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     if (latest) scroller.current!.scrollTop = latest.offsetTop - log.offsetTop;
   }, [turns, unsent]);
 
-  // "About you" takes its room from the conversation. Where it pushes the button that saves the key
-  // out of view, the conversation scrolls by as much, and back when the section closes.
+  // "About you" takes its room from the conversation. Where the button that saves the key is then out
+  // of view, the conversation scrolls to it, and back when the section closes. It runs after the effect
+  // above, also when a first question starts to wait.
   useLayoutEffect(() => {
     const save = keyField.current?.form?.querySelector('button[type="submit"]');
-    const about = panel.current!.querySelector<HTMLElement>("[data-about]");
-    if (!save || !about) return;
+    if (!save || !chat.aboutOpen) return;
+    // On a screen that does not hold the whole panel, the conversation stays where it is.
+    if (panel.current!.scrollHeight > panel.current!.clientHeight) return;
     const box = scroller.current!;
     const under = save.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
-    // What was out of view without the section stays where it is.
-    if (under <= 0 || under > about.offsetHeight) return;
+    if (under <= 0) return;
+    const before = box.scrollTop;
     box.scrollTop += under;
-    return () => {
-      // Not once the form is gone, when the conversation stands where its latest question is.
-      if (save.isConnected) box.scrollTop -= under;
+    const set = box.scrollTop;
+    // Watched, and not read at the end: by then the taller conversation may have cut the value.
+    let moved = false;
+    const watch = () => {
+      moved ||= box.scrollTop !== set;
     };
-  }, [chat.aboutOpen]);
+    box.addEventListener("scroll", watch);
+    return () => {
+      box.removeEventListener("scroll", watch);
+      // Not once the form is gone, when the conversation stands where its latest question is.
+      if (!moved && save.isConnected) box.scrollTop = before;
+    };
+  }, [chat.aboutOpen, unsent]);
 
   const leave = (how: () => void) => {
     flushSync(how);

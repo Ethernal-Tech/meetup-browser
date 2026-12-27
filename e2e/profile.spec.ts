@@ -11,6 +11,9 @@ const kept = "Kept in this browser and sent to Google with each question.";
 const readByOthers = "Other sites of the same owner can read it.";
 const notKept = "Your browser will not keep it, so it is held only until you leave the page.";
 const mayStay = "Your browser may still keep it.";
+const oldMayStay = "Your browser may still keep the old one.";
+const notSaved = "Not saved yet. Only the saved text is sent.";
+const forgotten = "Forgotten. It is no longer sent with your questions.";
 
 const panel = (page: Page) => page.locator("aside[data-chat]");
 const opener = (page: Page) => page.getByRole("button", { name: /^Ask AI($| · )/ });
@@ -21,6 +24,8 @@ const question = (page: Page) =>
   panel(page).getByRole("textbox", { name: /^(Describe what you want to find|Next question)$/ });
 const log = (page: Page) => panel(page).getByRole("log");
 const keyField = (page: Page) => panel(page).getByLabel("Your Gemini API key");
+/** The line under the buttons, which a screen reader says when it changes. */
+const line = (page: Page) => panel(page).locator("[data-about] [aria-live=polite]");
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem("meetup-profile"));
 const loaded = (page: Page) => expect(page.getByRole("status")).toHaveText(/ events?$/);
 const said = (reply: string): Answer => ({ reply, filters: null, picks: [] });
@@ -286,6 +291,57 @@ test("the profile outlives the conversation and the key", async ({ page }) => {
   expect(profileOf(sent[3]!)).toBe("Now I lead a team.");
 });
 
+test("the line says what is not saved and what a press did", async ({ page }) => {
+  await open(page);
+  await openAbout(page);
+  const holds = `${kept} ${readByOthers}`;
+  const edited = `${notSaved} ${readByOthers}`;
+  await expect(line(page)).toHaveText(holds);
+  await profile(page).fill(words);
+  await expect(line(page)).toHaveText(edited);
+  await inPanel(page, "Save").click();
+  await expect(line(page)).toHaveText(holds);
+
+  // An edit, and the saved text typed back.
+  await profile(page).fill("Other words.");
+  await expect(line(page)).toHaveText(edited);
+  await profile(page).fill(words);
+  await expect(line(page)).toHaveText(holds);
+  // An emptied field over a saved profile is an edit too.
+  await profile(page).fill("");
+  await expect(line(page)).toHaveText(edited);
+  await profile(page).fill(words);
+
+  // Said also when nothing was edited, so that the line changes.
+  await inPanel(page, "Forget").click();
+  await expect(line(page)).toHaveText(forgotten);
+  await profile(page).fill("x");
+  await expect(line(page)).toHaveText(edited);
+  await profile(page).fill("");
+  await expect(line(page)).toHaveText(holds);
+
+  // To save an emptied field forgets too.
+  await remember(page);
+  await profile(page).fill("  ");
+  await inPanel(page, "Save").click();
+  await expect(line(page)).toHaveText(forgotten);
+});
+
+test("an old profile that may stay is said", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("meetup-profile", "Old words.");
+    for (const method of ["setItem", "removeItem"] as const) {
+      Storage.prototype[method] = () => {
+        throw new DOMException("full", "QuotaExceededError");
+      };
+    }
+  });
+  await open(page);
+  await remember(page);
+  await expect(line(page)).toHaveText(`${notKept} It is sent to Google with each question. ${oldMayStay} ${readByOthers}`);
+  await expect(profile(page)).toHaveValue(words);
+});
+
 test("a browser that will not keep the profile says so", async ({ page }) => {
   await page.addInitScript(() => {
     for (const method of ["setItem", "removeItem"] as const) {
@@ -352,6 +408,34 @@ for (const { width, height, withKey } of [
     for (const part of [profile(page), inPanel(page, "Save"), inPanel(page, "Forget"), panel(page).getByText(readByOthers)]) {
       await part.scrollIntoViewIfNeeded();
       await expect(part).toBeInViewport({ ratio: 1 });
+    }
+    if (!withKey) {
+      // Where the visitor has scrolled to meanwhile is not taken back.
+      await log(page)
+        .locator("..")
+        .evaluate(
+          (element) =>
+            new Promise((drawn) => {
+              element.scrollTop = 30;
+              requestAnimationFrame(() => requestAnimationFrame(drawn));
+            }),
+        );
+      await aboutButton(page).click();
+      expect(await scrolled()).toBe(30);
+
+      // The first question, with the section open.
+      await aboutButton(page).click();
+      await ask(page, "what fits me?");
+      await expect(log(page)).toContainText("It is sent when your key is saved.");
+      await holds();
+
+      // The first question, and the section opened after it.
+      await page.reload();
+      await loaded(page);
+      await ask(page, "what fits me?");
+      await expect(log(page)).toContainText("It is sent when your key is saved.");
+      await aboutButton(page).click();
+      await holds();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   });

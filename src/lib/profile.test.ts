@@ -99,10 +99,27 @@ describe("the visitor's profile", () => {
     // Nor after a reload.
     expect(storage.held.has(name)).toBe(false);
 
-    // Also where the old one cannot be removed.
-    const stuck = await load({ ...fakeStorage("Old words."), setItem: refuse, removeItem: refuse });
+    expect(profile.currentUnkept()).toBe("held");
+
+    // Also where the old one cannot be removed, which the visitor is told.
+    const both = fakeStorage("Old words.");
+    const stuck = await load({ ...both, setItem: refuse, removeItem: refuse });
+    expect(stuck.currentUnkept()).toBeNull();
     expect(stuck.saveProfile("New words.")).toBe(false);
     expect(stuck.currentProfile()).toBe("New words.");
+    expect(both.held.get(name)).toBe("Old words.");
+    expect(stuck.currentUnkept()).toBe("held-old");
+    // Still so after another try.
+    expect(stuck.saveProfile("Newer words.")).toBe(false);
+    expect(stuck.currentUnkept()).toBe("held-old");
+    // Where nothing was kept, there is no old one.
+    const none = await load({ ...fakeStorage(), setItem: refuse, removeItem: refuse });
+    none.saveProfile("New words.");
+    expect(none.currentUnkept()).toBe("held");
+    // Where storage cannot be read either, there may be one.
+    const unread = await load(blocked);
+    unread.saveProfile("New words.");
+    expect(unread.currentUnkept()).toBe("held-old");
 
     // Once the browser takes it again, what it keeps is what holds.
     let full = true;
@@ -111,6 +128,7 @@ describe("the visitor's profile", () => {
     expect(retried.saveProfile("New words.")).toBe(false);
     full = false;
     expect(retried.saveProfile("Newer words.")).toBe(true);
+    expect(retried.currentUnkept()).toBeNull();
     later.held.delete(name);
     expect(retried.currentProfile()).toBe("");
   });

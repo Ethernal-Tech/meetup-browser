@@ -11,6 +11,8 @@ const name = "meetup-profile";
  * empty one. `null` while what the browser keeps is what holds.
  */
 let held: string | null = null;
+/** Whether the browser may still keep an older text than the one that is held. */
+let old = false;
 const listeners = new Set<() => void>();
 
 const changed = () => listeners.forEach((listener) => listener());
@@ -35,10 +37,14 @@ export function currentProfile(): string {
   return typeof stored === "string" && stored.trim() ? cut(stored, MOST_PROFILE) : "";
 }
 
-/** Why the browser does not keep what holds: it would not take a text, or would not remove one. */
-function unkept(): "held" | "stuck" | null {
+/**
+ * Why the browser does not keep what holds: it would not take a text, and maybe not remove the old
+ * one either, or it would not remove the text that was forgotten.
+ */
+export function currentUnkept(): "held" | "held-old" | "stuck" | null {
   if (held === null) return null;
-  return held ? "held" : "stuck";
+  if (!held) return "stuck";
+  return old ? "held-old" : "held";
 }
 
 function subscribe(listener: () => void) {
@@ -56,7 +62,7 @@ export function useProfile(): string {
 }
 
 export function useUnkept() {
-  return useSyncExternalStore(subscribe, unkept, () => null);
+  return useSyncExternalStore(subscribe, currentUnkept, () => null);
 }
 
 /** `false` when the browser will not keep it, so that it is held only for the visit. */
@@ -68,8 +74,14 @@ export function saveProfile(text: string): boolean {
     held = null;
   } catch {
     held = profile;
-    // The old one would be back after a reload.
-    attempt(() => localStorage.removeItem(name));
+    try {
+      // The old one would be back after a reload.
+      localStorage.removeItem(name);
+      old = false;
+    } catch {
+      // Unless it is known that there is none.
+      old = attempt(() => localStorage.getItem(name) === null) !== true;
+    }
   }
   changed();
   return held === null;
