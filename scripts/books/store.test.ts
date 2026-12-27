@@ -490,3 +490,69 @@ test("publishes at most 10,000 books", async () => {
   await put("openstax.json", { readAt, books: openstax(5000) });
   expect((await written()).list!.books).toHaveLength(10_000);
 });
+
+const remembered = async () => (await memory()).books as (Book & { seenAt: number })[];
+/** A memory whose next run passes over its last page and so ends the round, without a request. */
+const ending = (books: unknown[], over: Record<string, unknown> = {}) =>
+  state({ round: 2, page: 2, pages: 2, failures: 3, readAt, before: books.length, books, ...over });
+
+test("lets made-up books go once the library is back", async () => {
+  let shelf = [1, 2, 3];
+  const site = library({ total: 1, books: () => shelf });
+  await run(site);
+  // One bad day, with more made-up books than there are real ones.
+  later();
+  shelf = range(101, 110);
+  await run(site);
+  shelf = [1, 2, 3];
+  for (let i = 0; i < 30; i += 1) {
+    later();
+    await run(site);
+  }
+  expect(await ids()).toHaveLength(13);
+  later();
+  const { problems } = await run(site);
+  expect(await ids()).toEqual([1, 2, 3].map(id));
+  expect(problems.join()).toContain("saw only 3 of 13 remembered books, so only the 10 not seen for 30 days are dropped");
+  expect((await remembered())[0]!.seenAt).toBe(time);
+  later();
+  expect((await run(site)).problems).toEqual([]);
+});
+
+test("lets an old book go although a page was passed over", async () => {
+  await put(
+    "otl.json",
+    ending([
+      kept(1, { seenAt: start - 30 * day - 1 }),
+      kept(2, { seenAt: start - 30 * day }),
+      // Seen by this round, whatever its time says.
+      kept(3, { seen: 2, seenAt: start - 40 * day }),
+    ]),
+  );
+  const site = library();
+  await run(site);
+  expect(site.asked).toEqual([]);
+  expect(await ids()).toEqual([id(2), id(3)]);
+});
+
+test("lets no book go while the library cannot be read", async () => {
+  const books = [kept(1, { seenAt: start - 40 * day }), kept(2, { seenAt: start - 40 * day })];
+  for (const last of [new Date(start - 31 * day).toISOString(), null]) {
+    await put("otl.json", state({ round: 2, pages: 1, readAt: last, before: 2, books }));
+    time = start;
+    const site = library({ fail: () => "no" });
+    for (let i = 0; i < 4; i += 1) {
+      await run(site);
+      later();
+    }
+    expect(await memory()).toMatchObject({ round: 3 });
+    expect(await ids()).toEqual([id(1), id(2)]);
+  }
+});
+
+test("counts a book without a time as seen now", async () => {
+  await put("otl.json", ending([kept(1), kept(2, { seenAt: "long ago" }), kept(3, { seenAt: start + 400 * day })]));
+  const site = library();
+  await run(site);
+  expect((await remembered()).map(({ seenAt }) => seenAt)).toEqual([start, start, start]);
+});

@@ -22,11 +22,15 @@ const mostTime = 55 * 60_000;
 const mostFailures = 3;
 /** The most books remembered of a source, and published of all. Some 2,500 are to be expected of each. */
 const mostBooks = 10_000;
+/** A book that was not seen for this long leaves, whatever the rounds since were like. */
+const longUnseen = 30 * 86_400_000;
 const oldAfter = 14 * 86_400_000;
 
 type Remembered = Book & {
   /** The round in which it was last seen */
   seen: number;
+  /** When it was last seen */
+  seenAt: number;
 };
 
 /** `.books/otl.json` */
@@ -98,7 +102,11 @@ async function load(file: string, now: number): Promise<{ memory: Memory; found:
       pages: isCount(pages) && pages > 0 ? pages : null,
       passed: read.passed === true,
       before: isCount(before) ? before : books.length,
-      books,
+      // Without a time, or with one still to come, it could never grow old.
+      books: books.map((book) => ({
+        ...book,
+        seenAt: typeof book.seenAt === "number" && book.seenAt <= now ? book.seenAt : now,
+      })),
     };
     return { memory, found: "read" };
   } catch (error) {
@@ -109,29 +117,41 @@ async function load(file: string, now: number): Promise<{ memory: Memory; found:
 }
 
 /** Gives the number of new books for which there was no room. */
-function remember(memory: Memory, books: Book[]): number {
+function remember(memory: Memory, books: Book[], now: number): number {
   const known = new Map(memory.books.map((book) => [book.id, book]));
   let left = 0;
   for (const book of books) {
     if (!known.has(book.id) && known.size >= mostBooks) left += 1;
-    else known.set(book.id, { ...book, seen: memory.round });
+    else known.set(book.id, { ...book, seen: memory.round, seenAt: now });
   }
   memory.books = [...known.values()];
   return left;
 }
 
-/** Drops what two rounds did not see, unless the round cannot be trusted, and starts the next one. */
-function finishRound(memory: Memory): string[] {
-  const { round, before, passed } = memory;
+/**
+ * Drops what two rounds did not see, unless the round cannot be trusted, and what was long not seen,
+ * and starts the next round.
+ */
+function finishRound(memory: Memory, now: number): string[] {
+  const { round, before, passed, readAt } = memory;
   const seen = memory.books.filter((book) => book.seen === round).length;
   // An answer can be odd, and must not empty the library.
   const tooFew = seen * 2 < before;
   if (!tooFew && !passed) memory.books = memory.books.filter((book) => book.seen >= round - 1);
+  // Nor may made-up books stay for good. Nothing grows old while the library cannot be read.
+  let old = 0;
+  if (readAt !== null && now - Date.parse(readAt) <= longUnseen) {
+    const still = memory.books.filter((book) => book.seen === round || now - book.seenAt <= longUnseen);
+    old = memory.books.length - still.length;
+    memory.books = still;
+  }
   memory.page = 1;
   memory.round += 1;
   memory.passed = false;
   memory.before = memory.books.length;
-  return tooFew ? [`otl: round ${round} saw only ${seen} of ${before} remembered books, so none are dropped`] : [];
+  if (!tooFew) return [];
+  const dropped = old > 0 ? `only the ${old} not seen for 30 days are dropped` : "none are dropped";
+  return [`otl: round ${round} saw only ${seen} of ${before} remembered books, so ${dropped}`];
 }
 
 /** Reads the next pages of the textbook library, at most `limit` of them. */
@@ -179,13 +199,13 @@ export async function readOtl(
       memory.askedAt = now();
       memory.readAt = new Date(now()).toISOString();
       memory.pages = read.pages;
-      const noRoom = remember(memory, read.books);
+      const noRoom = remember(memory, read.books, now());
       if (noRoom > 0) problems.push(`otl: ${noRoom} new books are not remembered, as no more than ${mostBooks} are`);
     }
     memory.failures = 0;
     memory.page = page + 1;
     const over = memory.pages !== null && memory.page > memory.pages;
-    if (over) problems.push(...finishRound(memory));
+    if (over) problems.push(...finishRound(memory, now()));
     await replace(file, memory);
     if (over) break;
   }

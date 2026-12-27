@@ -65,6 +65,15 @@ publishes no review and no biography, and downloads no book and no cover. Where 
 name the Open Textbook Library as its source, link the page of the book there and the licence, and say
 that we shortened the text.
 
+A book that the library no longer lists stays for a while. It leaves when a round ends that did not
+see it, as the round before did not, unless that round saw fewer than half of the books or passed a
+page over. In any case it leaves when a round ends more than 30 days after it was last seen, provided
+a page of the library was read in the last 30 days.
+
+To start the memory anew, delete the caches whose keys start with `books-` (on GitHub: Actions, then
+Caches). The next run of `books.yml` reads from the first page, and until it has run the site is
+published without books.
+
 A book is removed on request by adding its `id` in `books.json` to
 [`data/library-excluded.json`](../data/library-excluded.json). The next publishing leaves it out.
 
