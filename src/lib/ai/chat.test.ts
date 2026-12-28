@@ -124,17 +124,19 @@ test("both attempts share the time that the panel tells of", async () => {
     };
     return { given, google };
   };
+  /** The time that each attempt was given, and how long it all took. */
   const after = async (ms: number, rest: Partial<Asking> = {}) => {
     const { given, google } = slow(ms);
+    const start = Date.now();
     const result = askChat(asking(rest), google);
     await vi.runAllTimersAsync();
     await expect(result).resolves.toEqual(busy);
-    return given;
+    return { given, took: Date.now() - start };
   };
-  expect(await after(20_000)).toEqual([60_000, 37_000]);
-  // Too little would be left for an answer, so the question is not sent for nothing.
-  expect(await after(43_000)).toEqual([60_000]);
-  expect(await after(43_000, { model: "gemini-3.8-flash" })).toEqual([120_000, 74_000]);
+  expect(await after(20_000)).toEqual({ given: [60_000, 37_000], took: 43_000 });
+  // Too little would be left for an answer: the question is not sent, and the pause is not sat out.
+  expect(await after(43_000)).toEqual({ given: [60_000], took: 43_000 });
+  expect(await after(43_000, { model: "gemini-3.8-flash" })).toEqual({ given: [120_000, 74_000], took: 89_000 });
 });
 
 test("a Google that stays busy is asked twice, and no more", async () => {
