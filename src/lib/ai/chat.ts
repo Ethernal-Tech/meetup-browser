@@ -23,6 +23,8 @@ const TIMEOUT_MS = 60_000;
 const OTHER_TIMEOUT_MS = 120_000;
 /** How long a question waits before it goes out once more, when Google was busy. */
 const BUSY_WAIT_MS = 3_000;
+/** With less than this left of its time, a second attempt would only use up the key. */
+const LEAST_RETRY_MS = 15_000;
 
 export interface Exchange {
   asked: string;
@@ -371,6 +373,8 @@ function pause(ms: number, signal?: AbortSignal) {
 
 export async function askChat(asking: Asking, ask: typeof askGemini = askGemini): Promise<ChatAnswer> {
   const { sent, lines, note } = list(asking.events, asking.clock);
+  // For both attempts together: the panel says how long an answer can take.
+  const time = (asking.model ?? everydayModel) === everydayModel ? TIMEOUT_MS : OTHER_TIMEOUT_MS;
   const question: Parameters<typeof askGemini>[0] = {
     key: asking.key,
     model: asking.model,
@@ -378,15 +382,17 @@ export async function askChat(asking: Asking, ask: typeof askGemini = askGemini)
     input: conversation(asking, sent, lines),
     schema,
     signal: asking.signal,
-    timeoutMs: (asking.model ?? everydayModel) === everydayModel ? TIMEOUT_MS : OTHER_TIMEOUT_MS,
+    timeoutMs: time,
     // Without it a small model picks by the first events it finds, and takes far towns for near ones.
     thinking: "high",
   };
+  const start = Date.now();
+  const left = () => time - (Date.now() - start);
   let answer = await ask(question);
   // Google says so when it is overloaded, and that is often over in a moment. Once, and for no other refusal.
-  if (!answer.ok && answer.reason === "busy") {
+  if (!answer.ok && answer.reason === "busy" && left() - BUSY_WAIT_MS >= LEAST_RETRY_MS) {
     await pause(BUSY_WAIT_MS, asking.signal);
-    if (!asking.signal?.aborted) answer = await ask(question);
+    if (!asking.signal?.aborted) answer = await ask({ ...question, timeoutMs: left() });
   }
   if (!answer.ok) return answer;
   const reply = read(answer.data, sent, asking);

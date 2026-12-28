@@ -108,8 +108,33 @@ test("a question that a busy Google did not take goes out once more, after a mom
   expect(asked).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(1);
   expect(asked).toHaveLength(2);
-  expect(asked[1]).toEqual(asked[0]);
+  // The same question, with what is left of its time.
+  expect(asked[1]).toEqual({ ...asked[0], timeoutMs: 57_000 });
   await expect(result).resolves.toMatchObject({ ok: true, reply: { reply: "Here." } });
+});
+
+test("both attempts share the time that the panel tells of", async () => {
+  vi.useFakeTimers();
+  /** A Google that says after `ms` that it is busy. */
+  const slow = (ms: number) => {
+    const given: (number | undefined)[] = [];
+    const google = (question: Question) => {
+      given.push(question.timeoutMs);
+      return new Promise<Answer>((done) => setTimeout(() => done(busy), ms));
+    };
+    return { given, google };
+  };
+  const after = async (ms: number, rest: Partial<Asking> = {}) => {
+    const { given, google } = slow(ms);
+    const result = askChat(asking(rest), google);
+    await vi.runAllTimersAsync();
+    await expect(result).resolves.toEqual(busy);
+    return given;
+  };
+  expect(await after(20_000)).toEqual([60_000, 37_000]);
+  // Too little would be left for an answer, so the question is not sent for nothing.
+  expect(await after(43_000)).toEqual([60_000]);
+  expect(await after(43_000, { model: "gemini-3.8-flash" })).toEqual([120_000, 74_000]);
 });
 
 test("a Google that stays busy is asked twice, and no more", async () => {
