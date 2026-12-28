@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { AskButton } from "@/components/chat/ask-button";
+import { PageButton } from "@/components/icons";
 import { ChatPanel } from "@/components/chat/chat-panel";
 import { useChat } from "@/components/chat/use-chat";
 import { dayOf, idsOf, listOf, pageOf, removals, written, type Clock } from "@/lib/events/list";
@@ -251,21 +252,13 @@ export function EventBrowser({ children }: { children: ReactNode }) {
             </select>
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className="chip" disabled={page.page === 1} onClick={() => turn(1)}>
-              First
-            </button>
-            <button type="button" className="chip" disabled={page.page === 1} onClick={() => turn(page.page - 1)}>
-              Previous
-            </button>
+            <PageButton name="First" disabled={page.page === 1} onClick={() => turn(1)} />
+            <PageButton name="Previous" disabled={page.page === 1} onClick={() => turn(page.page - 1)} />
             <span className="px-1">
               Page {page.page} of {page.pages}
             </span>
-            <button type="button" className="chip" disabled={page.page === page.pages} onClick={() => turn(page.page + 1)}>
-              Next
-            </button>
-            <button type="button" className="chip" disabled={page.page === page.pages} onClick={() => turn(page.pages)}>
-              Last
-            </button>
+            <PageButton name="Next" disabled={page.page === page.pages} onClick={() => turn(page.page + 1)} />
+            <PageButton name="Last" disabled={page.page === page.pages} onClick={() => turn(page.pages)} />
           </div>
         </nav>
       )}

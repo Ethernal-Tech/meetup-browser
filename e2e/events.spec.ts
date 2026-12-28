@@ -229,6 +229,9 @@ test("says when the events cannot be loaded, and tries again", async ({ page }) 
 test("credits the sources", async ({ page }) => {
   await open(page);
   const sources = page.getByRole("region", { name: "Sources" });
+  // Closed until asked for.
+  await expect(sources.getByRole("link")).toHaveCount(0);
+  await sources.getByRole("heading", { name: "Sources" }).click();
   await expect(sources.getByRole("link", { name: "developers.events" })).toBeVisible();
   await expect(sources.getByRole("link", { name: "CC BY-NC 4.0 licence" })).toBeVisible();
   // Our own list is no one to thank.
@@ -336,7 +339,7 @@ test("says what an event is, where its link goes and that it is on now", async (
   await page.goto("./");
   const row = page.locator("tbody tr");
   await expect(row).toContainText("Build things together.");
-  await expect(row).toContainText("AI Guild · Page on Luma · Serbian", { useInnerText: true });
+  await expect(row).toContainText("AI Guild · Serbian", { useInnerText: true });
   await expect(row).toContainText("On now");
   await expect(page.locator(link)).toHaveAccessibleName("Long hackathon (opens in a new tab)");
   // No event says a price, so there is no column of dashes.
@@ -495,11 +498,12 @@ test("a card has three lines", async ({ page }) => {
   await expect(rows.nth(0)).toContainText("Rustaceans", { useInnerText: true });
   await expect(rows.nth(0)).toContainText("OWASP", { useInnerText: true });
   await expect(rows.nth(0)).not.toContainText("In person", { useInnerText: true });
-  // The source of the page is not named twice.
-  await serveEvents(page, [event("Twice", { provider: "dev.events", sourceId: "dev-events" })], []);
+  // Where the page stands says nothing of the event, and a description that only repeats the title neither.
+  await serveEvents(page, [event("Twice", { provider: "Meetup", sourceId: "dev-events", description: "Twice" })], []);
   await page.reload();
-  await expect(rows.first()).toContainText("Page on dev.events", { useInnerText: true });
-  await expect(rows.first()).not.toContainText("Page on dev.events · dev.events", { useInnerText: true });
+  await expect(rows.first()).toContainText("dev.events", { useInnerText: true });
+  await expect(rows.first()).not.toContainText("Page on", { useInnerText: true });
+  await expect(rows.first()).not.toContainText("Twice\nTwice", { useInnerText: true });
   await serveEvents(page);
   await page.reload();
   await expect(rows).toHaveCount(4);

@@ -2,6 +2,7 @@
 
 import { hasDetails } from "@/lib/events/details";
 import { formatNames, kindNames, labelOf, priceNames, sortWords, sourceName } from "@/lib/events/labels";
+import { worthReading } from "@/lib/events/description";
 import { linkOf } from "@/lib/events/link";
 import { onNow, placeText, whenText } from "@/lib/events/list";
 import { mapsUrl } from "@/lib/events/maps";
@@ -45,16 +46,13 @@ function Cell({ card = false, children }: { card?: boolean; children: React.Reac
 }
 
 /** What an event says of itself under its title. */
-const notesOf = ({ organizer, provider, language }: MergedEvent) =>
-  [organizer, provider && `Page on ${provider}`, language && labelOf("language", language)].filter(Boolean).join(" · ");
+const notesOf = ({ organizer, language }: MergedEvent) =>
+  [organizer, language && labelOf("language", language)].filter(Boolean).join(" · ");
 
 export const sourcesOf = ({ sourceId, alsoIn }: MergedEvent) => [sourceId, ...alsoIn].map(sourceName).join(", ");
 
-/** The grey line of a card. A source that the line already names, as the site of the page, is not said twice. */
-function cardNotes(event: MergedEvent): string {
-  const names = [event.sourceId, ...event.alsoIn].map(sourceName).filter((name) => name !== event.provider);
-  return [notesOf(event), names.join(", ")].filter(Boolean).join(" · ");
-}
+/** The grey line of a card, which has no column for the sources. */
+const cardNotes = (event: MergedEvent) => [notesOf(event), sourcesOf(event)].filter(Boolean).join(" · ");
 
 export const topicsOf = ({ topics: of }: MergedEvent) => (of?.length ? of.map((topic) => topics[topic]).join(", ") : null);
 
@@ -193,7 +191,7 @@ export function EventTable({
                     </>
                   )}
                 </a>
-                {event.description && (
+                {worthReading(event.description, event.title) && (
                   <span className="line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]">{event.description}</span>
                 )}
                 {/* A wide screen has a column for the source, a card has this line. */}
