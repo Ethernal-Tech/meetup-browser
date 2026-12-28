@@ -7,6 +7,7 @@ import { askChat, type Reply } from "@/lib/ai/chat";
 import type { NoAnswer } from "@/lib/ai/gemini";
 import { currentKey, forgetKey, useKey } from "@/lib/ai/key";
 import { everydayModel, type ChatModel } from "@/lib/ai/models";
+import { currentProfile } from "@/lib/profile";
 import { idsOf, type Clock } from "@/lib/events/list";
 import { clearedQuery, toSearch, type Query } from "@/lib/events/query";
 import type { MergedEvent } from "@/lib/events/types";
@@ -62,6 +63,9 @@ export function useChat(list: {
   /** An answer came that was not looked at. */
   const [unseen, setUnseen] = useState(false);
   const [draft, setDraft] = useState("");
+  /** Whether "About you" is open, and what is typed there and not saved. */
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [aboutDraft, setAboutDraft] = useState<string | null>(null);
   /** In memory alone, as the conversation is. */
   const [model, setModel] = useState<ChatModel>(everydayModel);
 
@@ -137,6 +141,8 @@ export function useChat(list: {
       // Filters do not apply to picks, so none of them is on.
       query: query.pick.length > 0 ? clearedQuery(query) : query,
       history,
+      // The saved one, as it is now: not what is typed and not saved.
+      profile: currentProfile(),
       mark: (mark.current ??= crypto.randomUUID()),
       shown: query.pick.flatMap((picked) => events.find((event) => idsOf(event).includes(picked))?.id ?? []),
       about: extra?.about,
@@ -198,6 +204,10 @@ export function useChat(list: {
     unseen,
     draft,
     setDraft,
+    aboutOpen,
+    toggleAbout: () => setAboutOpen((open) => !open),
+    aboutDraft,
+    setAboutDraft,
     model,
     setModel,
     send,

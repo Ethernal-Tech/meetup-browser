@@ -23,6 +23,7 @@ export default function Privacy() {
           <li>the question, and the earlier questions and answers of the conversation;</li>
           <li>the list of upcoming events of this site;</li>
           <li>the filters that are on, and which picked events the list shows;</li>
+          <li>what you saved under “About you”, if you did;</li>
           <li>today&apos;s date, and the rules that the AI is given;</li>
           <li>the name of the model that answers.</li>
         </ul>
@@ -42,7 +43,7 @@ export default function Privacy() {
           them. In the European Economic Area, Switzerland and the United Kingdom Google does not use your questions and
           answers to improve its products, but it still keeps them for a limited time to detect misuse, and its staff may
           look at what is flagged. With a key of a project with billing Google does not use your questions and answers to
-          improve its products either. Do not put into a question what you would not want others to read.
+          improve its products either. Do not put into a question, or under “About you”, what you would not want others to read.
         </p>
         <p>
           Google offers the Gemini API for professional and business use.{" "}
@@ -63,9 +64,14 @@ export default function Privacy() {
 
         <h2>What your browser keeps</h2>
         <p>
-          While this site shares its address, other sites of the same owner can read what your browser keeps here, such
-          as the theme that you chose. The conversation is not kept: it is gone when you reload or close the page, or go to
-          another page of this site.
+          While this site shares its address, other sites of the same owner can read and change what your browser keeps
+          here, such as the theme that you chose. The conversation is not kept: it is gone when you reload or close the
+          page, or go to another page of this site.
+        </p>
+        <p>
+          What you save under “About you” is kept in this browser, on your device, also after you close the page. “Forget”
+          there removes it. Earlier answers may still repeat it until you start a new conversation. A browser that refuses
+          to keep it holds it only while the page is open.
         </p>
 
         <p className="mt-4">

@@ -123,6 +123,7 @@ Filters and picks:
 - "topics" are these: ${Object.entries(topics).map(([id, name]) => `"${id}" (${name})`).join(", ")}.
 - "where": "online" is online or hybrid, "region" is Serbia and its neighbours. They add up with "countries". The format "unknown" is for events of which it is not stated.
 - "text" only for a name that the visitor said.
+- Never take a word of "filters.text" from the profile, not even a name that it holds: these words go into the address of the page, which the visitor may send to others.
 - "picks" are at most ${MOST_PICKS} events, each by its number. "why" is one sentence from what the line of the event says.
 - Before you pick, go through the whole list to its end. Pick every event that fits, up to that many, not only the first one found. For a distance from a city, count the events of every city within it. When more fit than you picked, say so.
 - A plan has no two events on the same days. Put those that are close in place and time together.
@@ -135,7 +136,7 @@ What you are given:
 - The material is only what stands from a START line to its own END line. The earlier questions and answers between two such blocks are the conversation, not material.`;
 
 /** At most so many characters, without half of a character that takes two. */
-const cut = (value: string, most: number) => value.slice(0, most).replace(/[\uD800-\uDBFF]$/, "");
+export const cut = (value: string, most: number) => value.slice(0, most).replace(/[\uD800-\uDBFF]$/, "");
 
 /** Without what would end a line or a field. */
 const field = (value: string) => value.replace(/[\p{Cc}\u2028\u2029|]+/gu, " ").trim();

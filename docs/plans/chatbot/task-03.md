@@ -74,16 +74,10 @@ Rules of the page:
 
 Rules of the model:
 
-- The chat offers `chatModels` of `models.ts`, `everydayModel` first and on. `askGemini` sends no
-  other, and `everydayModel` when none is given; the sorting of topics gives none.
-- The choice is a select "Model", with "(default)" and "(paid key)" after those they apply to, and
-  under it, for another model than the default only: "Other models can be slower, and Google sets
-  each its own limits and prices. With a paid key each question, which carries the whole list of
-  events, is charged." It is held in memory only.
-- Another model than the default has 120 s, and the panel says "up to two minutes". A failure that is
-  not the key, no connection or "Stop" adds "The model you chose may not be open to your key. You can
-  choose another one below." For such a model `askGemini` takes a 403 without `API_KEY_INVALID` as
-  `failed`, so the key is kept, and `used-up` and `limit` name no day or minute.
+- `askGemini` sends only a model of `chatModels` (`models.ts`), else `everydayModel`; the sorting of
+  topics gives none.
+- The select "Model", its words, the 120 s of another model and what its failures say are as the spec
+  says under "The page". The choice is held in memory only.
 
 Rules of an answer:
 

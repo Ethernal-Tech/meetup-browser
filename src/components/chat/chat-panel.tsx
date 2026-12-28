@@ -4,6 +4,7 @@
 import Link from "next/link";
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,6 +17,8 @@ import { createPortal, flushSync } from "react-dom";
 import { MOST_QUESTION } from "@/lib/ai/chat";
 import { everydayModel } from "@/lib/ai/models";
 import type { MergedEvent } from "@/lib/events/types";
+import { useProfile } from "@/lib/profile";
+import { AboutYou } from "./about-you";
 import { Busy } from "./busy";
 import { KeyForm } from "./key-form";
 import { ModelSelect } from "./model-select";
@@ -113,6 +116,9 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   const exchanges = useRef<HTMLDivElement>(null);
   const questionField = useRef<HTMLTextAreaElement>(null);
   const keyField = useRef<HTMLInputElement>(null);
+  const aboutId = useId();
+  /** Whether a profile goes with the next question, which is said also while its section is closed. */
+  const profiled = useProfile() !== "";
 
   /**
    * Into the field of the key while there is none, else into that of the question. On a narrow
@@ -130,8 +136,9 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     // Google can refuse a key late: the visitor is not taken away from what they are at by then.
     const at = document.activeElement;
     if (opened.current && at !== document.body && !panel.current!.contains(at)) return;
-    // Nor from a question that is being typed.
+    // Nor from a question that is being typed, or from what is typed about the visitor.
     if (opened.current && at === questionField.current && questionField.current?.value) return;
+    if (opened.current && at?.closest("[data-about]")) return;
     opened.current = true;
     focusStart();
   }, [hasKey]);
@@ -158,6 +165,33 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     const latest = log.lastElementChild as HTMLElement | null;
     if (latest) scroller.current!.scrollTop = latest.offsetTop - log.offsetTop;
   }, [turns, unsent]);
+
+  // "About you" takes its room from the conversation. Where the button that saves the key is then out
+  // of view, the conversation scrolls to it, and back when the section closes. It runs after the effect
+  // above, also when a first question starts to wait.
+  useLayoutEffect(() => {
+    const save = keyField.current?.form?.querySelector('button[type="submit"]');
+    if (!save || !chat.aboutOpen) return;
+    // On a screen that does not hold the whole panel, the conversation stays where it is.
+    if (panel.current!.scrollHeight > panel.current!.clientHeight) return;
+    const box = scroller.current!;
+    const under = save.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
+    if (under <= 0) return;
+    const before = box.scrollTop;
+    box.scrollTop += under;
+    const set = box.scrollTop;
+    // Watched, and not read at the end: by then the taller conversation may have cut the value.
+    let moved = false;
+    const watch = () => {
+      moved ||= box.scrollTop !== set;
+    };
+    box.addEventListener("scroll", watch);
+    return () => {
+      box.removeEventListener("scroll", watch);
+      // Not once the form is gone, when the conversation stands where its latest question is.
+      if (!moved && save.isConnected) box.scrollTop = before;
+    };
+  }, [chat.aboutOpen, unsent]);
 
   const leave = (how: () => void) => {
     flushSync(how);
@@ -294,12 +328,30 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
       className="fixed inset-0 z-30 flex flex-col overflow-y-auto overscroll-contain bg-surface lg:left-auto lg:w-(--chat-width) lg:border-l lg:border-ink"
       onKeyDown={keys}
     >
-      <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+      {/* Tighter on the narrowest phone, where "About you · saved" would else break. */}
+      <div className="flex items-center gap-2 border-b border-line px-4 py-2 whitespace-nowrap max-[22.5rem]:px-2">
         <h2 className="mr-auto text-lg">Ask AI</h2>
-        <button type="button" className="chip" onClick={() => leave(chat.close)}>
+        <button
+          type="button"
+          className={`chip max-[22.5rem]:px-2${chat.aboutOpen ? " chip-on" : ""}`}
+          aria-expanded={chat.aboutOpen}
+          aria-controls={chat.aboutOpen ? aboutId : undefined}
+          onClick={chat.toggleAbout}
+        >
+          {profiled ? "About you · saved" : "About you"}
+        </button>
+        <button type="button" className="chip max-[22.5rem]:px-2" onClick={() => leave(chat.close)}>
           Close
         </button>
       </div>
+      {chat.aboutOpen && (
+        <AboutYou
+          id={aboutId}
+          draft={chat.aboutDraft}
+          onDraft={chat.setAboutDraft}
+          answered={turns.some(({ reply }) => reply)}
+        />
+      )}
 
       <div ref={scroller} className="flex min-h-32 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3">
         {first && (
