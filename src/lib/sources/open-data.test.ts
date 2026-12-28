@@ -4,6 +4,7 @@ import { readCcfddl } from "./ccfddl";
 import { readDatabio } from "./databio";
 import { readEthereum } from "./ethereum";
 import { readRobotics } from "./robotics";
+import { yamlList } from "./yaml";
 
 /** One series with one conference, in the form of the file of ccfddl. */
 const series = (conf: Record<string, string>, sub = "AI") =>
@@ -229,6 +230,11 @@ test("hostile rows do not stop the others", () => {
   }
   expect(read[1]!.events).toEqual([]);
   expect(read[3]!.events[0]).toMatchObject({ city: null, country: null });
+});
+
+// The search for doubled keys is what takes minutes, so it is checked here without a clock too.
+test("a doubled key is not searched for", () => {
+  expect(yamlList("- a: 1\n  a: 2\n")).toEqual([{ a: "2" }]);
 });
 
 test("a hostile list is read quietly", { timeout: 30_000 }, () => {
