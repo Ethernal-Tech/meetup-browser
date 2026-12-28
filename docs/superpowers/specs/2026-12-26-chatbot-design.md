@@ -96,7 +96,20 @@ floating button, which takes no row.
   conversation, the chosen events with their reasons, one field for questions ("Describe what you want
   to find…" before the first one), of several lines that grow with the text (**decided**: Enter sends,
   Shift+Enter makes a new line, and on a phone Enter makes a new line), with a microphone button, "About you", "New conversation", "Remove
-  the key" and a close button. Closing keeps the conversation until the page is reloaded.
+  the key" and a close button. Closing keeps the conversations until the page is reloaded.
+- **Decided** (28 December 2026). Conversations stand in tabs, and "New conversation" adds one and
+  deletes none (an empty one is not doubled). Tabs live only in memory, while the page is open, as the
+  key does: the site's address is shared, so nothing is stored. The strip shows from the second
+  conversation on, each tab named by its first question, with "Close tab" for the one shown, which
+  drops what it waits for. It follows the ARIA tabs pattern: the arrows, Home and End move between the
+  tabs, Delete closes one. Each tab has its own history, typed question and event asked about. An
+  answer lands in its own tab, which says "thinking", "answer ready" or "no answer", and a screen
+  reader is told which conversation it is; it changes the list as it
+  arrives, whichever tab is shown. The key, the model and "About you" are one for all.
+- **Decided** (28 December 2026). The form of the key is short and ends with "Save the key". What
+  Google does with a free key, and that the key is forgotten on reload, stand behind "More"; the box
+  of age and billing is always shown. So is one line above "Save the key": with a free key people at
+  Google may read or hear what is asked, with the same regional exception as behind "More".
 - **Decided.** From 1024 px of window width the panel lies over the right side of the list, which can
   still be used. From 1700 px there is room, and the page leaves the panel its own space, so nothing
   is covered. Below 1024 px it fills the screen. The list keeps its form at every width.
@@ -175,6 +188,8 @@ As in Grants Assistant:
   the open page and is gone after a reload. On an address of its own it is kept for the tab, or on
   the device if the visitor asks.
 - "Remove the key" forgets it. It never stands in an address or a log.
+- A refused key is forgotten. A question that was refused with an older key than the one saved by
+  then offers "Ask again".
 - It goes only to `generativelanguage.googleapis.com`, which the security policy of the page already
   limits. Requests follow no redirect and send no cookie and no referrer.
 
@@ -208,7 +223,9 @@ the event's own page. This risk is accepted.
 
 ## My profile, my list, calendar, ask about this
 
-- **About you:** up to 2,000 characters, "Save" and "Forget", kept in the browser.
+- **About you:** up to 2,000 characters, "Save" and "Forget", kept in the browser. After "Forget"
+  the panel says, while any conversation has an answer, that earlier answers may repeat the text until
+  those conversations are closed or the page is reloaded (with one conversation: until a reload).
 - **My list:** a star on each row and card, a "My list (3)" button by the tabs that shows them,
   upcoming and past. Up to 200, kept in the browser as ids.
 - **Proposed.** An event's id can change when another source starts or stops listing it. So the
@@ -225,11 +242,18 @@ the event's own page. This risk is accepted.
 ## Voice
 
 - The microphone button starts and stops a recording of at most 60 seconds, with "Cancel". The
-  browser asks for the microphone the first time.
+  browser asks for the microphone the first time. The limit is shown. At 60 seconds the recording
+  stops, the microphone is let go and nothing is sent until "Send" or "Cancel" is pressed.
+- A recording belongs to the conversation where it began, and can be dropped until it is sent: by
+  "Cancel", another or a new conversation, closing the tab or the panel, or a refused key, which is
+  said. While it goes on, the ready questions and "Ask again" wait.
+- The privacy page says that while the address is shared, the permission for the microphone also
+  covers the other sites there.
 - The recording goes to Gemini with the question, as WebM, Ogg or M4A, whichever the browser records
-  (Safari's MP4 is sent as M4A, which is to be tried). The answer says what was heard, and that stands as the visitor's message, so a mistake is
+  (Safari's MP4 is sent as M4A, which is to be tried). The answer says what was heard, and that stands as the visitor's message, shown as "Google heard:", so a mistake is
   seen.
-- The recording is not kept. Later questions send the heard words, not the sound.
+- The recording is not kept. Later questions send the heard words, not the sound, as a transcript
+  between the START and END lines of untrusted text.
 - A browser that cannot record shows no microphone.
 
 ## Costs and limits
@@ -240,8 +264,8 @@ the event's own page. This risk is accepted.
   published; each key shows its own in AI Studio. A minute of speech adds about 2,000 tokens.
 - The default model is the one that sorts topics, `everydayModel`. The sorting stays on it, whatever
   the visitor chooses for the chat.
-- A question has at most 1,000 characters. The last eight exchanges are sent. One question runs at a
-  time, with "Stop". Nothing is asked again by itself, which would spend the visitor's quota, with one
+- A question has at most 1,000 characters. The last eight exchanges are sent. In each conversation one
+  question runs at a time, with "Stop". Nothing is asked again by itself, which would spend the visitor's quota, with one
   exception: when Google is busy (503), the question goes out once more after 3 seconds. After
   60 seconds without an answer the question is given up, or after 120 with another model than the
   default; both attempts share that time, and the second is not made with less than 15 seconds left.

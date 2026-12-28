@@ -32,7 +32,8 @@ export default function Privacy() {
         <p>
           The microphone is used only while you record, and “Cancel” sends nothing. The recording goes to Google with the
           question, is kept only in the memory of the open page and is dropped after the answer. The conversation then
-          holds the words that Google says it heard.
+          holds the words that Google says it heard. While this site shares its address, the permission that you give for
+          the microphone also covers the other sites at this address.
         </p>
         <p>
           The site sends no location and nothing about your device. The days of the events and today&apos;s date are
@@ -77,8 +78,8 @@ export default function Privacy() {
         </p>
         <p>
           What you save under “About you” is kept in this browser, on your device, also after you close the page. “Forget”
-          there removes it. Earlier answers may still repeat it until you start a new conversation. A browser that refuses
-          to keep it holds it only while the page is open.
+          there removes it. Earlier answers may still repeat it until you close those conversations or reload the page. A
+          browser that refuses to keep it holds it only while the page is open.
         </p>
 
         <p>

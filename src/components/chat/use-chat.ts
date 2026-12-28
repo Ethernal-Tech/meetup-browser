@@ -1,7 +1,7 @@
 "use client";
 
-// The conversation with the AI, which lives as long as the page is open. It sends one question at a
-// time and puts what the answer chose into the list.
+// The conversations with the AI, one to a tab, which live as long as the page is open. Each sends one
+// question at a time and puts what the answer chose into the list.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { askChat, type Reply } from "@/lib/ai/chat";
 import type { NoAnswer } from "@/lib/ai/gemini";
@@ -44,9 +44,36 @@ export interface Turn extends Asked {
 
 export const waiting = (turn: Turn) => !turn.reply && !turn.failed;
 
+interface Conversation {
+  id: number;
+  turns: readonly Turn[];
+  /** A question that waits for a key. */
+  pending: Asked | null;
+  draft: string;
+  /** The event that the next questions are about. */
+  about: { id: string; title: string } | null;
+  /** When an answer came that was not looked at, as a count of such answers; else 0. */
+  unseen: number;
+  /** One for a conversation. */
+  mark: string | null;
+}
+
+const started = (id: number): Conversation => ({
+  id,
+  turns: [],
+  pending: null,
+  draft: "",
+  about: null,
+  unseen: 0,
+  mark: null,
+});
+
 /** The words of a question. A spoken one has none of its own: they are what the answer says was heard. */
 export const wordsOf = ({ asked, reply }: { asked: string; reply?: Reply }) =>
   asked || (reply ? reply.heard?.trim() || "Voice message (words not returned)" : "Voice message");
+
+/** Whether the words of a question are what the answer says was heard. */
+export const wasHeard = ({ asked, reply }: { asked: string; reply?: Reply }) => !asked && !!reply?.heard?.trim();
 
 /** What went with a question, without its recording, which is not kept longer than it is needed. */
 const unrecorded = (extra?: Extra) => extra && { ...extra, audio: undefined };
@@ -64,54 +91,60 @@ export function useChat(list: {
   change: (next: Partial<Query>) => void;
 }) {
   const key = useKey();
-  const [turns, setTurns] = useState<readonly Turn[]>([]);
-  /** A question that waits for a key. */
-  const [pending, setPending] = useState<Asked | null>(null);
+  /** The tabs, and the one that is shown. In memory alone, as the key is. */
+  const [state, setState] = useState(() => ({ tabs: [started(1)] as readonly Conversation[], active: 1 }));
   const [isOpen, setOpen] = useState(false);
-  /** An answer came that was not looked at. */
-  const [unseen, setUnseen] = useState(false);
-  const [draft, setDraft] = useState("");
   /** Whether "About you" is open, and what is typed there and not saved. */
   const [aboutOpen, setAboutOpen] = useState(false);
   const [aboutDraft, setAboutDraft] = useState<string | null>(null);
-  /** In memory alone, as the conversation is. */
+  /** In memory alone, as the conversations are. */
   const [model, setModel] = useState<ChatModel>(everydayModel);
-  /** The event that the next questions are about: an object of its own for each press of its button. */
-  const [about, setAbout] = useState<{ id: string; title: string } | null>(null);
+  /** How often the button of an event was pressed. */
+  const [presses, setPresses] = useState(0);
 
-  // The turns as they are now, also before the page has shown them.
-  const kept = useRef<readonly Turn[]>([]);
-  const running = useRef<AbortController | null>(null);
-  /** One for a conversation. */
-  const mark = useRef<string | null>(null);
+  // The tabs as they are now, also before the page has shown them.
+  const kept = useRef(state);
+  /** The requests that are under way, by their tab. */
+  const running = useRef(new Map<number, AbortController>());
   const lastId = useRef(0);
+  const lastTab = useRef(1);
+  const arrivals = useRef(0);
   // An answer comes late, and builds on what the list shows then.
   const now = useRef({ ...list, isOpen, model });
   useLayoutEffect(() => {
     now.current = { ...list, isOpen, model };
   });
 
-  /** Whether the waiting question is the one that stands last, refused with the old key. */
-  const refused = (turn: Turn | undefined) => turn?.failed?.reason === "key" && turn.asked === pending?.asked;
-
-  function keep(next: readonly Turn[]) {
+  function keep(next: typeof state) {
     kept.current = next;
-    setTurns(next);
+    setState(next);
   }
 
-  /** Stops the request. What it was for is left to the caller. */
-  function drop() {
-    running.current?.abort();
-    running.current = null;
+  const tabOf = (id: number) => kept.current.tabs.find((tab) => tab.id === id)!;
+  const activeTab = () => tabOf(kept.current.active);
+
+  /** Changes one tab. A tab that is closed stays closed. */
+  function edit(id: number, next: Partial<Conversation>) {
+    keep({ ...kept.current, tabs: kept.current.tabs.map((tab) => (tab.id === id ? { ...tab, ...next } : tab)) });
   }
 
-  useEffect(
-    () => () => {
-      running.current?.abort();
-      running.current = null;
-    },
-    [],
-  );
+  /** Whether the waiting question is the one that stands last, refused with the old key. */
+  const refused = ({ turns, pending }: Conversation) =>
+    turns.at(-1)?.failed?.reason === "key" && turns.at(-1)!.asked === pending?.asked;
+
+  /** Stops the request of a tab. What it was for is left to the caller. */
+  function drop(id: number) {
+    running.current.get(id)?.abort();
+    running.current.delete(id);
+  }
+
+  useEffect(() => {
+    const requests = running.current;
+    return () => {
+      requests.forEach((one) => one.abort());
+      requests.clear();
+    };
+  }, []);
 
   /**
    * Puts what an answer chose into the list, with one change, so that Back undoes it. Returns what
@@ -131,20 +164,23 @@ export function useChat(list: {
     return toSearch(next);
   }
 
-  async function ask(key: string, { asked, extra }: Asked) {
+  async function ask(tab: number, key: string, { asked, extra }: Asked) {
     const { events, clock, query, model } = now.current;
     if (!events || !clock) return;
     const stop = new AbortController();
-    running.current = stop;
+    running.current.set(tab, stop);
+    const { turns, mark: marked } = tabOf(tab);
+    const mark = marked ?? crypto.randomUUID();
     // What had no answer is no part of the conversation.
-    const history = kept.current.flatMap((turn) =>
-      turn.reply ? [{ asked: wordsOf(turn), answered: turn.reply.record }] : [],
+    const history = turns.flatMap((turn) =>
+      turn.reply
+        ? [{ asked: wordsOf(turn), heard: wasHeard(turn), answered: turn.reply.record }]
+        : [],
     );
     const id = ++lastId.current;
     // Only the last question can be asked again, so no earlier one needs its recording.
-    const earlier = kept.current.map((turn) => ({ ...turn, extra: unrecorded(turn.extra) }));
-    keep([...earlier, { id, model, asked, extra, since: Date.now() }]);
-    setPending(null);
+    const earlier = turns.map((turn) => ({ ...turn, extra: unrecorded(turn.extra) }));
+    edit(tab, { mark, pending: null, unseen: 0, turns: [...earlier, { id, model, asked, extra, since: Date.now() }] });
 
     // By the id that an event has now, not by an older one that its star keeps.
     const stars = new Set(savedIds(currentSaved()));
@@ -162,71 +198,108 @@ export function useChat(list: {
       history,
       // The saved one, as it is now: not what is typed and not saved.
       profile: currentProfile(),
-      mark: (mark.current ??= crypto.randomUUID()),
+      mark,
       shown: query.pick.flatMap((picked) => events.find((event) => idsOf(event).includes(picked))?.id ?? []),
       about: extra?.about,
       audio: extra?.audio,
       signal: stop.signal,
     });
-    // It was stopped, or the conversation that it belongs to is gone.
-    if (running.current !== stop) return;
-    running.current = null;
+    // It was stopped, or the tab that it belongs to is closed.
+    if (running.current.get(tab) !== stop) return;
+    running.current.delete(tab);
 
     const outcome: Partial<Turn> = answer.ok
       ? { reply: answer.reply, shows: apply(answer.reply), extra: unrecorded(extra) }
       : { failed: { reason: answer.reason, detail: answer.detail } };
-    keep(kept.current.map((turn) => (turn.id === id ? { ...turn, ...outcome } : turn)));
-    if (!answer.ok && answer.reason === "key") {
-      forgetKey();
-      setPending({ asked, extra });
-    }
-    if (!now.current.isOpen) setUnseen(true);
+    const unkeyed = !answer.ok && answer.reason === "key";
+    // Not a key that was saved since the request went out.
+    if (unkeyed && currentKey() === key) forgetKey();
+    edit(tab, {
+      turns: tabOf(tab).turns.map((turn) => (turn.id === id ? { ...turn, ...outcome } : turn)),
+      pending: unkeyed && !currentKey() ? { asked, extra } : null,
+      unseen: !now.current.isOpen || kept.current.active !== tab ? ++arrivals.current : 0,
+    });
   }
 
   function open() {
     setOpen(true);
-    setUnseen(false);
+    edit(kept.current.active, { unseen: 0 });
   }
 
-  /** Sends a question with what it was asked with, and nothing added. */
-  function dispatch(question: string, extra?: Extra): boolean {
+  /** Sends a question of a tab with what it was asked with, and nothing added. */
+  function dispatch(tab: number, question: string, extra?: Extra): boolean {
     const asked = question.trim();
-    if ((!asked && !extra?.audio) || running.current || !now.current.events) return false;
+    if ((!asked && !extra?.audio) || running.current.has(tab) || !now.current.events) return false;
     open();
     const key = currentKey();
-    if (key) void ask(key, { asked, extra });
-    else setPending({ asked, extra });
+    if (key) void ask(tab, key, { asked, extra });
+    else edit(tab, { pending: { asked, extra } });
     return true;
   }
 
   /** `false` when the question is not taken, so that its field keeps it. */
-  const send = (question: string, extra?: Extra) =>
-    dispatch(question, about ? { about: about.id, ...extra } : extra);
+  const send = (question: string, extra?: Extra, tab = kept.current.active) => {
+    const found = kept.current.tabs.find((one) => one.id === tab);
+    return !!found && dispatch(tab, question, found.about ? { about: found.about.id, ...extra } : extra);
+  };
 
-  function stop() {
-    if (!running.current) return;
-    drop();
+  function stop(tab: number) {
+    if (!running.current.has(tab)) return;
+    drop(tab);
     const stopped: Failure = { reason: "failed", detail: "stopped" };
-    keep(kept.current.map((turn) => (waiting(turn) ? { ...turn, failed: stopped } : turn)));
+    edit(tab, { turns: tabOf(tab).turns.map((turn) => (waiting(turn) ? { ...turn, failed: stopped } : turn)) });
   }
 
+  function select(id: number) {
+    keep({ ...kept.current, active: id });
+    edit(id, { unseen: 0 });
+  }
+
+  const current = state.tabs.find((tab) => tab.id === state.active)!;
+  const { turns, pending } = current;
   const busy = turns.some(waiting);
+  const titleOf = (tab: Conversation) =>
+    tab.turns[0] ? wordsOf(tab.turns[0]) : tab.pending ? wordsOf(tab.pending) : `Conversation ${tab.id}`;
+  const failedLast = (tab: Conversation) => !!tab.turns.at(-1)?.failed;
+  /** The last answer that came and was not looked at. */
+  const latest = state.tabs.filter((tab) => tab.unseen).sort((a, b) => b.unseen - a.unseen)[0];
   return {
     key,
-    /** Whether an answer is awaited, so that no other question can be sent. */
+    /** Whether an answer is awaited here, so that no other question can be sent. */
     busy,
     /** What the address says of the list now. */
     address: listed(list.query),
     /** Whether this question, refused with the old key, goes out when a new one is saved. */
-    resends: (turn: Turn) => turn === turns.at(-1) && refused(turn),
+    resends: (turn: Turn) => turn === turns.at(-1) && refused(current),
+    tabs: state.tabs.map((tab) => ({
+      id: tab.id,
+      title: titleOf(tab),
+      busy: tab.turns.some(waiting),
+      unseen: tab.unseen > 0,
+      failed: failedLast(tab),
+    })),
+    news: latest ? { id: latest.id, title: titleOf(latest), failed: failedLast(latest) } : null,
+    /** Whether a conversation has an answer, or waits for one, that may repeat what was sent. */
+    answers: state.tabs.some((tab) => tab.turns.some((turn) => turn.reply || waiting(turn))),
+    active: state.active,
+    select,
+    /** Closes a tab, and with it what it waits for. The last one stays. */
+    closeTab(id: number) {
+      const { tabs, active } = kept.current;
+      if (tabs.length < 2) return;
+      drop(id);
+      const at = tabs.findIndex((tab) => tab.id === id);
+      const rest = tabs.filter((tab) => tab.id !== id);
+      keep({ tabs: rest, active });
+      if (active === id) select(rest[Math.min(at, rest.length - 1)]!.id);
+    },
     turns,
     pending,
     /** A question that waits for the key and is not in the log yet. */
-    unsent: refused(turns.at(-1)) ? null : pending,
+    unsent: refused(current) ? null : pending,
     isOpen,
-    unseen,
-    draft,
-    setDraft,
+    draft: current.draft,
+    setDraft: (draft: string) => edit(kept.current.active, { draft }),
     aboutOpen,
     toggleAbout: () => setAboutOpen((open) => !open),
     aboutDraft,
@@ -234,52 +307,58 @@ export function useChat(list: {
     model,
     setModel,
     send,
-    about,
+    about: current.about,
+    presses,
     /** Opens the panel about one event. Nothing is sent by this. */
     askAbout({ id, title }: MergedEvent) {
-      setAbout({ id, title });
+      edit(kept.current.active, { about: { id, title } });
+      setPresses((count) => count + 1);
       open();
     },
     dropAbout() {
-      setAbout(null);
+      const { id, pending: waits } = activeTab();
       // A question that still waits for the key goes without the event too.
-      setPending((waits) => waits && { ...waits, extra: { ...waits.extra, about: undefined } });
+      edit(id, { about: null, pending: waits && { ...waits, extra: { ...waits.extra, about: undefined } } });
     },
-    stop,
+    stop: () => stop(kept.current.active),
     open,
     close: () => setOpen(false),
-    /** Sends the question that waited for the key. */
+    /** Sends the questions that waited for the key, each in its tab. */
     keySaved() {
-      if (!pending) return;
-      // What the old key was refused for is asked again, not a second time beside it.
-      if (refused(kept.current.at(-1))) keep(kept.current.slice(0, -1));
-      dispatch(pending.asked, pending.extra);
+      for (const tab of kept.current.tabs) {
+        const { id, pending: waits, turns } = tab;
+        if (!waits) continue;
+        // What the old key was refused for is asked again, not a second time beside it.
+        if (refused(tab)) edit(id, { turns: turns.slice(0, -1) });
+        dispatch(id, waits.asked, waits.extra);
+      }
     },
     /** Asks a question again that had no answer. Only the visitor does this. */
     again(turn: Turn) {
-      if (running.current) return;
-      keep(kept.current.filter(({ id }) => id !== turn.id));
-      dispatch(turn.asked, turn.extra);
+      const { id, turns } = activeTab();
+      if (running.current.has(id)) return;
+      edit(id, { turns: turns.filter((one) => one.id !== turn.id) });
+      dispatch(id, turn.asked, turn.extra);
     },
+    /** A tab of its own, or the one that is shown while nothing is in it. */
     newConversation() {
-      drop();
-      keep([]);
-      mark.current = null;
-      setAbout(null);
-      setPending(null);
-      setDraft("");
-      setUnseen(false);
+      const { turns, pending, draft, about } = activeTab();
+      if (turns.length === 0 && !pending && !draft && !about) return;
+      const id = ++lastTab.current;
+      keep({ tabs: [...kept.current.tabs, started(id)], active: id });
     },
     removeKey() {
-      stop();
-      setPending(null);
+      for (const { id } of kept.current.tabs) {
+        stop(id);
+        edit(id, { pending: null });
+      }
       forgetKey();
     },
     /** What the chat is doing, for where the panel is not. */
-    status: busy
+    status: state.tabs.some((tab) => tab.turns.some(waiting))
       ? "Thinking…"
-      : unseen
-        ? turns.at(-1)?.failed
+      : latest
+        ? failedLast(latest)
           ? "No answer"
           : "Answer ready"
         : null,

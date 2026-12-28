@@ -14,7 +14,9 @@ const mayStay = "Your browser may still keep it.";
 const oldMayStay = "Your browser may still keep the old one.";
 const notSaved = "Not saved yet. Only the saved text is sent.";
 const forgotten = "Forgotten. It is no longer sent with your questions.";
-const mayRepeat = "Earlier answers may still repeat it until you start a new conversation.";
+const mayRepeat = "Earlier answers may still repeat it until you close those conversations or reload the page.";
+/** With one conversation there is no "Close tab". */
+const mayRepeatAlone = "Earlier answers may still repeat it until you reload the page.";
 
 const panel = (page: Page) => page.locator("aside[data-chat]");
 const opener = (page: Page) => page.getByRole("button", { name: /^Ask AI($| · )/ });
@@ -352,21 +354,25 @@ test("a forgotten profile may stand in earlier answers", async ({ page }) => {
   await expect(log(page)).toContainText(quoting);
 
   await inPanel(page, "Forget").click();
-  await expect(line(page)).toHaveText(`${forgotten} ${mayRepeat}`);
+  await expect(line(page)).toHaveText(`${forgotten} ${mayRepeatAlone}`);
 
   // The answer that repeats it still goes with a follow-up, as part of the conversation.
   await ask(page, "and then?");
   await expect(log(page)).toContainText("Two.");
   expect(profileOf(sent[1]!)).toBeNull();
   expect(sent[1]!.input[1]!.content[0]!.text).toContain(words);
-  await expect(line(page)).toHaveText(`${forgotten} ${mayRepeat}`);
+  await expect(line(page)).toHaveText(`${forgotten} ${mayRepeatAlone}`);
 
-  // A new conversation has no such answer, and nothing of it is sent.
+  // A new conversation has no such answer, and nothing of it is sent. The one before it still has.
   await inPanel(page, "New conversation").click();
-  await expect(line(page)).toHaveText(forgotten);
+  await expect(line(page)).toHaveText(`${forgotten} ${mayRepeat}`);
   await ask(page, "anew");
   await expect(log(page)).toContainText("Three.");
   expect(JSON.stringify(sent[2])).not.toContain(words);
+  await panel(page).getByRole("tab", { name: /^first/ }).click();
+  await inPanel(page, "Close tab").click();
+  // Any answer counts, also one that came after: the panel does not tell them apart.
+  await expect(line(page)).toHaveText(`${forgotten} ${mayRepeatAlone}`);
 });
 
 test("the header says that a profile is saved", async ({ page }) => {
@@ -479,7 +485,9 @@ for (const { width, height, withKey } of [
       await expect(part).toBeInViewport({ ratio: 1 });
     }
     if (!withKey) {
-      // Where the visitor has scrolled to meanwhile is not taken back.
+      // Where the visitor has scrolled to meanwhile is not taken back. The long words of the form are
+      // opened, or it is too short to stand scrolled with the section closed.
+      await panel(page).getByText("More", { exact: true }).click();
       await log(page)
         .locator("..")
         .evaluate(
@@ -491,6 +499,7 @@ for (const { width, height, withKey } of [
         );
       await aboutButton(page).click();
       expect(await scrolled()).toBe(30);
+      await panel(page).getByText("More", { exact: true }).click();
 
       // The first question, with the section open.
       await aboutButton(page).click();

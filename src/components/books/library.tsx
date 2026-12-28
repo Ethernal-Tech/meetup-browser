@@ -3,7 +3,7 @@
 // The list of the books with its search, filters, order and pages. What it shows stands in the address.
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { PageButton } from "@/components/icons";
+import { PageButton, StarIcon } from "@/components/icons";
 import { followable, listBooks, offeredTopics } from "@/lib/books/list";
 import { bookFormats, bookSorts, type BookQuery } from "@/lib/books/query";
 import { bookSources } from "@/lib/books/sources";
@@ -250,6 +250,24 @@ function Box<T extends string>({
   );
 }
 
+/** Five stars, filled as far as the rating goes. The words beside them say it to a screen reader. */
+function Stars({ rating }: { rating: number }) {
+  const five = (filled: boolean) => [1, 2, 3, 4, 5].map((n) => <StarIcon key={n} filled={filled} />);
+  return (
+    <span data-stars aria-hidden className="relative mr-1.5 inline-flex align-text-bottom text-link [&_svg]:size-4 [&_svg]:shrink-0">
+      {five(false)}
+      {/* The same stars, filled, over the first ones and cut off at the rating. */}
+      <span
+        data-filled
+        className="absolute inset-y-0 left-0 flex overflow-hidden"
+        style={{ width: `${Math.min(5, Math.max(0, rating)) * 20}%` }}
+      >
+        {five(true)}
+      </span>
+    </span>
+  );
+}
+
 const NewTab = () => <span className="sr-only"> (opens in a new tab)</span>;
 
 /** One book. Every word of a source is only text, and `followable` left the links that may be followed. */
@@ -280,14 +298,16 @@ function BookCard({ book }: { book: Book }) {
           <p>{[book.authors.join(", "), book.year].filter(Boolean).join(" · ")}</p>
         )}
         <p className="text-sm text-muted">
-          {[
-            sorted.join(", "),
-            book.licence ?? "Licence not stated",
-            book.rating !== null &&
-              `${book.rating.toFixed(1)} of 5, ${book.reviews} ${book.reviews === 1 ? "review" : "reviews"}`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          {[sorted.join(", "), book.licence ?? "Licence not stated"].filter(Boolean).join(" · ")}
+          {book.rating !== null && (
+            <>
+              {" · "}
+              <span className="whitespace-nowrap">
+                <Stars rating={book.rating} />
+                {`${book.rating.toFixed(1)} of 5, ${book.reviews} ${book.reviews === 1 ? "review" : "reviews"}`}
+              </span>
+            </>
+          )}
         </p>
         {book.description && <p className="max-w-[75ch] text-sm">{book.description}</p>}
         <div className="mt-auto flex flex-wrap gap-2 pt-1">

@@ -25,15 +25,15 @@ import { KeyForm } from "./key-form";
 import { MicButton, RecordingBar } from "./mic-button";
 import { ModelSelect } from "./model-select";
 import { PickList } from "./pick-list";
-import { waiting, wordsOf, type Chat, type Failure, type Turn } from "./use-chat";
+import { waiting, wasHeard, wordsOf, type Chat, type Failure, type Turn } from "./use-chat";
 import { useRecorder } from "./use-recorder";
 
 /** Why there is no answer. No word of an error of Google is shown. */
-function wordsFor({ reason, detail }: Failure, resent: boolean, other: boolean): string {
+function wordsFor({ reason, detail }: Failure, resent: boolean, other: boolean, keyed: boolean): string {
   if (reason === "key") {
-    return resent
-      ? "Google refused the key. Copy it again from Google AI Studio and save it; your question is then sent."
-      : "Google refused the key.";
+    if (resent) return "Google refused the key. Copy it again from Google AI Studio and save it; your question is then sent.";
+    // A key that is there now is not the one that was refused, which is forgotten at once.
+    return keyed ? "Google refused the key that this question went with." : "Google refused the key.";
   }
   // A key can have none of another model at all, so nothing is said of a day or a minute.
   if (other && (reason === "used-up" || reason === "limit")) return "Google says that a limit of your key is reached.";
@@ -92,6 +92,9 @@ const isWide = () => window.matchMedia(wide).matches;
 /** What can be asked about an event with one press. */
 const readyQuestions = ["Who is it for?", "What is similar?", "What else is on near those days?"];
 
+/** The selected tab can stand outside its strip, which scrolls. */
+const inSight = (tab: HTMLButtonElement | null) => tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+
 /** What Tab can reach in the panel. */
 const reachable = "a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)";
 
@@ -123,8 +126,11 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   const questionField = useRef<HTMLTextAreaElement>(null);
   const keyField = useRef<HTMLInputElement>(null);
   const aboutId = useId();
-  const recorder = useRecorder((audio) =>
-    chat.send("", { audio })
+  const tabsId = useId();
+  const tabbed = chat.tabs.length > 1;
+  const tabId = (id: number) => `${tabsId}-${id}`;
+  const recorder = useRecorder((audio, tab) =>
+    chat.send("", { audio }, tab)
       ? undefined
       : "The recording was not sent, because another question is waiting for its answer.",
   );
@@ -155,8 +161,15 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   }, [hasKey]);
 
   // No recording without a key, and what was said of a missing one is over when one is there.
-  const { cancel: dropRecording } = recorder;
-  useEffect(() => dropRecording(), [hasKey, dropRecording]);
+  const { cancel: dropRecording, setProblem } = recorder;
+  useEffect(() => {
+    // A key that went while something was said: the visitor is told what became of it.
+    if (dropRecording() && !hasKey) {
+      setProblem("The recording was not sent, because Google refused your key. Save a key, then record again.");
+    }
+  }, [hasKey, dropRecording, setProblem]);
+  /** While something is spoken, no other question is pressed: it would hold the recording back. */
+  const voicing = recorder.asking || recorder.recording;
 
   // The buttons of a recording go away with it, and the focus with them.
   const recorded = useRef(false);
@@ -167,8 +180,8 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
 
   // The button of an event was pressed, also while the panel was open already.
   useEffect(() => {
-    if (chat.about) focusStart();
-  }, [chat.about]);
+    if (chat.presses) focusStart();
+  }, [chat.presses]);
 
   // Filling the screen, it sets the page behind it aside.
   useLayoutEffect(() => {
@@ -259,7 +272,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
 
   const speak = () => {
     if (chat.busy || !ready) return;
-    if (hasKey) return void recorder.start();
+    if (hasKey) return void recorder.start(chat.active);
     recorder.setProblem("Save your key first, then press the microphone again.");
     focusStart();
     keyField.current?.form?.scrollIntoView();
@@ -272,9 +285,36 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   };
 
   const removeKey = () => {
+    // Pressed by the visitor, who needs no word on why a recording is gone.
+    recorder.cancel();
     then(chat.removeKey)();
     // On a phone it can be below a long answer.
     keyField.current?.form?.scrollIntoView();
+  };
+
+  /** To another conversation. A recording belongs to the one where it began, and is dropped. */
+  const move = (how: () => void) => {
+    recorder.cancel();
+    recorder.setProblem(null);
+    flushSync(how);
+  };
+  const focusTab = () => panel.current!.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+
+  /** The arrows go round the tabs, Home and End to their ends, and Delete closes one. */
+  const tabKeys = (event: KeyboardEvent) => {
+    const count = chat.tabs.length;
+    const at = chat.tabs.findIndex(({ id }) => id === chat.active);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: count - 1 }[event.key];
+    if (to === undefined && event.key !== "Delete") return;
+    event.preventDefault();
+    if (to === undefined) {
+      move(() => chat.closeTab(chat.active));
+      if (count > 2) focusTab();
+      else focusStart();
+      return;
+    }
+    move(() => chat.select(chat.tabs[(to + count) % count]!.id));
+    focusTab();
   };
 
   // Only the last answer about the list leads to it.
@@ -303,14 +343,19 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
       return (
         <div className="flex flex-col items-start gap-2">
           <div className="flex flex-col gap-1 border-l-4 border-link pl-3">
-            <p>{wordsFor(turn.failed, chat.resends(turn), turn.model !== everydayModel)}</p>
+            <p>{wordsFor(turn.failed, chat.resends(turn), turn.model !== everydayModel, hasKey)}</p>
             {mayBeTheModel(turn) && (
               <p>The model you chose may not be open to your key. You can choose another one below.</p>
             )}
           </div>
           {/* A spoken question can be asked again only while its recording is there. */}
-          {turn === turns.at(-1) && turn.failed.reason !== "key" && (turn.asked || turn.extra?.audio) && (
-            <button type="button" className="chip" onClick={then(() => chat.again(turn))}>
+          {turn === turns.at(-1) && (turn.failed.reason !== "key" || hasKey) && (turn.asked || turn.extra?.audio) && (
+            <button
+              type="button"
+              className="chip aria-disabled:opacity-40"
+              aria-disabled={voicing}
+              onClick={() => !voicing && then(() => chat.again(turn))()}
+            >
               Ask again
             </button>
           )}
@@ -344,9 +389,10 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     );
   };
 
-  const asked = (question: string) => (
+  const asked = (question: string, heard = false) => (
     <p className="max-w-[90%] self-end border border-line bg-quiet px-3 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
-      <span className="sr-only">You asked: </span>
+      {/* What a model says it heard is not shown as the visitor's own words. */}
+      {heard ? <span className="text-muted">Google heard: </span> : <span className="sr-only">You asked: </span>}
       {question}
     </p>
   );
@@ -392,21 +438,81 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
           id={aboutId}
           draft={chat.aboutDraft}
           onDraft={chat.setAboutDraft}
-          answered={turns.some(({ reply }) => reply)}
+          answered={chat.answers}
+          alone={!tabbed}
         />
       )}
 
-      <div ref={scroller} className="flex min-h-32 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3">
+      {tabbed && (
+        <div className="flex items-center gap-2 border-b border-line px-4 py-1.5">
+          <div role="tablist" aria-label="Conversations" className="flex min-w-0 flex-1 gap-1 overflow-x-auto p-0.5" onKeyDown={tabKeys}>
+            {chat.tabs.map(({ id, title, busy, unseen, failed }) => (
+              <button
+                key={id}
+                ref={id === chat.active ? inSight : undefined}
+                id={tabId(id)}
+                type="button"
+                role="tab"
+                aria-selected={id === chat.active}
+                aria-controls={id === chat.active ? `${tabsId}-shown` : undefined}
+                aria-keyshortcuts="Delete"
+                tabIndex={id === chat.active ? 0 : -1}
+                title={title}
+                className={`chip max-w-40 min-w-24 flex-1 text-sm${id === chat.active ? " chip-on" : ""}`}
+                onClick={() => move(() => chat.select(id))}
+              >
+                <span className="truncate">{title}</span>
+                {busy && (
+                  <>
+                    <Busy />
+                    <span className="sr-only">, thinking</span>
+                  </>
+                )}
+                {unseen && (
+                  <>
+                    <span aria-hidden className="text-link">{failed ? "!" : "●"}</span>
+                    <span className="sr-only">{failed ? ", no answer" : ", answer ready"}</span>
+                  </>
+                )}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="chip shrink-0 text-sm"
+            onClick={() => {
+              move(() => chat.closeTab(chat.active));
+              focusStart();
+            }}
+          >
+            Close tab
+          </button>
+        </div>
+      )}
+      {/* An answer in another conversation is in no log that a screen reader hears. */}
+      <p aria-live="polite" className="sr-only">
+        {/* It names the conversation, so that the line changes with each one and is said again. */}
+        {chat.news &&
+          `${chat.news.failed ? "No answer" : "An answer is ready"} in another conversation (${chat.news.id}: ${chat.news.title}).`}
+      </p>
+
+      <div
+        ref={scroller}
+        id={`${tabsId}-shown`}
+        role={tabbed ? "tabpanel" : undefined}
+        aria-labelledby={tabbed ? tabId(chat.active) : undefined}
+        className="flex min-h-32 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3"
+      >
         {first && (
           <p className="text-muted">
             Say what you are after or how you want to grow, such as “AI conferences near Serbia in spring”.
           </p>
         )}
         {/* Always here, so that a screen reader says what is added. */}
-        <div ref={exchanges} role="log" aria-label="Conversation" className="flex flex-col gap-4 empty:-mt-3">
+        <div key={chat.active} ref={exchanges} role="log" aria-label="Conversation" className="flex flex-col gap-4 empty:-mt-3">
           {turns.map((turn) => (
             <div key={turn.id} className="flex flex-col gap-2">
-              {asked(wordsOf(turn))}
+              {asked(wordsOf(turn), wasHeard(turn))}
               {answered(turn)}
             </div>
           ))}
@@ -445,8 +551,9 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
                   key={text}
                   type="button"
                   className="chip text-sm aria-disabled:opacity-40"
-                  aria-disabled={chat.busy || !ready}
+                  aria-disabled={chat.busy || !ready || voicing}
                   onClick={() => {
+                    if (voicing) return;
                     // Without a key, on to what the question waits for.
                     if (chat.send(text) && !hasKey) focusStart();
                   }}
@@ -461,7 +568,8 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
           {recorder.recording ? (
             <RecordingBar
               seconds={recorder.seconds}
-              disabled={chat.busy || !ready}
+              full={recorder.full}
+              disabled={chat.busy || !ready || recorder.sending}
               onSend={recorder.send}
               onCancel={recorder.cancel}
             />
@@ -504,10 +612,14 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
         </form>
         {hasKey && <div className="mt-2">{modelSelect}</div>}
         <div className="flex flex-wrap items-center gap-x-4 text-sm">
-          <button type="button" className="min-h-10 cursor-pointer text-link underline" onClick={then(() => {
-              recorder.cancel();
-              chat.newConversation();
-            })}>
+          <button
+            type="button"
+            className="min-h-10 cursor-pointer text-link underline"
+            onClick={() => {
+              move(chat.newConversation);
+              focusStart();
+            }}
+          >
             New conversation
           </button>
           {hasKey && (
