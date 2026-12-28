@@ -22,9 +22,11 @@ import { CloseIcon } from "../icons";
 import { AboutYou } from "./about-you";
 import { Busy } from "./busy";
 import { KeyForm } from "./key-form";
+import { MicButton, RecordingBar } from "./mic-button";
 import { ModelSelect } from "./model-select";
 import { PickList } from "./pick-list";
-import { waiting, type Chat, type Failure, type Turn } from "./use-chat";
+import { waiting, wordsOf, type Chat, type Failure, type Turn } from "./use-chat";
+import { useRecorder } from "./use-recorder";
 
 /** Why there is no answer. No word of an error of Google is shown. */
 function wordsFor({ reason, detail }: Failure, resent: boolean, other: boolean): string {
@@ -121,6 +123,11 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   const questionField = useRef<HTMLTextAreaElement>(null);
   const keyField = useRef<HTMLInputElement>(null);
   const aboutId = useId();
+  const recorder = useRecorder((audio) =>
+    chat.send("", { audio })
+      ? undefined
+      : "The recording was not sent, because another question is waiting for its answer.",
+  );
   /** Whether a profile goes with the next question, which is said also while its section is closed. */
   const profiled = useProfile() !== "";
 
@@ -146,6 +153,17 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     opened.current = true;
     focusStart();
   }, [hasKey]);
+
+  // No recording without a key, and what was said of a missing one is over when one is there.
+  const { cancel: dropRecording } = recorder;
+  useEffect(() => dropRecording(), [hasKey, dropRecording]);
+
+  // The buttons of a recording go away with it, and the focus with them.
+  const recorded = useRef(false);
+  useEffect(() => {
+    if (recorded.current && !recorder.recording && document.activeElement === document.body) focusStart();
+    recorded.current = recorder.recording;
+  }, [recorder.recording]);
 
   // The button of an event was pressed, also while the panel was open already.
   useEffect(() => {
@@ -222,6 +240,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     event.preventDefault();
     if (!chat.send(chat.draft)) return;
     chat.setDraft("");
+    recorder.setProblem(null);
     // Without a key, on to what the question waits for.
     if (!hasKey) focusStart();
   };
@@ -236,6 +255,14 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     if (event.key !== "Enter" || event.shiftKey || composing || window.matchMedia("(pointer: coarse)").matches) return;
     event.preventDefault();
     event.currentTarget.form!.requestSubmit();
+  };
+
+  const speak = () => {
+    if (chat.busy || !ready) return;
+    if (hasKey) return void recorder.start();
+    recorder.setProblem("Save your key first, then press the microphone again.");
+    focusStart();
+    keyField.current?.form?.scrollIntoView();
   };
 
   /** What the button was for goes away, so the focus moves on. */
@@ -281,7 +308,8 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
               <p>The model you chose may not be open to your key. You can choose another one below.</p>
             )}
           </div>
-          {turn === turns.at(-1) && turn.failed.reason !== "key" && (
+          {/* A spoken question can be asked again only while its recording is there. */}
+          {turn === turns.at(-1) && turn.failed.reason !== "key" && (turn.asked || turn.extra?.audio) && (
             <button type="button" className="chip" onClick={then(() => chat.again(turn))}>
               Ask again
             </button>
@@ -378,13 +406,13 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
         <div ref={exchanges} role="log" aria-label="Conversation" className="flex flex-col gap-4 empty:-mt-3">
           {turns.map((turn) => (
             <div key={turn.id} className="flex flex-col gap-2">
-              {asked(turn.asked)}
+              {asked(wordsOf(turn))}
               {answered(turn)}
             </div>
           ))}
           {unsent && (
             <div className="flex flex-col gap-2">
-              {asked(unsent.asked)}
+              {asked(wordsOf(unsent))}
               <p className="text-sm text-muted">It is sent when your key is saved.</p>
             </div>
           )}
@@ -430,28 +458,43 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
           </div>
         )}
         <form onSubmit={submit}>
-          <div className="flex gap-2">
-            {/* It grows with its text where the browser can size a field so; elsewhere it stays two lines. */}
-            <textarea
-              ref={questionField}
-              rows={2}
-              className="field field-sizing-content max-h-[calc(6lh+0.75rem+2px)] min-h-[calc(2lh+0.75rem+2px)] min-w-0 flex-1 resize-none py-1.5"
-              aria-label={first ? "Describe what you want to find" : "Next question"}
-              placeholder={first ? "Describe what you want to find…" : "Ask more…"}
-              maxLength={MOST_QUESTION}
-              value={chat.draft}
-              onChange={(event) => chat.setDraft(event.target.value)}
-              onKeyDown={sendOnEnter}
+          {recorder.recording ? (
+            <RecordingBar
+              seconds={recorder.seconds}
+              disabled={chat.busy || !ready}
+              onSend={recorder.send}
+              onCancel={recorder.cancel}
             />
-            {/* Only faded: a button that turns `disabled` under the focus drops it, and Esc with it. */}
-            <button
-              type="submit"
-              className="btn btn-primary shrink-0 justify-center aria-disabled:opacity-40 max-sm:px-3"
-              aria-disabled={chat.busy || !ready}
-            >
-              Send
-            </button>
-          </div>
+          ) : (
+            <div className="flex gap-2">
+              {/* It grows with its text where the browser can size a field so; elsewhere it stays two lines. */}
+              <textarea
+                ref={questionField}
+                rows={2}
+                className="field field-sizing-content max-h-[calc(6lh+0.75rem+2px)] min-h-[calc(2lh+0.75rem+2px)] min-w-0 flex-1 resize-none py-1.5"
+                aria-label={first ? "Describe what you want to find" : "Next question"}
+                placeholder={first ? "Describe what you want to find…" : "Ask more…"}
+                maxLength={MOST_QUESTION}
+                value={chat.draft}
+                onChange={(event) => chat.setDraft(event.target.value)}
+                onKeyDown={sendOnEnter}
+              />
+              {recorder.supported && <MicButton disabled={chat.busy || !ready || recorder.asking} onClick={speak} />}
+              {/* Only faded: a button that turns `disabled` under the focus drops it, and Esc with it. */}
+              <button
+                type="submit"
+                className="btn btn-primary shrink-0 justify-center aria-disabled:opacity-40 max-sm:px-3"
+                aria-disabled={chat.busy || !ready}
+              >
+                Send
+              </button>
+            </div>
+          )}
+          {recorder.problem && (
+            <p role="alert" className="mt-1.5 border-l-4 border-link pl-3 text-sm">
+              {recorder.problem}
+            </p>
+          )}
           {/* On a phone the panel covers what the page itself says about them. */}
           <p className="mt-1.5 text-sm text-muted">
             {ready
@@ -461,7 +504,10 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
         </form>
         {hasKey && <div className="mt-2">{modelSelect}</div>}
         <div className="flex flex-wrap items-center gap-x-4 text-sm">
-          <button type="button" className="min-h-10 cursor-pointer text-link underline" onClick={then(chat.newConversation)}>
+          <button type="button" className="min-h-10 cursor-pointer text-link underline" onClick={then(() => {
+              recorder.cancel();
+              chat.newConversation();
+            })}>
             New conversation
           </button>
           {hasKey && (

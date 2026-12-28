@@ -7,6 +7,8 @@ const Icon = ({ d, fill = "none" }: { d: string; fill?: string }) => (
 
 export const CloseIcon = () => <Icon d="M6 6l12 12M18 6L6 18" />;
 
+export const MicIcon = () => <Icon d="M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v3" />;
+
 export const StarIcon = ({ filled }: { filled: boolean }) => (
   <Icon d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z" fill={filled ? "currentColor" : "none"} />
 );

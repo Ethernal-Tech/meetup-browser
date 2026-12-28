@@ -6,13 +6,13 @@ export interface Sent {
   model: string;
   generation_config?: { thinking_level: string };
   system_instruction: string;
-  input: { type: string; content: { type: string; text: string }[] }[];
+  input: { type: string; content: { type: string; text: string; data?: string; mime_type?: string }[] }[];
   store: boolean;
 }
 
 export type Answer =
   /** What the model says. */
-  | { reply: string; filters?: object | null; picks?: { number: number; why: string }[] }
+  | { reply: string; heard?: string | null; filters?: object | null; picks?: { number: number; why: string }[] }
   /** A finished answer with this text, whatever it is. */
   | { text: string }
   | { status: number; body?: unknown }
