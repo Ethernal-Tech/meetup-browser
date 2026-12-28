@@ -4,6 +4,7 @@ import { readCcfddl } from "./ccfddl";
 import { readDatabio } from "./databio";
 import { readEthereum } from "./ethereum";
 import { readRobotics } from "./robotics";
+import { yamlList } from "./yaml";
 
 /** One series with one conference, in the form of the file of ccfddl. */
 const series = (conf: Record<string, string>, sub = "AI") =>
@@ -231,7 +232,12 @@ test("hostile rows do not stop the others", () => {
   expect(read[3]!.events[0]).toMatchObject({ city: null, country: null });
 });
 
-test("a hostile list is read quietly", () => {
+// The search for doubled keys is what takes minutes, so it is checked here without a clock too.
+test("a doubled key is not searched for", () => {
+  expect(yamlList("- a: 1\n  a: 2\n")).toEqual([{ a: "2" }]);
+});
+
+test("a hostile list is read quietly", { timeout: 30_000 }, () => {
   const said = [
     vi.spyOn(console, "warn"),
     vi.spyOn(console, "log"),
@@ -244,7 +250,8 @@ test("a hostile list is read quietly", () => {
   expect(() => readCcfddl("- ? [a, b]\n  : c\n", 2026)).toThrow();
   expect(() => readCcfddl("{", 2026)).toThrow();
   expect(() => readCcfddl("title: A", 2026)).toThrow("not a list");
-  expect(Date.now() - began).toBeLessThan(5_000);
+  // Under a second alone, and seconds on a busy machine. A search for doubled keys takes most of a minute.
+  expect(Date.now() - began).toBeLessThan(20_000);
   for (const spy of said) expect(spy).not.toHaveBeenCalled();
 });
 

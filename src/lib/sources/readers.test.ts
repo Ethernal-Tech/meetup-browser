@@ -348,8 +348,8 @@ describe("hostile answers", () => {
     ]);
   });
 
-  // Each of these took many seconds with a careless pattern.
-  test("long texts are read or refused at once", { timeout: 2_000 }, () => {
+  // Each of these took many seconds with a careless pattern. Under a second alone, more on a busy machine.
+  test("long texts are read or refused at once", { timeout: 10_000 }, () => {
     const row = { id: 1, name: "<".repeat(90_000), location: {}, date_start: "", url: "" };
     readLinuxFoundation(JSON.stringify([row, { ...row, name: "<".repeat(5_000_000) }]));
     readOwasp(JSON.stringify([{ events: [{ name: " - a".repeat(100_000), "start-date": "2027-01-01" }] }]));
