@@ -110,8 +110,8 @@ test("a question ends in picks", async ({ page }) => {
     "https://aistudio.google.com/apikey",
   );
   await expect(ageBox(page)).toHaveAccessibleName(
-    "I am 18 or older. If I am in the EU, the EEA, Switzerland or the United Kingdom, my key belongs to a Google " +
-      "project with billing turned on, because Google's terms ask for that there. Google may then charge me for what I use.",
+    "I am 18 or older. In the EU, EEA, Switzerland or UK, my key's Google project has billing on, as Google's terms " +
+      "require; Google may charge me.",
   );
   expect(sent).toHaveLength(0);
 
@@ -346,8 +346,7 @@ test("the form of the key is short and ends with its button", async ({ page }) =
   const form = panel(page).locator("form").filter({ has: page.getByLabel("Your Gemini API key") });
   await expect(form.locator(":scope > :last-child")).toHaveText("Save the key");
   const freeKey = form.getByText(
-    "With a free key, people at Google may read or hear what you ask, except in the EEA, Switzerland and the " +
-      "United Kingdom, where other rules apply.",
+    "With a free key, people at Google may read or hear your questions; the EEA, Switzerland and the UK have other rules.",
   );
   await expect(freeKey).toBeVisible();
   expect((await boxOf(freeKey)).y).toBeLessThan((await boxOf(inPanel(page, "Save the key"))).y);
@@ -355,6 +354,12 @@ test("the form of the key is short and ends with its button", async ({ page }) =
   await expect(ageBox(page)).toBeVisible();
   const facts = form.getByText("The key goes only to Google.");
   await expect(facts).toBeHidden();
+  // What is not needed to decide stands behind "More".
+  await expect(form).not.toContainText("To ask, you need");
+  await expect(form.getByText(declineSaving)).toBeHidden();
+  // The button stands at the right edge of the form.
+  const [outer, save] = [await boxOf(form), await boxOf(inPanel(page, "Save the key"))];
+  expect(outer.x + outer.width - (save.x + save.width)).toBeLessThanOrEqual(14);
   await form.getByText("More", { exact: true }).click();
   await expect(facts).toBeVisible();
   await expect(form.getByText("The key is kept only while this page is open")).toBeVisible();
@@ -362,6 +367,7 @@ test("the form of the key is short and ends with its button", async ({ page }) =
 
 const tabs = (page: Page) => panel(page).getByRole("tablist", { name: "Conversations" }).getByRole("tab");
 const tab = (page: Page, name: string) => panel(page).getByRole("tab", { name: new RegExp(`^${name}`) });
+const closeOf = (page: Page, title: string) => inPanel(page, `Close conversation: ${title}`);
 
 test("conversations stand in tabs, and an answer lands in its own", async ({ page }) => {
   const later = held();
@@ -436,10 +442,41 @@ test("the tabs work from the keyboard, and one can be closed", async ({ page }) 
   await expect(panel(page)).not.toContainText("Too late.");
   expect(sent).toHaveLength(2);
 
-  await inPanel(page, "Close tab").click();
+  await closeOf(page, "Conversation 3").click();
   await expect(panel(page).getByRole("tablist")).toHaveCount(0);
   await expect(log(page)).toContainText("One.");
   await expect(next(page)).toBeFocused();
+});
+
+test("each tab is closed by the button it holds", async ({ page }) => {
+  await open(page, [said("One."), said("Two.")]);
+  await askFirst(page, "first");
+  await expect(log(page)).toContainText("One.");
+  await inPanel(page, "New conversation").click();
+  await ask(page, "second");
+  await expect(log(page)).toContainText("Two.");
+  await inPanel(page, "New conversation").click();
+  await tab(page, "second").click();
+  await next(page).fill("half typed");
+
+  await expect(inPanel(page, "Close tab")).toHaveCount(0);
+  for (const title of ["first", "second", "Conversation 3"]) {
+    const held = panel(page).locator("[data-tab]").filter({ has: page.getByRole("tab", { name: new RegExp(`^${title}`) }) });
+    await expect(held.getByRole("button", { name: `Close conversation: ${title}`, exact: true })).toBeVisible();
+  }
+
+  // Another than the shown one: the shown one stays as it was.
+  await closeOf(page, "first").click();
+  await expect(tabs(page)).toHaveCount(2);
+  await expect(tab(page, "second")).toHaveAttribute("aria-selected", "true");
+  await expect(next(page)).toHaveValue("half typed");
+  await expect(tab(page, "second")).toBeFocused();
+
+  // The shown one: its neighbour is shown, and one conversation needs no tabs.
+  await closeOf(page, "second").click();
+  await expect(panel(page).getByRole("tablist")).toHaveCount(0);
+  await expect(log(page)).toBeEmpty();
+  await expect(field(page)).toBeFocused();
 });
 
 test("questions that wait for the key go out each in its tab", async ({ page }) => {
@@ -653,7 +690,7 @@ test("stop", async ({ page }) => {
   // It goes on in its tab, until that is closed.
   expect(failed).toBe(1);
   await tab(page, "to be stopped").click();
-  await inPanel(page, "Close tab").click();
+  await closeOf(page, "to be stopped").click();
   await expect.poll(() => failed).toBe(2);
   answers[1]!.release(picks(2));
   await expect(log(page)).toBeEmpty();
@@ -1030,7 +1067,8 @@ test("the form of a removed key comes into view", async ({ page }) => {
   await expect(log(page)).toContainText("Look at these.");
   await inPanel(page, "Remove the key").click();
   await expect(keyField(page)).toBeInViewport();
-  await expect(panel(page).getByText("To ask, you need your own Gemini API key.")).toBeInViewport();
+  // The form from its first line.
+  await expect(panel(page).getByRole("link", { name: "Get one in Google AI Studio" })).toBeInViewport();
 });
 
 test("the privacy page says what happens", async ({ page }) => {

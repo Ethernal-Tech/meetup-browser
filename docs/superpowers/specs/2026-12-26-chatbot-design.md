@@ -100,14 +100,15 @@ floating button, which takes no row.
 - **Decided** (28 December 2026). Conversations stand in tabs, and "New conversation" adds one and
   deletes none (an empty one is not doubled). Tabs live only in memory, while the page is open, as the
   key does: the site's address is shared, so nothing is stored. The strip shows from the second
-  conversation on, each tab named by its first question, with "Close tab" for the one shown, which
-  drops what it waits for. It follows the ARIA tabs pattern: the arrows, Home and End move between the
+  conversation on, each tab named by its first question and holding its own close button (an X,
+  **decided** on 28 December 2026), which drops what that conversation waits for. It follows the ARIA tabs pattern: the arrows, Home and End move between the
   tabs, Delete closes one. Each tab has its own history, typed question and event asked about. An
   answer lands in its own tab, which says "thinking", "answer ready" or "no answer", and a screen
   reader is told which conversation it is; it changes the list as it
   arrives, whichever tab is shown. The key, the model and "About you" are one for all.
-- **Decided** (28 December 2026). The form of the key is short and ends with "Save the key". What
-  Google does with a free key, and that the key is forgotten on reload, stand behind "More"; the box
+- **Decided** (28 December 2026). The form of the key is short and ends with "Save the key", at its
+  right edge. What Google does with a free key, that the key is forgotten on reload, and the advice
+  not to let the browser save it, stand behind "More"; the box
   of age and billing is always shown. So is one line above "Save the key": with a free key people at
   Google may read or hear what is asked, with the same regional exception as behind "More".
 - **Decided.** From 1024 px of window width the panel lies over the right side of the list, which can

@@ -15,7 +15,7 @@ const oldMayStay = "Your browser may still keep the old one.";
 const notSaved = "Not saved yet. Only the saved text is sent.";
 const forgotten = "Forgotten. It is no longer sent with your questions.";
 const mayRepeat = "Earlier answers may still repeat it until you close those conversations or reload the page.";
-/** With one conversation there is no "Close tab". */
+/** With one conversation there is no tab to close. */
 const mayRepeatAlone = "Earlier answers may still repeat it until you reload the page.";
 
 const panel = (page: Page) => page.locator("aside[data-chat]");
@@ -370,7 +370,7 @@ test("a forgotten profile may stand in earlier answers", async ({ page }) => {
   await expect(log(page)).toContainText("Three.");
   expect(JSON.stringify(sent[2])).not.toContain(words);
   await panel(page).getByRole("tab", { name: /^first/ }).click();
-  await inPanel(page, "Close tab").click();
+  await inPanel(page, "Close conversation: first").click();
   // Any answer counts, also one that came after: the panel does not tell them apart.
   await expect(line(page)).toHaveText(`${forgotten} ${mayRepeatAlone}`);
 });

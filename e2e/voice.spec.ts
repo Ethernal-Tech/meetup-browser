@@ -261,10 +261,19 @@ test("another conversation drops a recording", async ({ page }) => {
   await panel(page).getByRole("tab", { name: /^first/ }).click();
   await gone(page);
   await record(page);
-  await button(page, "Close tab").click();
+  // Closing another conversation leaves the recording of the shown one.
+  await button(page, "Close conversation: Conversation 2").click();
+  await expect(panel(page).getByRole("tablist")).toHaveCount(0);
+  await expect(button(page, "Stop and send")).toBeVisible();
+  await button(page, "Cancel").click();
+  await gone(page);
+  await button(page, "New conversation").click();
+  await panel(page).getByRole("tab", { name: /^first/ }).click();
+  await record(page);
+  await button(page, "Close conversation: first").click();
   await gone(page);
   await expect(panel(page).getByRole("alert")).toHaveCount(0);
-  expect(await microphone(page)).toEqual({ asked: 3, live: 0 });
+  expect(await microphone(page)).toEqual({ asked: 4, live: 0 });
   expect(sent).toHaveLength(1);
 });
 
