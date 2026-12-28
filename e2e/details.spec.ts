@@ -159,6 +159,9 @@ test("says when the details cannot be loaded", async ({ page }) => {
   await expect(panel(page)).toContainText(words);
   await expect(failed(page)).toHaveCount(0);
   await expect(close(page)).toBeFocused();
+  await expect(close(page)).toHaveAttribute("title", "Close");
+  await expect(close(page)).toHaveText("");
+  await expect(close(page).locator("svg")).toHaveCount(1);
 });
 
 test("loads the details only when asked", async ({ page }) => {

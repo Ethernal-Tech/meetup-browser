@@ -10,6 +10,7 @@ const width = "mx-auto w-full max-w-[120rem] px-4 sm:px-6 lg:px-10";
 export function Shell({
   children,
   floating = false,
+  sources,
   tab,
 }: {
   children: ReactNode;
@@ -17,6 +18,8 @@ export function Shell({
   tab?: Tab;
   /** Whether a button floats at the bottom right of this page. */
   floating?: boolean;
+  /** Whom to thank for what this page lists, and under which licences. */
+  sources?: ReactNode;
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
@@ -52,13 +55,28 @@ export function Shell({
       </main>
       <footer className="mt-16 border-t border-line text-sm text-muted">
         {/* Room for the button at the end of the page, so that it covers nothing there. */}
-        <p className={`${width} pt-6 ${floating ? "pb-[calc(5.5rem+var(--ask-lift))]" : "pb-6"}`}>
-          Made by Ethernal. Events belong to their organisers and books to their authors: check the details at the
-          source.{" "}
-          <Link href="/privacy/" className="text-link underline">
-            Privacy
-          </Link>
-        </p>
+        <div className={`${width} pt-6 ${floating ? "pb-[calc(5.5rem+var(--ask-lift))]" : "pb-6"}`}>
+          <p>
+            Made by Ethernal. Events belong to their organisers and books to their authors: check the details at the
+            source.{" "}
+            <Link href="/privacy/" className="text-link underline">
+              Privacy
+            </Link>
+          </p>
+          {/* Closed, so that the thanks and the licences take one line. */}
+          {sources && (
+            <section aria-labelledby="sources">
+              <details>
+                <summary className="min-h-10 cursor-pointer content-center">
+                  <h2 id="sources" className="inline text-sm text-ink">
+                    Sources
+                  </h2>
+                </summary>
+                {sources}
+              </details>
+            </section>
+          )}
+        </div>
       </footer>
     </div>
   );

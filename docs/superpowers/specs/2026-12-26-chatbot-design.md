@@ -96,7 +96,18 @@ floating button, which takes no row.
   conversation, the chosen events with their reasons, one field for questions ("Describe what you want
   to find…" before the first one), of several lines that grow with the text (**decided**: Enter sends,
   Shift+Enter makes a new line, and on a phone Enter makes a new line), with a microphone button, "About you", "New conversation", "Remove
-  the key" and a close button. Closing keeps the conversation until the page is reloaded.
+  the key" and a close button. Closing keeps the conversations until the page is reloaded.
+- **Decided** (28 December 2026). Conversations stand in tabs, and "New conversation" adds one and
+  deletes none (an empty one is not doubled). Tabs live only in memory, while the page is open, as the
+  key does: the site's address is shared, so nothing is stored. The strip shows from the second
+  conversation on, each tab named by its first question, with "Close tab" for the one shown, which
+  drops what it waits for. It follows the ARIA tabs pattern: the arrows, Home and End move between the
+  tabs, Delete closes one. Each tab has its own history, typed question and event asked about. An
+  answer lands in its own tab, which says "thinking" or "answer ready"; it changes the list as it
+  arrives, whichever tab is shown. The key, the model and "About you" are one for all.
+- **Decided** (28 December 2026). The form of the key is short and ends with "Save the key". What
+  Google does with a free key, and that the key is forgotten on reload, stand behind "More"; the box
+  of age and billing is always shown.
 - **Decided.** From 1024 px of window width the panel lies over the right side of the list, which can
   still be used. From 1700 px there is room, and the page leaves the panel its own space, so nothing
   is covered. Below 1024 px it fills the screen. The list keeps its form at every width.
@@ -240,8 +251,8 @@ the event's own page. This risk is accepted.
   published; each key shows its own in AI Studio. A minute of speech adds about 2,000 tokens.
 - The default model is the one that sorts topics, `everydayModel`. The sorting stays on it, whatever
   the visitor chooses for the chat.
-- A question has at most 1,000 characters. The last eight exchanges are sent. One question runs at a
-  time, with "Stop". Nothing is asked again by itself, which would spend the visitor's quota, with one
+- A question has at most 1,000 characters. The last eight exchanges are sent. In each conversation one
+  question runs at a time, with "Stop". Nothing is asked again by itself, which would spend the visitor's quota, with one
   exception: when Google is busy (503), the question goes out once more after 3 seconds. After
   60 seconds without an answer the question is given up, or after 120 with another model than the
   default; both attempts share that time, and the second is not made with less than 15 seconds left.

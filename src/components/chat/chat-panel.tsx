@@ -92,6 +92,9 @@ const isWide = () => window.matchMedia(wide).matches;
 /** What can be asked about an event with one press. */
 const readyQuestions = ["Who is it for?", "What is similar?", "What else is on near those days?"];
 
+/** The selected tab can stand outside its strip, which scrolls. */
+const inSight = (tab: HTMLButtonElement | null) => tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+
 /** What Tab can reach in the panel. */
 const reachable = "a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)";
 
@@ -123,6 +126,9 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   const questionField = useRef<HTMLTextAreaElement>(null);
   const keyField = useRef<HTMLInputElement>(null);
   const aboutId = useId();
+  const tabsId = useId();
+  const tabbed = chat.tabs.length > 1;
+  const tabId = (id: number) => `${tabsId}-${id}`;
   const recorder = useRecorder((audio) =>
     chat.send("", { audio })
       ? undefined
@@ -167,8 +173,8 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
 
   // The button of an event was pressed, also while the panel was open already.
   useEffect(() => {
-    if (chat.about) focusStart();
-  }, [chat.about]);
+    if (chat.presses) focusStart();
+  }, [chat.presses]);
 
   // Filling the screen, it sets the page behind it aside.
   useLayoutEffect(() => {
@@ -275,6 +281,31 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     then(chat.removeKey)();
     // On a phone it can be below a long answer.
     keyField.current?.form?.scrollIntoView();
+  };
+
+  /** To another conversation. A recording belongs to the one where it began, and is dropped. */
+  const move = (how: () => void) => {
+    recorder.cancel();
+    recorder.setProblem(null);
+    flushSync(how);
+  };
+  const focusTab = () => panel.current!.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+
+  /** The arrows go round the tabs, Home and End to their ends, and Delete closes one. */
+  const tabKeys = (event: KeyboardEvent) => {
+    const count = chat.tabs.length;
+    const at = chat.tabs.findIndex(({ id }) => id === chat.active);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: count - 1 }[event.key];
+    if (to === undefined && event.key !== "Delete") return;
+    event.preventDefault();
+    if (to === undefined) {
+      move(() => chat.closeTab(chat.active));
+      if (count > 2) focusTab();
+      else focusStart();
+      return;
+    }
+    move(() => chat.select(chat.tabs[(to + count) % count]!.id));
+    focusTab();
   };
 
   // Only the last answer about the list leads to it.
@@ -396,14 +427,71 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
         />
       )}
 
-      <div ref={scroller} className="flex min-h-32 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3">
+      {tabbed && (
+        <div className="flex items-center gap-2 border-b border-line px-4 py-1.5">
+          <div role="tablist" aria-label="Conversations" className="flex min-w-0 flex-1 gap-1 overflow-x-auto p-0.5" onKeyDown={tabKeys}>
+            {chat.tabs.map(({ id, title, busy, unseen }) => (
+              <button
+                key={id}
+                ref={id === chat.active ? inSight : undefined}
+                id={tabId(id)}
+                type="button"
+                role="tab"
+                aria-selected={id === chat.active}
+                aria-controls={id === chat.active ? `${tabsId}-shown` : undefined}
+                aria-keyshortcuts="Delete"
+                tabIndex={id === chat.active ? 0 : -1}
+                title={title}
+                className={`chip max-w-40 min-w-24 flex-1 text-sm${id === chat.active ? " chip-on" : ""}`}
+                onClick={() => move(() => chat.select(id))}
+              >
+                <span className="truncate">{title}</span>
+                {busy && (
+                  <>
+                    <Busy />
+                    <span className="sr-only">, thinking</span>
+                  </>
+                )}
+                {unseen && (
+                  <>
+                    <span aria-hidden className="text-link">●</span>
+                    <span className="sr-only">, answer ready</span>
+                  </>
+                )}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="chip shrink-0 text-sm"
+            onClick={() => {
+              move(() => chat.closeTab(chat.active));
+              focusStart();
+            }}
+          >
+            Close tab
+          </button>
+        </div>
+      )}
+      {/* An answer in another conversation is in no log that a screen reader hears. */}
+      <p aria-live="polite" className="sr-only">
+        {chat.tabs.some(({ unseen }) => unseen) ? "An answer is ready in another conversation." : ""}
+      </p>
+
+      <div
+        ref={scroller}
+        id={`${tabsId}-shown`}
+        role={tabbed ? "tabpanel" : undefined}
+        aria-labelledby={tabbed ? tabId(chat.active) : undefined}
+        className="flex min-h-32 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3"
+      >
         {first && (
           <p className="text-muted">
             Say what you are after or how you want to grow, such as “AI conferences near Serbia in spring”.
           </p>
         )}
         {/* Always here, so that a screen reader says what is added. */}
-        <div ref={exchanges} role="log" aria-label="Conversation" className="flex flex-col gap-4 empty:-mt-3">
+        <div key={chat.active} ref={exchanges} role="log" aria-label="Conversation" className="flex flex-col gap-4 empty:-mt-3">
           {turns.map((turn) => (
             <div key={turn.id} className="flex flex-col gap-2">
               {asked(wordsOf(turn))}
@@ -504,10 +592,14 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
         </form>
         {hasKey && <div className="mt-2">{modelSelect}</div>}
         <div className="flex flex-wrap items-center gap-x-4 text-sm">
-          <button type="button" className="min-h-10 cursor-pointer text-link underline" onClick={then(() => {
-              recorder.cancel();
-              chat.newConversation();
-            })}>
+          <button
+            type="button"
+            className="min-h-10 cursor-pointer text-link underline"
+            onClick={() => {
+              move(chat.newConversation);
+              focusStart();
+            }}
+          >
             New conversation
           </button>
           {hasKey && (

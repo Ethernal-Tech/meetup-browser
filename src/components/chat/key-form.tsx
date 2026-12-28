@@ -10,7 +10,7 @@ const problems = {
   key: "That is not a key: it has 20 to 200 characters, without spaces.",
 };
 
-/** Asks the visitor for their own key of Google. What else is chosen before asking stands after it. */
+/** Asks the visitor for their own key of Google. What else is chosen before asking stands above its button. */
 export function KeyForm({
   children,
   onSaved,
@@ -51,15 +51,6 @@ export function KeyForm({
         </a>
         .
       </p>
-      <p className="text-sm text-muted">
-        The key goes only to Google. With a free key, Google may use what you ask and what it answers to improve its
-        products, and people may read it, except in the EEA, Switzerland and the United Kingdom, where other rules
-        apply.{" "}
-        <Link className="text-link underline" href="/privacy/" target="_blank" rel="noopener">
-          Read about privacy<span className="sr-only"> (opens in a new tab)</span>
-        </Link>
-        .
-      </p>
       <div className="flex flex-col gap-1">
         <label className="flex flex-col gap-1">
           Your Gemini API key
@@ -89,9 +80,7 @@ export function KeyForm({
           what I use.
         </span>
       </label>
-      {shared ? (
-        <p className="text-sm text-muted">The key is kept only while this page is open: after a reload you enter it again.</p>
-      ) : (
+      {!shared && (
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -102,11 +91,24 @@ export function KeyForm({
           Remember on this device
         </label>
       )}
+      <details className="text-sm text-muted">
+        <summary className="min-h-8 cursor-pointer content-center">More</summary>
+        <p>
+          The key goes only to Google. With a free key, Google may use what you ask and what it answers to improve its
+          products, and people may read it, except in the EEA, Switzerland and the United Kingdom, where other rules
+          apply.{" "}
+          <Link className="text-link underline" href="/privacy/" target="_blank" rel="noopener">
+            Read about privacy<span className="sr-only"> (opens in a new tab)</span>
+          </Link>
+          .
+        </p>
+        {shared && <p className="mt-1">The key is kept only while this page is open: after a reload you enter it again.</p>}
+      </details>
+      {children}
       {problem && <p role="alert">{problems[problem]}</p>}
       <button type="submit" className="btn btn-primary self-start">
         Save the key
       </button>
-      {children}
     </form>
   );
 }

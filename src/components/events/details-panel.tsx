@@ -8,6 +8,7 @@ import { formatNames, kindNames, labelOf } from "@/lib/events/labels";
 import { linkOf } from "@/lib/events/link";
 import { idsOf, onNow, placeText, whenText, type Clock } from "@/lib/events/list";
 import type { MergedEvent } from "@/lib/events/types";
+import { CloseIcon } from "../icons";
 import { Place, sourcesOf, topicsOf } from "./event-table";
 import { useDetails, type Details } from "./use-details";
 
@@ -120,8 +121,15 @@ function Panel({
         <h2 id={title} className="max-h-[30dvh] min-w-0 self-center overflow-y-auto text-xl [overflow-wrap:anywhere]">
           {event.title}
         </h2>
-        <button ref={closeButton} type="button" className="btn shrink-0" onClick={() => dialog.current!.close()}>
-          Close
+        <button
+          ref={closeButton}
+          type="button"
+          className="chip chip-icon shrink-0"
+          aria-label="Close"
+          title="Close"
+          onClick={() => dialog.current!.close()}
+        >
+          <CloseIcon />
         </button>
       </div>
 

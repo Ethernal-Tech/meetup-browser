@@ -48,6 +48,15 @@ test("finds a book", async ({ page }) => {
   }
   await expect(card(page, "Machine learning basics")).toContainText("Licence not stated");
   await expect(card(page, "Selling software")).toContainText("3.8 of 5, 1 review");
+  // Stars beside the number, filled as far as the rating goes, and none where there is no rating.
+  for (const [name, width] of [["Data structures", "90%"], ["Selling software", "76%"]]) {
+    const stars = card(page, name!).locator("[data-stars]");
+    await expect(stars).toHaveAttribute("aria-hidden", "true");
+    await expect(stars.locator("[data-filled]")).toHaveAttribute("style", `width: ${width};`);
+    const [all, filled] = await Promise.all([stars.boundingBox(), stars.locator("[data-filled]").boundingBox()]);
+    expect(filled!.width / all!.width).toBeCloseTo(parseFloat(width!) / 100, 2);
+  }
+  await expect(card(page, "Machine learning basics").locator("[data-stars], svg")).toHaveCount(0);
 
   const title = first.getByRole("heading").getByRole("link");
   await expect(title).toHaveAttribute("href", "https://open.umn.edu/opentextbooks/textbooks/1");
@@ -86,6 +95,10 @@ test("finds a book", async ({ page }) => {
 
   // The credits.
   const sources = page.getByRole("region", { name: "Sources" });
+  // In the footer, closed until asked for.
+  await expect(page.getByRole("contentinfo").getByRole("region", { name: "Sources" })).toBeVisible();
+  await expect(sources.getByRole("link")).toHaveCount(0);
+  await sources.getByRole("heading", { name: "Sources" }).click();
   for (const name of ["Open Textbook Library", "OpenStax", "Free Programming Books"]) {
     await expect(sources.getByRole("link", { name })).toBeVisible();
   }

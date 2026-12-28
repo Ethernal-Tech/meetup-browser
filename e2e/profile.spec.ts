@@ -479,7 +479,9 @@ for (const { width, height, withKey } of [
       await expect(part).toBeInViewport({ ratio: 1 });
     }
     if (!withKey) {
-      // Where the visitor has scrolled to meanwhile is not taken back.
+      // Where the visitor has scrolled to meanwhile is not taken back. The long words of the form are
+      // opened, or it is too short to stand scrolled with the section closed.
+      await panel(page).getByText("More", { exact: true }).click();
       await log(page)
         .locator("..")
         .evaluate(
@@ -491,6 +493,7 @@ for (const { width, height, withKey } of [
         );
       await aboutButton(page).click();
       expect(await scrolled()).toBe(30);
+      await panel(page).getByText("More", { exact: true }).click();
 
       // The first question, with the section open.
       await aboutButton(page).click();

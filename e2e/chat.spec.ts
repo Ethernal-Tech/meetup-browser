@@ -115,8 +115,12 @@ test("a question ends in picks", async ({ page }) => {
   );
   expect(sent).toHaveLength(0);
 
+  // The long words are behind "More", closed until asked for.
+  const privacyLink = panel(page).getByRole("link", { name: "Read about privacy" });
+  await expect(privacyLink).toHaveCount(0);
+  await panel(page).getByText("More", { exact: true }).click();
   const opened = page.waitForEvent("popup");
-  await panel(page).getByRole("link", { name: /privacy/i }).first().click();
+  await privacyLink.click();
   const privacy = await opened;
   await expect(privacy.getByRole("heading", { level: 1 })).toHaveText("Privacy");
   await privacy.close();
@@ -336,6 +340,114 @@ test("everything is entered in the panel", async ({ page }) => {
   await expect(panel(page)).toBeFocused();
 });
 
+test("the form of the key is short and ends with its button", async ({ page }) => {
+  await open(page);
+  await opener(page).click();
+  const form = panel(page).locator("form").filter({ has: page.getByLabel("Your Gemini API key") });
+  await expect(form.locator(":scope > :last-child")).toHaveText("Save the key");
+  await expect(form.getByRole("combobox", { name: "Model" })).toBeVisible();
+  await expect(ageBox(page)).toBeVisible();
+  const facts = form.getByText("The key goes only to Google.");
+  await expect(facts).toBeHidden();
+  await form.getByText("More", { exact: true }).click();
+  await expect(facts).toBeVisible();
+  await expect(form.getByText("The key is kept only while this page is open")).toBeVisible();
+});
+
+const tabs = (page: Page) => panel(page).getByRole("tablist", { name: "Conversations" }).getByRole("tab");
+const tab = (page: Page, name: string) => panel(page).getByRole("tab", { name: new RegExp(`^${name}`) });
+
+test("conversations stand in tabs, and an answer lands in its own", async ({ page }) => {
+  const later = held();
+  const sent = await open(page, [said("One."), later.answer, said("Three.")]);
+  await askFirst(page, "first");
+  await expect(log(page)).toContainText("One.");
+  // One conversation needs no tabs.
+  await expect(panel(page).getByRole("tablist")).toHaveCount(0);
+
+  await inPanel(page, "New conversation").click();
+  await expect(tabs(page)).toHaveCount(2);
+  await expect(tab(page, "Conversation 2")).toHaveAttribute("aria-selected", "true");
+  await expect(log(page)).toBeEmpty();
+  await expect(field(page)).toBeFocused();
+  // An empty one is not doubled.
+  await inPanel(page, "New conversation").click();
+  await expect(tabs(page)).toHaveCount(2);
+
+  await ask(page, "second");
+  await expect(tab(page, "second")).toHaveAccessibleName(/^second ?, thinking$/);
+  await next(page).fill("half of the second");
+  await tab(page, "first").click();
+  await expect(log(page)).toContainText("One.");
+  await expect(log(page)).not.toContainText("second");
+  await expect(next(page)).toHaveValue("");
+  // Another conversation waits, which holds this one back in nothing.
+  await expect(inPanel(page, "Send")).toHaveAttribute("aria-disabled", "false");
+
+  later.release(said("Two."));
+  await expect(tab(page, "second")).toHaveAccessibleName(/^second ?, answer ready$/);
+  await expect(log(page)).not.toContainText("Two.");
+  await askNext(page, "third");
+  await expect(log(page)).toContainText("Three.");
+  expect(sent[2]!.input[0]!.content.at(-1)!.text).toBe("first");
+  expect(markOf(sent[2]!)).toBe(markOf(sent[0]!));
+  expect(markOf(sent[1]!)).not.toBe(markOf(sent[0]!));
+
+  await tab(page, "second").click();
+  await expect(log(page)).toContainText("Two.");
+  await expect(log(page)).not.toContainText("Three.");
+  await expect(tab(page, "second")).toHaveAccessibleName("second");
+  await expect(next(page)).toHaveValue("half of the second");
+  await expect(panel(page).getByRole("tabpanel", { name: "second" })).toContainText("Two.");
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain("second");
+});
+
+test("the tabs work from the keyboard, and one can be closed", async ({ page }) => {
+  const later = held();
+  const sent = await open(page, [said("One."), later.answer]);
+  await askFirst(page, "first");
+  await expect(log(page)).toContainText("One.");
+  await inPanel(page, "New conversation").click();
+  await ask(page, "second");
+  await inPanel(page, "New conversation").click();
+  await expect(tabs(page)).toHaveCount(3);
+
+  // Only the selected tab is a stop of the Tab key; the arrows move between them and go round.
+  await expect(tabs(page).nth(2)).toHaveAttribute("tabindex", "0");
+  await expect(tabs(page).nth(0)).toHaveAttribute("tabindex", "-1");
+  await tabs(page).nth(2).focus();
+  for (const [key, at] of [["ArrowRight", 0], ["ArrowLeft", 2], ["Home", 0], ["End", 2], ["ArrowLeft", 1]] as const) {
+    await page.keyboard.press(key);
+    await expect(tabs(page).nth(at)).toBeFocused();
+    await expect(tabs(page).nth(at)).toHaveAttribute("aria-selected", "true");
+  }
+
+  // Closed while its answer is awaited: the answer comes nowhere.
+  await page.keyboard.press("Delete");
+  await expect(tabs(page)).toHaveCount(2);
+  await expect(tabs(page).nth(1)).toBeFocused();
+  later.release(said("Too late."));
+  await expect(panel(page)).not.toContainText("Too late.");
+  expect(sent).toHaveLength(2);
+
+  await inPanel(page, "Close tab").click();
+  await expect(panel(page).getByRole("tablist")).toHaveCount(0);
+  await expect(log(page)).toContainText("One.");
+  await expect(next(page)).toBeFocused();
+});
+
+test("questions that wait for the key go out each in its tab", async ({ page }) => {
+  const sent = await open(page, [said("Answer."), said("Answer.")]);
+  await ask(page, "first");
+  await inPanel(page, "New conversation").click();
+  await ask(page, "second");
+  await save(page);
+  await expect(log(page)).toContainText("Answer.");
+  await tab(page, "first").click();
+  await expect(log(page)).toContainText("Answer.");
+  expect(sent.map(askedOf).sort()).toEqual(["first", "second"]);
+});
+
 test("a late refusal leaves the question that is being typed", async ({ page }) => {
   const refusal = held();
   await open(page, [refusal.answer]);
@@ -494,6 +606,11 @@ test("stop", async ({ page }) => {
   await expect(log(page)).toContainText("Thinking…");
   await expect.poll(() => sent.length).toBe(2);
   await inPanel(page, "New conversation").click();
+  await expect(log(page)).toBeEmpty();
+  // It goes on in its tab, until that is closed.
+  expect(failed).toBe(1);
+  await tab(page, "to be stopped").click();
+  await inPanel(page, "Close tab").click();
   await expect.poll(() => failed).toBe(2);
   answers[1]!.release(picks(2));
   await expect(log(page)).toBeEmpty();

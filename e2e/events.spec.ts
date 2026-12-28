@@ -229,7 +229,8 @@ test("says when the events cannot be loaded, and tries again", async ({ page }) 
 test("credits the sources", async ({ page }) => {
   await open(page);
   const sources = page.getByRole("region", { name: "Sources" });
-  // Closed until asked for.
+  // In the footer, closed until asked for.
+  await expect(page.getByRole("contentinfo").getByRole("region", { name: "Sources" })).toBeVisible();
   await expect(sources.getByRole("link")).toHaveCount(0);
   await sources.getByRole("heading", { name: "Sources" }).click();
   await expect(sources.getByRole("link", { name: "developers.events" })).toBeVisible();
