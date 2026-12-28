@@ -44,6 +44,13 @@ export interface Turn extends Asked {
 
 export const waiting = (turn: Turn) => !turn.reply && !turn.failed;
 
+/** The words of a question. A spoken one has none of its own: they are what the answer says was heard. */
+export const wordsOf = ({ asked, reply }: { asked: string; reply?: Reply }) =>
+  asked || (reply ? reply.heard?.trim() || "Voice message (words not returned)" : "Voice message");
+
+/** What went with a question, without its recording, which is not kept longer than it is needed. */
+const unrecorded = (extra?: Extra) => extra && { ...extra, audio: undefined };
+
 export type Chat = ReturnType<typeof useChat>;
 
 /** The address of the list alone: the open panel of an event changes nothing in it. */
@@ -130,9 +137,13 @@ export function useChat(list: {
     const stop = new AbortController();
     running.current = stop;
     // What had no answer is no part of the conversation.
-    const history = kept.current.flatMap(({ asked, reply }) => (reply ? [{ asked, answered: reply.record }] : []));
+    const history = kept.current.flatMap((turn) =>
+      turn.reply ? [{ asked: wordsOf(turn), answered: turn.reply.record }] : [],
+    );
     const id = ++lastId.current;
-    keep([...kept.current, { id, model, asked, extra, since: Date.now() }]);
+    // Only the last question can be asked again, so no earlier one needs its recording.
+    const earlier = kept.current.map((turn) => ({ ...turn, extra: unrecorded(turn.extra) }));
+    keep([...earlier, { id, model, asked, extra, since: Date.now() }]);
     setPending(null);
 
     // By the id that an event has now, not by an older one that its star keeps.
@@ -162,7 +173,7 @@ export function useChat(list: {
     running.current = null;
 
     const outcome: Partial<Turn> = answer.ok
-      ? { reply: answer.reply, shows: apply(answer.reply) }
+      ? { reply: answer.reply, shows: apply(answer.reply), extra: unrecorded(extra) }
       : { failed: { reason: answer.reason, detail: answer.detail } };
     keep(kept.current.map((turn) => (turn.id === id ? { ...turn, ...outcome } : turn)));
     if (!answer.ok && answer.reason === "key") {

@@ -21,6 +21,7 @@ export default function Privacy() {
         </p>
         <ul className="list-disc pl-5">
           <li>the question, and the earlier questions and answers of the conversation;</li>
+          <li>when you ask by voice, the recording of what you say;</li>
           <li>the list of upcoming events of this site;</li>
           <li>the filters that are on, and which picked events the list shows;</li>
           <li>which upcoming events you saved to “My list”, if you did;</li>
@@ -28,6 +29,11 @@ export default function Privacy() {
           <li>today&apos;s date, and the rules that the AI is given;</li>
           <li>the name of the model that answers.</li>
         </ul>
+        <p>
+          The microphone is used only while you record, and “Cancel” sends nothing. The recording goes to Google with the
+          question, is kept only in the memory of the open page and is dropped after the answer. The conversation then
+          holds the words that Google says it heard.
+        </p>
         <p>
           The site sends no location and nothing about your device. The days of the events and today&apos;s date are
           counted in your time zone, which what is sent can show. Google sees what any request of a browser carries, such

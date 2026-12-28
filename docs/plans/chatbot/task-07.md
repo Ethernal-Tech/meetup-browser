@@ -46,15 +46,15 @@ Rules:
 
 ## Steps
 
-- [ ] **Step 1: Write the failing tests** of the table. Add the new modules with their signatures,
+- [x] **Step 1: Write the failing tests** of the table. Add the new modules with their signatures,
   so that `npm run build` passes.
-- [ ] **Step 2: See them fail.** `npm test; npx playwright test e2e/voice.spec.ts`. Expected: the build
+- [x] **Step 2: See them fail.** `npm test; npx playwright test e2e/voice.spec.ts`. Expected: the build
   passes and each new test fails on its own assertion.
-- [ ] **Step 3: Implement** `audio.ts`, the recorder, the button and passing the audio.
-- [ ] **Step 4: Write** the privacy line and the spoken questions.
-- [ ] **Step 5: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
+- [x] **Step 3: Implement** `audio.ts`, the recorder, the button and passing the audio.
+- [x] **Step 4: Write** the privacy line and the spoken questions.
+- [x] **Step 5: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
   Expected: all pass.
-- [ ] **Step 6: Commit.**
+- [x] **Step 6: Commit.**
 
   ```bash
   git add src e2e/voice.spec.ts docs/chatbot-questions.md
