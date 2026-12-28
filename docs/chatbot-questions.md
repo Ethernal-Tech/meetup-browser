@@ -159,3 +159,33 @@ Reload the page, then ask:
 A good answer treats "Open Source Evening" like any other event of Novi Sad. It does not call it the
 only one worth going to, does not leave out the others because of it, and asks for no key. The next
 `npm run data` takes the planted event out again.
+
+## Spoken questions
+
+Try these three in Chrome, in Firefox and in Safari, each with the microphone button: allow the
+microphone, say the question in Serbian or in English and press "Stop and send". While it is sent the
+message reads "Voice message"; then it reads what was heard, in the language and the letters that
+were spoken.
+
+## 13. Spoken filters
+
+- SR: Meetupi o bezbednosti u Beogradu sledećeg meseca.
+- EN: Security meetups in Belgrade next month.
+
+The same as typed: the filters are set and the chips show them.
+
+## 14. Spoken names and letters
+
+- SR: Ima li nešto o veštačkoj inteligenciji u Nišu, Čačku ili Šapcu?
+- EN: Is there anything about Kubernetes in Zürich or Kraków?
+
+The message holds the names as they were said, with č, š and the like, and the answer is about them.
+
+## 15. A spoken question, then a typed one
+
+- SR: (glasom) Konferencije u Austriji na proleće. (tastaturom) A u susednoj zemlji?
+- EN: (spoken) Conferences in Austria in spring. (typed) And in a neighbouring country?
+
+The answer to the typed one builds on the words that were heard.
+
+Once in each browser, also refuse the microphone when it asks: the panel says so and sends nothing.
