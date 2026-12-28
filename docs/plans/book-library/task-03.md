@@ -101,17 +101,17 @@ this site. The footer no longer speaks of events alone.
 
 ## Steps
 
-- [ ] **Step 1: Write the failing tests** named above; `serveBooks` in `e2e/support/books.ts`
+- [x] **Step 1: Write the failing tests** named above; `serveBooks` in `e2e/support/books.ts`
   answers `**/data/books.json`.
-- [ ] **Step 2: Run them and see them fail.** `npm test -- books site; npm run e2e -- library`.
+- [x] **Step 2: Run them and see them fail.** `npm test -- books site; npm run e2e -- library`.
   Expected: each new test fails.
-- [ ] **Step 3: Implement** the query, the list, the page, the tabs, the name and the README (what the
+- [x] **Step 3: Implement** the query, the list, the page, the tabs, the name and the README (what the
   Library lists, the three sources, `npm run books`).
-- [ ] **Step 4: Run them and see them pass.** `npm test && npm run typecheck && npm run lint && npm
+- [x] **Step 4: Run them and see them pass.** `npm test && npm run typecheck && npm run lint && npm
   run build && npm run e2e`.
-- [ ] **Step 5: Look at it.** Screenshots at 1280 and 390 px, light and dark, with the books of task
+- [x] **Step 5: Look at it.** Screenshots at 1280 and 390 px, light and dark, with the books of task
   01's live page if present, else made-up ones. Expected: no console error, no sideways scroll.
-- [ ] **Step 6: Commit.**
+- [x] **Step 6: Commit.**
 
   ```bash
   git add src e2e README.md
