@@ -345,6 +345,12 @@ test("the form of the key is short and ends with its button", async ({ page }) =
   await opener(page).click();
   const form = panel(page).locator("form").filter({ has: page.getByLabel("Your Gemini API key") });
   await expect(form.locator(":scope > :last-child")).toHaveText("Save the key");
+  const freeKey = form.getByText(
+    "With a free key, people at Google may read or hear what you ask, except in the EEA, Switzerland and the " +
+      "United Kingdom, where other rules apply.",
+  );
+  await expect(freeKey).toBeVisible();
+  expect((await boxOf(freeKey)).y).toBeLessThan((await boxOf(inPanel(page, "Save the key"))).y);
   await expect(form.getByRole("combobox", { name: "Model" })).toBeVisible();
   await expect(ageBox(page)).toBeVisible();
   const facts = form.getByText("The key goes only to Google.");
@@ -457,6 +463,43 @@ test("a late refusal leaves the question that is being typed", async ({ page }) 
   await expect(keyField(page)).toBeVisible();
   await expect(next(page)).toBeFocused();
   await expect(next(page)).toHaveValue("half a question");
+});
+
+test("a refusal of an old key leaves the question to be asked again", async ({ page }) => {
+  const [first, second] = [held(), held()];
+  const sent = await open(page, [first.answer, second.answer, said("One."), said("Two.")]);
+  await askFirst(page, "first");
+  await inPanel(page, "New conversation").click();
+  await ask(page, "second");
+  first.release({ status: 401 });
+  await expect(keyField(page)).toBeVisible();
+  await save(page, "made-up-key-for-tests-0002");
+  await tab(page, "first").click();
+  await expect(log(page)).toContainText("One.");
+  second.release({ status: 401 });
+  await tab(page, "second").click();
+  await expect(log(page)).toContainText("Google refused the key that this question went with.");
+  await expect(keyField(page)).toHaveCount(0);
+  await inPanel(page, "Ask again").click();
+  await expect(log(page)).toContainText("Two.");
+  expect(sent).toHaveLength(4);
+});
+
+test("an answer in another conversation is told by what it is", async ({ page }) => {
+  const [first, second] = [held(), held()];
+  await open(page, [first.answer, second.answer]);
+  await askFirst(page, "first");
+  await inPanel(page, "New conversation").click();
+  await ask(page, "second");
+  await inPanel(page, "New conversation").click();
+  const live = panel(page).locator('p.sr-only[aria-live="polite"]');
+  first.release({ status: 500 });
+  await expect(tab(page, "first")).toHaveAccessibleName(/^first ?, no answer$/);
+  await expect(live).toHaveText("No answer in another conversation (1: first).");
+  await expect(tab(page, "first")).not.toContainText("●");
+  second.release(said("Two."));
+  await expect(tab(page, "second")).toHaveAccessibleName(/^second ?, answer ready$/);
+  await expect(live).toHaveText("An answer is ready in another conversation (2: second).");
 });
 
 test("the button covers nothing", async ({ page }) => {
@@ -1005,6 +1048,9 @@ test("the privacy page says what happens", async ({ page }) => {
     "such as your IP address and your browser.",
     "the name of the model that answers.",
     "When Google is busy, the same question is sent once more after a few seconds.",
+    "While this site shares its address, the permission that you give for the microphone also covers the other sites " +
+      "at this address.",
+    "Earlier answers may still repeat it until you close those conversations or reload the page.",
     "With a key of a project with billing Google does not use your questions and answers to improve its products " +
       "either.",
   ]) {

@@ -29,6 +29,8 @@ const LEAST_RETRY_MS = 15_000;
 export interface Exchange {
   asked: string;
   answered: string;
+  /** Whether `asked` is what a model says it heard in a recording, and not typed by the visitor. */
+  heard?: boolean;
 }
 
 export interface Asking {
@@ -312,9 +314,14 @@ function now(asking: Asking, sent: readonly MergedEvent[]): Part[] {
 /** The list first, then the last exchanges, then the latest step. */
 function conversation(asking: Asking, sent: readonly MergedEvent[], lines: string[]): Step[] {
   const user = (...content: Part[]): Step => ({ type: "user_input", content });
-  const steps = asking.history.slice(-MOST_EXCHANGES).flatMap(({ asked, answered }): Step[] => [
-    user({ type: "text", text: cut(asked, MOST_QUESTION) }),
-    { type: "model_output", content: [{ type: "text", text: answered }] },
+  // What was heard is a model's word, not the visitor's: it goes marked, and cannot hold the mark itself.
+  const words = ({ asked, heard }: Exchange) =>
+    heard
+      ? `A recording of the visitor, as transcribed:\n${between("TRANSCRIPT", asking.mark, cut(asked, MOST_QUESTION).replaceAll(asking.mark, ""))}`
+      : cut(asked, MOST_QUESTION);
+  const steps = asking.history.slice(-MOST_EXCHANGES).flatMap((exchange): Step[] => [
+    user({ type: "text", text: words(exchange) }),
+    { type: "model_output", content: [{ type: "text", text: exchange.answered }] },
   ]);
   steps.push(user(...now(asking, sent)));
   steps[0]!.content.unshift({ type: "text", text: between("EVENTS", asking.mark, lines.join("\n")) });

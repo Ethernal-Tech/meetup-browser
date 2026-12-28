@@ -25,15 +25,15 @@ import { KeyForm } from "./key-form";
 import { MicButton, RecordingBar } from "./mic-button";
 import { ModelSelect } from "./model-select";
 import { PickList } from "./pick-list";
-import { waiting, wordsOf, type Chat, type Failure, type Turn } from "./use-chat";
+import { waiting, wasHeard, wordsOf, type Chat, type Failure, type Turn } from "./use-chat";
 import { useRecorder } from "./use-recorder";
 
 /** Why there is no answer. No word of an error of Google is shown. */
-function wordsFor({ reason, detail }: Failure, resent: boolean, other: boolean): string {
+function wordsFor({ reason, detail }: Failure, resent: boolean, other: boolean, keyed: boolean): string {
   if (reason === "key") {
-    return resent
-      ? "Google refused the key. Copy it again from Google AI Studio and save it; your question is then sent."
-      : "Google refused the key.";
+    if (resent) return "Google refused the key. Copy it again from Google AI Studio and save it; your question is then sent.";
+    // A key that is there now is not the one that was refused, which is forgotten at once.
+    return keyed ? "Google refused the key that this question went with." : "Google refused the key.";
   }
   // A key can have none of another model at all, so nothing is said of a day or a minute.
   if (other && (reason === "used-up" || reason === "limit")) return "Google says that a limit of your key is reached.";
@@ -129,8 +129,8 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   const tabsId = useId();
   const tabbed = chat.tabs.length > 1;
   const tabId = (id: number) => `${tabsId}-${id}`;
-  const recorder = useRecorder((audio) =>
-    chat.send("", { audio })
+  const recorder = useRecorder((audio, tab) =>
+    chat.send("", { audio }, tab)
       ? undefined
       : "The recording was not sent, because another question is waiting for its answer.",
   );
@@ -161,8 +161,15 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   }, [hasKey]);
 
   // No recording without a key, and what was said of a missing one is over when one is there.
-  const { cancel: dropRecording } = recorder;
-  useEffect(() => dropRecording(), [hasKey, dropRecording]);
+  const { cancel: dropRecording, setProblem } = recorder;
+  useEffect(() => {
+    // A key that went while something was said: the visitor is told what became of it.
+    if (dropRecording() && !hasKey) {
+      setProblem("The recording was not sent, because Google refused your key. Save a key, then record again.");
+    }
+  }, [hasKey, dropRecording, setProblem]);
+  /** While something is spoken, no other question is pressed: it would hold the recording back. */
+  const voicing = recorder.asking || recorder.recording;
 
   // The buttons of a recording go away with it, and the focus with them.
   const recorded = useRef(false);
@@ -265,7 +272,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
 
   const speak = () => {
     if (chat.busy || !ready) return;
-    if (hasKey) return void recorder.start();
+    if (hasKey) return void recorder.start(chat.active);
     recorder.setProblem("Save your key first, then press the microphone again.");
     focusStart();
     keyField.current?.form?.scrollIntoView();
@@ -278,6 +285,8 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   };
 
   const removeKey = () => {
+    // Pressed by the visitor, who needs no word on why a recording is gone.
+    recorder.cancel();
     then(chat.removeKey)();
     // On a phone it can be below a long answer.
     keyField.current?.form?.scrollIntoView();
@@ -334,14 +343,19 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
       return (
         <div className="flex flex-col items-start gap-2">
           <div className="flex flex-col gap-1 border-l-4 border-link pl-3">
-            <p>{wordsFor(turn.failed, chat.resends(turn), turn.model !== everydayModel)}</p>
+            <p>{wordsFor(turn.failed, chat.resends(turn), turn.model !== everydayModel, hasKey)}</p>
             {mayBeTheModel(turn) && (
               <p>The model you chose may not be open to your key. You can choose another one below.</p>
             )}
           </div>
           {/* A spoken question can be asked again only while its recording is there. */}
-          {turn === turns.at(-1) && turn.failed.reason !== "key" && (turn.asked || turn.extra?.audio) && (
-            <button type="button" className="chip" onClick={then(() => chat.again(turn))}>
+          {turn === turns.at(-1) && (turn.failed.reason !== "key" || hasKey) && (turn.asked || turn.extra?.audio) && (
+            <button
+              type="button"
+              className="chip aria-disabled:opacity-40"
+              aria-disabled={voicing}
+              onClick={() => !voicing && then(() => chat.again(turn))()}
+            >
               Ask again
             </button>
           )}
@@ -375,9 +389,10 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     );
   };
 
-  const asked = (question: string) => (
+  const asked = (question: string, heard = false) => (
     <p className="max-w-[90%] self-end border border-line bg-quiet px-3 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
-      <span className="sr-only">You asked: </span>
+      {/* What a model says it heard is not shown as the visitor's own words. */}
+      {heard ? <span className="text-muted">Google heard: </span> : <span className="sr-only">You asked: </span>}
       {question}
     </p>
   );
@@ -423,14 +438,15 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
           id={aboutId}
           draft={chat.aboutDraft}
           onDraft={chat.setAboutDraft}
-          answered={turns.some(({ reply }) => reply)}
+          answered={chat.answers}
+          alone={!tabbed}
         />
       )}
 
       {tabbed && (
         <div className="flex items-center gap-2 border-b border-line px-4 py-1.5">
           <div role="tablist" aria-label="Conversations" className="flex min-w-0 flex-1 gap-1 overflow-x-auto p-0.5" onKeyDown={tabKeys}>
-            {chat.tabs.map(({ id, title, busy, unseen }) => (
+            {chat.tabs.map(({ id, title, busy, unseen, failed }) => (
               <button
                 key={id}
                 ref={id === chat.active ? inSight : undefined}
@@ -454,8 +470,8 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
                 )}
                 {unseen && (
                   <>
-                    <span aria-hidden className="text-link">●</span>
-                    <span className="sr-only">, answer ready</span>
+                    <span aria-hidden className="text-link">{failed ? "!" : "●"}</span>
+                    <span className="sr-only">{failed ? ", no answer" : ", answer ready"}</span>
                   </>
                 )}
               </button>
@@ -475,7 +491,9 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
       )}
       {/* An answer in another conversation is in no log that a screen reader hears. */}
       <p aria-live="polite" className="sr-only">
-        {chat.tabs.some(({ unseen }) => unseen) ? "An answer is ready in another conversation." : ""}
+        {/* It names the conversation, so that the line changes with each one and is said again. */}
+        {chat.news &&
+          `${chat.news.failed ? "No answer" : "An answer is ready"} in another conversation (${chat.news.id}: ${chat.news.title}).`}
       </p>
 
       <div
@@ -494,7 +512,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
         <div key={chat.active} ref={exchanges} role="log" aria-label="Conversation" className="flex flex-col gap-4 empty:-mt-3">
           {turns.map((turn) => (
             <div key={turn.id} className="flex flex-col gap-2">
-              {asked(wordsOf(turn))}
+              {asked(wordsOf(turn), wasHeard(turn))}
               {answered(turn)}
             </div>
           ))}
@@ -533,8 +551,9 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
                   key={text}
                   type="button"
                   className="chip text-sm aria-disabled:opacity-40"
-                  aria-disabled={chat.busy || !ready}
+                  aria-disabled={chat.busy || !ready || voicing}
                   onClick={() => {
+                    if (voicing) return;
                     // Without a key, on to what the question waits for.
                     if (chat.send(text) && !hasKey) focusStart();
                   }}
@@ -549,7 +568,8 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
           {recorder.recording ? (
             <RecordingBar
               seconds={recorder.seconds}
-              disabled={chat.busy || !ready}
+              full={recorder.full}
+              disabled={chat.busy || !ready || recorder.sending}
               onSend={recorder.send}
               onCancel={recorder.cancel}
             />

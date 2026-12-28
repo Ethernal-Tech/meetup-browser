@@ -105,6 +105,10 @@ export function KeyForm({
         {shared && <p className="mt-1">The key is kept only while this page is open: after a reload you enter it again.</p>}
       </details>
       {children}
+      <p className="text-sm">
+        With a free key, people at Google may read or hear what you ask, except in the EEA, Switzerland and the United
+        Kingdom, where other rules apply.
+      </p>
       {problem && <p role="alert">{problems[problem]}</p>}
       <button type="submit" className="btn btn-primary self-start">
         Save the key
