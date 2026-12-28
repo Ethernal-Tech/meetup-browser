@@ -158,6 +158,18 @@ test("no other refusal is asked again", async () => {
   }
 });
 
+test("a page that slept through the wait does not ask with its time gone", async () => {
+  vi.useFakeTimers();
+  const { asked, google } = inTurn(busy, busy);
+  const result = askChat(asking(), google);
+  await vi.advanceTimersByTimeAsync(1_000);
+  // A phone that was away: the clock jumped, and the timer of the wait has still to run.
+  vi.setSystemTime(Date.now() + 120_000);
+  await vi.advanceTimersByTimeAsync(2_000);
+  await expect(result).resolves.toEqual(busy);
+  expect(asked).toHaveLength(1);
+});
+
 test("a question that is stopped while it waits is not asked again", async () => {
   vi.useFakeTimers();
   const stop = new AbortController();

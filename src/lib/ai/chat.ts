@@ -392,7 +392,9 @@ export async function askChat(asking: Asking, ask: typeof askGemini = askGemini)
   // Google says so when it is overloaded, and that is often over in a moment. Once, and for no other refusal.
   if (!answer.ok && answer.reason === "busy" && left() - BUSY_WAIT_MS >= LEAST_RETRY_MS) {
     await pause(BUSY_WAIT_MS, asking.signal);
-    if (!asking.signal?.aborted) answer = await ask({ ...question, timeoutMs: left() });
+    // Read again: a page that the device put to sleep wakes long after its pause was to end.
+    const rest = left();
+    if (!asking.signal?.aborted && rest >= LEAST_RETRY_MS) answer = await ask({ ...question, timeoutMs: rest });
   }
   if (!answer.ok) return answer;
   const reply = read(answer.data, sent, asking);
