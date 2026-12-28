@@ -101,7 +101,9 @@ floating button, which takes no row.
   deletes none (an empty one is not doubled). Tabs live only in memory, while the page is open, as the
   key does: the site's address is shared, so nothing is stored. The strip shows from the second
   conversation on, each tab named by its first question and holding its own close button (an X,
-  **decided** on 28 December 2026), which drops what that conversation waits for. It follows the ARIA tabs pattern: the arrows, Home and End move between the
+  **decided** on 28 December 2026), which drops what that conversation waits for. Those buttons stand
+  in the list of tabs, where ARIA allows only tabs; this is accepted and was not tried with a screen
+  reader. It follows the ARIA tabs pattern: the arrows, Home and End move between the
   tabs, Delete closes one. Each tab has its own history, typed question and event asked about. An
   answer lands in its own tab, which says "thinking", "answer ready" or "no answer", and a screen
   reader is told which conversation it is; it changes the list as it
@@ -181,10 +183,9 @@ As in Grants Assistant:
 
 - Without a key the opened panel shows the form at once, so that the visitor knows before typing that
   a key is needed. A question that is sent without one is kept.
-- A password field, a link to Google AI Studio, and a box that must be ticked: "I am 18 or older. If
-  I am in the EU, the EEA, Switzerland or the United Kingdom, my key belongs to a Google project with
-  billing turned on, because Google's terms ask for that there. Google may then charge me for what I
-  use." The site cannot check this.
+- A password field, a link to Google AI Studio, and a box that must be ticked: "I am 18 or older. In
+  the EU, EEA, Switzerland or UK, my key's Google project has billing on, as Google's terms require;
+  Google may charge me." The site cannot check this.
 - While the site shares its address (`github.io`, or under a path), the key is only in the memory of
   the open page and is gone after a reload. On an address of its own it is kept for the tab, or on
   the device if the visitor asks.

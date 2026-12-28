@@ -315,7 +315,8 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     const count = chat.tabs.length;
     const at = chat.tabs.findIndex(({ id }) => id === chat.active);
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: count - 1 }[event.key];
-    if (to === undefined && event.key !== "Delete") return;
+    // Delete is of a tab: on the button that closes another one it would close the shown one.
+    if (to === undefined && (event.key !== "Delete" || !(event.target as Element).matches('[role="tab"]'))) return;
     event.preventDefault();
     if (to === undefined) return closeTab(chat.active);
     move(() => chat.select(chat.tabs[(to + count) % count]!.id));
@@ -469,7 +470,8 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
                   aria-keyshortcuts="Delete"
                   tabIndex={id === chat.active ? 0 : -1}
                   title={title}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 self-stretch rounded-(--round) pl-3"
+                  // The ring of the focus is drawn inside: the strip scrolls and would cut it off.
+                  className="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 self-stretch rounded-(--round) pl-3 focus-visible:-outline-offset-2"
                   onClick={() => move(() => chat.select(id))}
                 >
                   <span className="truncate">{title}</span>
@@ -488,7 +490,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
                 </button>
                 <button
                   type="button"
-                  className="flex w-9 shrink-0 cursor-pointer items-center justify-center self-stretch rounded-(--round)"
+                  className="flex w-9 shrink-0 cursor-pointer items-center justify-center self-stretch rounded-(--round) focus-visible:-outline-offset-2"
                   aria-label={`Close conversation: ${title}`}
                   title="Close conversation"
                   // As with the tabs: only that of the shown one is a stop of the Tab key.

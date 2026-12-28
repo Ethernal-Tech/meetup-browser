@@ -537,6 +537,14 @@ test("an answer in another conversation is told by what it is", async ({ page })
   second.release(said("Two."));
   await expect(tab(page, "second")).toHaveAccessibleName(/^second ?, answer ready$/);
   await expect(live).toHaveText("An answer is ready in another conversation (2: second).");
+  // Closing the newest one does not tell of an older answer again.
+  await closeOf(page, "second").click();
+  await expect(live).toBeEmpty();
+
+  // Delete closes the shown conversation only from a tab, not from the button of another.
+  await closeOf(page, "first").focus();
+  await page.keyboard.press("Delete");
+  await expect(tabs(page)).toHaveCount(2);
 });
 
 test("the button covers nothing", async ({ page }) => {

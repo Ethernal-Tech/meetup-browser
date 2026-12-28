@@ -92,7 +92,12 @@ export function useChat(list: {
 }) {
   const key = useKey();
   /** The tabs, and the one that is shown. In memory alone, as the key is. */
-  const [state, setState] = useState(() => ({ tabs: [started(1)] as readonly Conversation[], active: 1 }));
+  const [state, setState] = useState(() => ({
+    tabs: [started(1)] as readonly Conversation[],
+    active: 1,
+    /** The count of the last answer that came and was not looked at. */
+    newest: 0,
+  }));
   const [isOpen, setOpen] = useState(false);
   /** Whether "About you" is open, and what is typed there and not saved. */
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -214,10 +219,12 @@ export function useChat(list: {
     const unkeyed = !answer.ok && answer.reason === "key";
     // Not a key that was saved since the request went out.
     if (unkeyed && currentKey() === key) forgetKey();
+    const unseen = !now.current.isOpen || kept.current.active !== tab ? ++arrivals.current : 0;
+    if (unseen) keep({ ...kept.current, newest: unseen });
     edit(tab, {
       turns: tabOf(tab).turns.map((turn) => (turn.id === id ? { ...turn, ...outcome } : turn)),
       pending: unkeyed && !currentKey() ? { asked, extra } : null,
-      unseen: !now.current.isOpen || kept.current.active !== tab ? ++arrivals.current : 0,
+      unseen,
     });
   }
 
@@ -278,7 +285,11 @@ export function useChat(list: {
       unseen: tab.unseen > 0,
       failed: failedLast(tab),
     })),
-    news: latest ? { id: latest.id, title: titleOf(latest), failed: failedLast(latest) } : null,
+    // Only the newest arrival is news: an older one is not told again when that is looked at or closed.
+    news:
+      latest && latest.unseen === state.newest
+        ? { id: latest.id, title: titleOf(latest), failed: failedLast(latest) }
+        : null,
     /** Whether a conversation has an answer, or waits for one, that may repeat what was sent. */
     answers: state.tabs.some((tab) => tab.turns.some((turn) => turn.reply || waiting(turn))),
     active: state.active,
@@ -290,7 +301,7 @@ export function useChat(list: {
       drop(id);
       const at = tabs.findIndex((tab) => tab.id === id);
       const rest = tabs.filter((tab) => tab.id !== id);
-      keep({ tabs: rest, active });
+      keep({ ...kept.current, tabs: rest, active });
       if (active === id) select(rest[Math.min(at, rest.length - 1)]!.id);
     },
     turns,
@@ -345,7 +356,7 @@ export function useChat(list: {
       const { turns, pending, draft, about } = activeTab();
       if (turns.length === 0 && !pending && !draft && !about) return;
       const id = ++lastTab.current;
-      keep({ tabs: [...kept.current.tabs, started(id)], active: id });
+      keep({ ...kept.current, tabs: [...kept.current.tabs, started(id)], active: id });
     },
     removeKey() {
       for (const { id } of kept.current.tabs) {
