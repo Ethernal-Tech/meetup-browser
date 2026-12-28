@@ -4,13 +4,14 @@ import { hasDetails } from "@/lib/events/details";
 import { formatNames, kindNames, labelOf, priceNames, sortWords, sourceName } from "@/lib/events/labels";
 import { worthReading } from "@/lib/events/description";
 import { linkOf } from "@/lib/events/link";
-import { onNow, placeText, whenText } from "@/lib/events/list";
+import { idsOf, onNow, placeText, whenText } from "@/lib/events/list";
 import { mapsUrl } from "@/lib/events/maps";
 import { columns, descendingByDefault, sorts, type Column, type Query, type Sort } from "@/lib/events/query";
 import { topics } from "@/lib/events/topics";
 import type { MergedEvent } from "@/lib/events/types";
 import { ColumnMenu } from "./column-menu";
 import { columnNames, partsOf, type Filtering } from "./filter-groups";
+import { StarButton } from "./star-button";
 
 const sortNames: Record<Sort, string> = { ...columnNames, language: "Language" };
 
@@ -96,9 +97,14 @@ export function EventTable({
   events,
   filtering,
   priced,
+  saved,
+  star,
 }: {
   events: MergedEvent[];
   filtering: Filtering;
+  /** The ids of the saved events. */
+  saved: ReadonlySet<string>;
+  star: (event: MergedEvent) => void;
   /** Whether any event states a price; a column of dashes says nothing. */
   priced: boolean;
 }) {
@@ -132,7 +138,7 @@ export function EventTable({
 
       <table className="w-full border-collapse text-left max-xl:block xl:table-fixed xl:text-sm">
         <caption className="sr-only">
-          {query.pick.length > 0 ? "Picked events" : query.past ? "Past events" : "Events to come"}
+          {query.saved ? "My list" : query.pick.length > 0 ? "Picked events" : query.past ? "Past events" : "Events to come"}
         </caption>
         <thead className="max-xl:hidden">
           <tr>
@@ -177,6 +183,11 @@ export function EventTable({
                 {onNow(event, clock) && <span className="block text-sm font-semibold">On now</span>}
               </Cell>
               <td className="align-top break-words max-xl:order-first xl:px-2 xl:py-3">
+                <StarButton
+                  title={event.title}
+                  saved={idsOf(event).some((id) => saved.has(id))}
+                  onClick={() => star(event)}
+                />
                 <a
                   href={linkOf(event.url)}
                   target="_blank"

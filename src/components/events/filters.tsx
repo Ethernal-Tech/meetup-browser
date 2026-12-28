@@ -21,26 +21,30 @@ export function Filters({
   priced,
   found,
   focusCount,
+  kept,
 }: {
   filtering: Filtering;
   priced: boolean;
   found: number | null;
+  /** How many saved events there are, `undefined` while that is not known, or `null` when none is saved. */
+  kept: number | null | undefined;
   /** What was pressed goes away, so the focus moves to how many events there are now. */
   focusCount: () => void;
 }) {
   const { query, change } = filtering;
   const [shown, setShown] = useState(false);
-  const viewing = query.pick.length > 0;
+  const viewing = query.pick.length > 0 || query.saved;
 
   // A chip for each choice. The tabs and the search show their own.
   const chips = [
     ...chosenFilters(query)
-      .filter(({ of }) => of !== "kind" && of !== "text")
+      // The chip of "My list" stands beside the count, so that the table starts no lower.
+      .filter(({ of }) => of !== "kind" && of !== "text" && of !== "saved")
       // How many of the picks there are, once it is known.
       .map((chip) => (chip.of === "pick" && found !== null ? { ...chip, label: `${chip.label} (${found})` } : chip)),
     ...(query.past && !viewing ? [{ label: "Past events", next: listChange(false) }] : []),
   ];
-  const filtered = chips.length > 0 || query.kind || query.text;
+  const filtered = !query.saved && (chips.length > 0 || query.kind || query.text);
   // What is above the count goes first, then the focus moves to where the count now is.
   const clear = () => {
     flushSync(() => change(clearedQuery(query)));
@@ -64,6 +68,16 @@ export function Filters({
             </button>
           ))}
         </div>
+        {(kept !== null || query.saved) && (
+          <button
+            type="button"
+            className={`chip ${query.saved ? "chip-on" : ""}`}
+            aria-pressed={query.saved}
+            onClick={() => change({ saved: !query.saved })}
+          >
+            My list{kept !== null && kept !== undefined && ` (${kept})`}
+          </button>
+        )}
         <input
           type="search"
           className="field min-w-0 flex-1 basis-64"

@@ -107,11 +107,11 @@ test("only a filter leaves the views", () => {
     { to: null },
     { past: false },
   ];
-  for (const next of filters) expect(viewsLeft(next)).toEqual({ ...next, pick: [] });
+  for (const next of filters) expect(viewsLeft(next)).toEqual({ ...next, pick: [], saved: false });
   for (const next of [{ sort: "title" }, { descending: true }, { page: 2 }, { size: 50 }] as Partial<Query>[]) {
     expect(viewsLeft(next)).toEqual(next);
   }
-  expect(viewsLeft({ kind: "meetup", pick: ["a"] })).toEqual({ kind: "meetup", pick: ["a"] });
+  expect(viewsLeft({ kind: "meetup", pick: ["a"] })).toEqual({ kind: "meetup", pick: ["a"], saved: false });
   expect(clearedQuery({ ...defaultQuery, pick: ["a"] }).pick).toEqual([]);
 });
 
@@ -147,4 +147,15 @@ test("a change closes the panel, and opening one keeps the page", () => {
   expect(changedQuery(open, { page: 2 })).toMatchObject({ open: null, page: 2 });
   expect(changedQuery(open, { open: null })).toMatchObject({ open: null, page: 3 });
   expect(changedQuery(parse("page=3"), { open: "owasp-0123456789ab" })).toMatchObject({ open: "owasp-0123456789ab", page: 3 });
+});
+
+test("the saved events are a view, and each view leaves the other", () => {
+  expect(parse("saved=1").saved).toBe(true);
+  expect(parse("saved=yes").saved).toBe(false);
+  expect(toSearch(parse("saved=1&sort=title"))).toBe("?sort=title&saved=1");
+  expect(parse("saved=1&pick=a")).toMatchObject({ saved: false, pick: ["a"] });
+  expect(viewsLeft({ saved: true })).toEqual({ saved: true, pick: [] });
+  expect(viewsLeft({ pick: ["a"] })).toEqual({ pick: ["a"], saved: false });
+  expect(viewsLeft({ saved: false })).toEqual({ saved: false });
+  expect(clearedQuery({ ...defaultQuery, saved: true }).saved).toBe(false);
 });

@@ -23,6 +23,7 @@ export default function Privacy() {
           <li>the question, and the earlier questions and answers of the conversation;</li>
           <li>the list of upcoming events of this site;</li>
           <li>the filters that are on, and which picked events the list shows;</li>
+          <li>which upcoming events you saved to “My list”, if you did;</li>
           <li>what you saved under “About you”, if you did;</li>
           <li>today&apos;s date, and the rules that the AI is given;</li>
           <li>the name of the model that answers.</li>
@@ -72,6 +73,11 @@ export default function Privacy() {
           What you save under “About you” is kept in this browser, on your device, also after you close the page. “Forget”
           there removes it. Earlier answers may still repeat it until you start a new conversation. A browser that refuses
           to keep it holds it only while the page is open.
+        </p>
+
+        <p>
+          The events that you save with a star, “My list”, are kept in this browser, on your device, also after you close
+          the page. Remove the star to forget one. A calendar file is made in your browser and sent nowhere.
         </p>
 
         <p className="mt-4">

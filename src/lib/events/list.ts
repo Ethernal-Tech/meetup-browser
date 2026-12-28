@@ -215,18 +215,26 @@ function keyOf(event: MergedEvent, column: Sort, zone: string): string | null {
 
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
-/** The picked events, to come and over alike. */
-function picked(ids: readonly string[]): (event: MergedEvent) => boolean {
-  const wanted = new Set(ids);
-  return (event) => idsOf(event).some((id) => wanted.has(id));
+/** The events that are found by one of the ids, to come and over alike. */
+const among = (ids: ReadonlySet<string>) => (event: MergedEvent) => idsOf(event).some((id) => ids.has(id));
+
+/** What the list holds: a view of saved or picked events, or else what the filters leave. */
+function holds(query: Query, clock: Clock, saved: ReadonlySet<string>): (event: MergedEvent) => boolean {
+  if (query.saved) return among(saved);
+  return query.pick.length > 0 ? among(new Set(query.pick)) : matcher(query, clock);
 }
 
-/** The picked events, or else what the filters leave, in the order of the query. */
-export function listOf(events: readonly MergedEvent[], query: Query, clock: Clock): MergedEvent[] {
+/** The events of the list, in the order of the query. */
+export function listOf(
+  events: readonly MergedEvent[],
+  query: Query,
+  clock: Clock,
+  saved: ReadonlySet<string> = new Set(),
+): MergedEvent[] {
   const direction = query.descending ? -1 : 1;
   const compare = query.sort === "date" ? (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0) : collator.compare;
   return events
-    .filter(query.pick.length > 0 ? picked(query.pick) : matcher(query, clock))
+    .filter(holds(query, clock, saved))
     .map((event) => ({ event, key: keyOf(event, query.sort, clock.zone), date: keyOf(event, "date", clock.zone)! }))
     .sort((a, b) => {
       // What is not stated is last, in both directions.
@@ -309,7 +317,7 @@ export function placeOptions(events: readonly MergedEvent[], query: Query, clock
 }
 
 export interface Chosen {
-  of: "kind" | "text" | Facet | "where" | "when" | "from" | "to" | "pick";
+  of: "kind" | "text" | Facet | "where" | "when" | "from" | "to" | "pick" | "saved";
   value: string;
   label: string;
   /** What takes it off. */
@@ -322,7 +330,11 @@ export function chosenFilters(query: Query): Chosen[] {
   const add = (of: Chosen["of"], value: string, label: string, next: Partial<Query>) =>
     chosen.push({ of, value, label, next });
 
-  // The other filters do not apply to picks, so none of them narrows the list.
+  // The other filters do not apply to a view, so none of them narrows the list.
+  if (query.saved) {
+    add("saved", "", "My list", { saved: false });
+    return chosen;
+  }
   if (query.pick.length > 0) {
     add("pick", "", "AI picks", { pick: [] });
     return chosen;
@@ -355,7 +367,12 @@ function filterOf({ of }: Chosen): Facet | null {
  * Each chosen filter, with what takes it off and how many events that would give. An address can name
  * hundreds of values, so the values of one filter are counted in one pass over the events.
  */
-export function removals(events: readonly MergedEvent[], query: Query, clock: Clock) {
+export function removals(
+  events: readonly MergedEvent[],
+  query: Query,
+  clock: Clock,
+  saved: ReadonlySet<string> = new Set(),
+) {
   const chosen = chosenFilters(query);
   const keyOf = (of: string, value: string) => `${of} ${value}`;
   const counted = new Map<string, number>();
@@ -395,7 +412,7 @@ export function removals(events: readonly MergedEvent[], query: Query, clock: Cl
     label,
     next,
     // Only counted: sorting for each would be felt.
-    count: counted.get(keyOf(of, value)) ?? events.filter(matcher({ ...query, ...next }, clock)).length,
+    count: counted.get(keyOf(of, value)) ?? events.filter(holds({ ...query, ...next }, clock, saved)).length,
   }));
 }
 

@@ -355,3 +355,12 @@ test("picks pass hidden topics and the past switch", () => {
   expect(found(`${picks}&sort=title`)).toEqual(["cooking", "gone", "nis"]);
   expect(found(`${picks}&sort=title&dir=desc`)).toEqual(["nis", "gone", "cooking"]);
 });
+
+test("the saved events are listed, to come and over, whatever the filters say", () => {
+  const saved = new Set(["gone", "ai", "lost"]);
+  const query = parseQuery(new URLSearchParams("saved=1&text=zzz"));
+  expect(listOf(events, query, clock, saved).map(({ id }) => id)).toEqual(["gone", "ai"]);
+  expect(listOf(events, query, clock)).toEqual([]);
+  expect(chosenFilters(query).map(({ label }) => label)).toEqual(["My list"]);
+  expect(removals(events, query, clock, saved).map(({ count }) => count)).toEqual([0]);
+});

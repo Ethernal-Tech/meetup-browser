@@ -42,6 +42,8 @@ export interface Query {
   size: (typeof pageSizes)[number];
   /** Ids of picked events. While there are some, they are the list, and no filter applies. */
   pick: string[];
+  /** The events that the visitor keeps are the list, and no filter applies. */
+  saved: boolean;
   /** The id of the event whose panel is open. */
   open: string | null;
 }
@@ -60,6 +62,7 @@ export const defaultQuery: Query = {
   page: 1,
   size: 25,
   pick: [],
+  saved: false,
   open: null,
 };
 
@@ -108,6 +111,8 @@ export function parseQuery(params: URLSearchParams): Query {
     page: /^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1,
     size: pageSizes.find((size) => String(size) === params.get("size")) ?? 25,
     pick: [...new Set(params.getAll("pick").filter((id) => eventId.test(id)))].slice(0, mostPicks),
+    // An address that names both was made by hand: the picks are shown.
+    saved: params.get("saved") === "1" && !params.getAll("pick").some((id) => eventId.test(id)),
     open: openId.test(open) ? open : null,
   };
 }
@@ -131,6 +136,7 @@ export function toSearch(query: Query): string {
   if (query.page > 1) params.set("page", String(query.page));
   if (query.size !== 25) params.set("size", String(query.size));
   for (const id of query.pick) params.append("pick", id);
+  if (query.saved) params.set("saved", "1");
   set("event", query.open);
   return params.size ? `?${params}` : "";
 }
@@ -159,7 +165,10 @@ export function clearedQuery({ sort, descending, size, past }: Query): Query {
 /** What narrows the list. The order and the pages do not. */
 const filtering = ["kind", "text", "selected", "where", "when", "from", "to", "past"] as const;
 
-/** A change of a filter leaves the views too, unless it says what is picked. */
+/** A change of a filter leaves the views too, unless it says what is shown, and each view the other. */
 export function viewsLeft(next: Partial<Query>): Partial<Query> {
-  return !next.pick && filtering.some((name) => name in next) ? { ...next, pick: [] } : next;
+  if (next.pick?.length) return { ...next, saved: false };
+  if (next.saved) return { ...next, pick: [] };
+  const says = "pick" in next || "saved" in next;
+  return !says && filtering.some((name) => name in next) ? { ...next, pick: [], saved: false } : next;
 }
