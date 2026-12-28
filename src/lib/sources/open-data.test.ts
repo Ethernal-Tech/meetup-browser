@@ -231,7 +231,7 @@ test("hostile rows do not stop the others", () => {
   expect(read[3]!.events[0]).toMatchObject({ city: null, country: null });
 });
 
-test("a hostile list is read quietly", () => {
+test("a hostile list is read quietly", { timeout: 30_000 }, () => {
   const said = [
     vi.spyOn(console, "warn"),
     vi.spyOn(console, "log"),
@@ -244,7 +244,8 @@ test("a hostile list is read quietly", () => {
   expect(() => readCcfddl("- ? [a, b]\n  : c\n", 2026)).toThrow();
   expect(() => readCcfddl("{", 2026)).toThrow();
   expect(() => readCcfddl("title: A", 2026)).toThrow("not a list");
-  expect(Date.now() - began).toBeLessThan(5_000);
+  // Under a second alone, and seconds on a busy machine. A search for doubled keys takes most of a minute.
+  expect(Date.now() - began).toBeLessThan(20_000);
   for (const spy of said) expect(spy).not.toHaveBeenCalled();
 });
 

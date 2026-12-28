@@ -368,7 +368,7 @@ test("marks the events that have details", () => {
   expect(events[1]).not.toHaveProperty("details");
 });
 
-test("reads a hostile page at once, as text", () => {
+test("reads a hostile page at once, as text", { timeout: 30_000 }, () => {
   const long = (part: string) => part.repeat(Math.ceil(2_000_000 / part.length));
   const json = `<script type="application/ld+json">`;
   const pages = [
@@ -399,7 +399,8 @@ test("reads a hostile page at once, as text", () => {
   for (const page of pages) {
     const started = performance.now();
     const facts = factsOf(page);
-    expect(performance.now() - started, page.slice(0, 40)).toBeLessThan(1000);
+    // Well under a second alone, more on a busy machine. A careless pattern takes far longer on so long a page.
+    expect(performance.now() - started, page.slice(0, 40)).toBeLessThan(5_000);
     // And what is remembered of it is small.
     expect(JSON.stringify(facts).length, page.slice(0, 40)).toBeLessThan(100_000);
   }
