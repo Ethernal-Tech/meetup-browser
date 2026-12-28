@@ -1,9 +1,10 @@
-# Meetup Browser
+# Ascent
 
-Browse meetups and conferences on software, AI, blockchain, security, marketing, sales and startups,
-and ask AI about them with your own Gemini key.
+Events and books to grow. Browse meetups and conferences on software, AI, blockchain, security,
+marketing, sales and startups, ask AI about them with your own Gemini key, and find free books on the
+same topics. The site has two tabs, "Events" and "Library".
 
-The list has a tab for meetups and one for conferences, filters with counts in the column headers (in one panel on narrower screens), search, sorting and pages.
+The list of events has a tab for meetups and one for conferences, filters with counts in the column headers (in one panel on narrower screens), search, sorting and pages.
 What it shows stands in the address, so that it can be shared. Times are in the visitor's zone.
 
 "Details" under an event opens a panel with what the site knows about it, at the side of a wide screen
@@ -38,6 +39,28 @@ of the open page. The page `/privacy/` of the site says it all.
 
 [docs/chatbot-questions.md](docs/chatbot-questions.md) has questions to try it with.
 
+## Library
+
+The tab "Library" lists complete books that are free to read, on the topics of the events. A search
+over titles and authors, filters by topic and by format (PDF, eBook, read online), sorting by rating,
+year or title, and pages of 25 stand in the address, so that they can be shared. Each book links to
+where it is published: no book file and no cover is downloaded or kept here. "Report this book" opens
+an issue with its id.
+
+The books are from three sources:
+
+- [Open Textbook Library](https://open.umn.edu/opentextbooks/),
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+- [OpenStax](https://openstax.org/), where each book has its own licence,
+- [Free Programming Books](https://github.com/EbookFoundation/free-programming-books),
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+`npm run books` reads them and remembers the books in `.books/`, and `npm run data` then writes
+`public/data/books.json` from that folder without asking a source. The textbook library asks for 120
+seconds between two requests, so a run reads at most 25 of its pages and can take most of an hour
+(`BOOKS_PAGES=2 npm run books` reads two). `.github/workflows/books.yml` runs it once a day, and
+[docs/sources.md](docs/sources.md) says what is taken and how a book is removed.
+
 ## Run it on your computer
 
 You need Node.js 22.
@@ -53,7 +76,8 @@ npm run dev    # http://localhost:3100
 | `npm run e2e` | Tests in a real browser, which answer for Google themselves. First: `npx playwright install chromium`. |
 | `npm run typecheck`, `npm run lint` | Checks of the code. |
 | `npm run sources:check` | Reads every source and shows what it gives today. It changes nothing. |
-| `npm run data` | Reads every source and the pages of organizers, and writes `public/data/events.json`, `past.json` and `details.json`. |
+| `npm run data` | Reads every source of events and the pages of organizers, and writes `public/data/events.json`, `past.json` and `details.json`, and `books.json` from `.books/`. |
+| `npm run books` | Reads the next part of the books into `.books/`. See [Library](#library). |
 | `npm run build` | Writes the site to `out/`. Set `NEXT_PUBLIC_SITE_URL` to its address, and `NEXT_PUBLIC_BASE_PATH=/name` when it is not at the root of that. |
 
 `.github/workflows/site.yml` checks every pull request, publishes `main`, and reads the sources anew

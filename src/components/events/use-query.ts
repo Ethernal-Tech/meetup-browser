@@ -2,9 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { changedQuery, defaultQuery, parseQuery, toSearch, viewsLeft, type Query } from "@/lib/events/query";
+import { basePath } from "@/lib/site";
 
+// Next writes the address of a page that a `Link` leads to only after it has rendered it once, so
+// until then the address is that of the page that was left.
 const fromAddress = () =>
-  typeof window === "undefined" ? defaultQuery : parseQuery(new URLSearchParams(window.location.search));
+  typeof window === "undefined" || window.location.pathname !== `${basePath}/`
+    ? defaultQuery
+    : parseQuery(new URLSearchParams(window.location.search));
 
 /**
  * What the list shows. It stands in the address too, so that it can be shared, but the fields read it

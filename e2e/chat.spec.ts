@@ -930,7 +930,7 @@ for (const width of [1280, 390]) {
     await page.goto("./");
     const there = async () => {
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Meetups and conferences");
-      await expect(page.getByText("Find meetups and conferences on technology")).toBeVisible();
+      await expect(page.getByText("Events and books to grow.")).toBeVisible();
       await expect(opener(page)).toBeVisible();
     };
     await expect(count(page)).toHaveText("Loading events…");
