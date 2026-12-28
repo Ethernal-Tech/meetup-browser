@@ -1,10 +1,11 @@
 "use client";
 
+import { Robot } from "@/components/chat/ask-button";
 import { hasDetails } from "@/lib/events/details";
 import { formatNames, kindNames, labelOf, priceNames, sortWords, sourceName } from "@/lib/events/labels";
 import { worthReading } from "@/lib/events/description";
 import { linkOf } from "@/lib/events/link";
-import { idsOf, onNow, placeText, whenText } from "@/lib/events/list";
+import { idsOf, localDay, onNow, placeText, whenText } from "@/lib/events/list";
 import { mapsUrl } from "@/lib/events/maps";
 import { columns, descendingByDefault, sorts, type Column, type Query, type Sort } from "@/lib/events/query";
 import { topics } from "@/lib/events/topics";
@@ -108,7 +109,7 @@ export function EventTable({
   /** Whether any event states a price; a column of dashes says nothing. */
   priced: boolean;
 }) {
-  const { query, clock, change } = filtering;
+  const { query, clock, change, askAbout } = filtering;
   const shown = columns.filter((column) => column !== "price" || priced);
 
   return (
@@ -188,6 +189,18 @@ export function EventTable({
                   saved={idsOf(event).some((id) => saved.has(id))}
                   onClick={() => star(event)}
                 />
+                {/* Not on an event that is over: the chat has the upcoming ones only. */}
+                {askAbout && localDay(event.endsAt ?? event.startsAt, clock.zone) >= clock.today && (
+                  <button
+                    type="button"
+                    className="chip chip-icon float-right ml-2"
+                    aria-label={`Ask AI about ${event.title}`}
+                    title={`Ask AI about ${event.title}`}
+                    onClick={() => askAbout(event)}
+                  >
+                    <Robot size={20} />
+                  </button>
+                )}
                 <a
                   href={linkOf(event.url)}
                   target="_blank"

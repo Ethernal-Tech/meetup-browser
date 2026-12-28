@@ -5,13 +5,13 @@ import { createPortal } from "react-dom";
 import { Busy } from "./busy";
 import type { Chat } from "./use-chat";
 
-/** The head of a robot. */
-const Robot = () => (
+/** The head of a robot, which marks the ways into the chat. */
+export const Robot = ({ size = 28 }: { size?: number }) => (
   <svg
     aria-hidden
     viewBox="0 0 24 24"
-    width="28"
-    height="28"
+    width={size}
+    height={size}
     className="shrink-0"
     fill="none"
     stroke="currentColor"

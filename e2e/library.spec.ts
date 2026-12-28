@@ -238,7 +238,7 @@ test("switches between events and books", async ({ page }) => {
   await tab(page, "Events").click();
   await expect(eventTitles(page)).toHaveText(allEvents);
   await expect(page).toHaveURL(/meetup-browser\/$/);
-  await expect(page.getByRole("button", { name: "Ask AI" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
 
   await page.goBack();
   await expect(titles(page)).toHaveText(["Machine learning basics"]);

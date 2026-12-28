@@ -69,6 +69,8 @@ export function useChat(list: {
   const [aboutDraft, setAboutDraft] = useState<string | null>(null);
   /** In memory alone, as the conversation is. */
   const [model, setModel] = useState<ChatModel>(everydayModel);
+  /** The event that the next questions are about: an object of its own for each press of its button. */
+  const [about, setAbout] = useState<{ id: string; title: string } | null>(null);
 
   // The turns as they are now, also before the page has shown them.
   const kept = useRef<readonly Turn[]>([]);
@@ -175,8 +177,8 @@ export function useChat(list: {
     setUnseen(false);
   }
 
-  /** `false` when the question is not taken, so that its field keeps it. */
-  function send(question: string, extra?: Extra): boolean {
+  /** Sends a question with what it was asked with, and nothing added. */
+  function dispatch(question: string, extra?: Extra): boolean {
     const asked = question.trim();
     if ((!asked && !extra?.audio) || running.current || !now.current.events) return false;
     open();
@@ -185,6 +187,10 @@ export function useChat(list: {
     else setPending({ asked, extra });
     return true;
   }
+
+  /** `false` when the question is not taken, so that its field keeps it. */
+  const send = (question: string, extra?: Extra) =>
+    dispatch(question, about ? { about: about.id, ...extra } : extra);
 
   function stop() {
     if (!running.current) return;
@@ -217,6 +223,17 @@ export function useChat(list: {
     model,
     setModel,
     send,
+    about,
+    /** Opens the panel about one event. Nothing is sent by this. */
+    askAbout({ id, title }: MergedEvent) {
+      setAbout({ id, title });
+      open();
+    },
+    dropAbout() {
+      setAbout(null);
+      // A question that still waits for the key goes without the event too.
+      setPending((waits) => waits && { ...waits, extra: { ...waits.extra, about: undefined } });
+    },
     stop,
     open,
     close: () => setOpen(false),
@@ -225,18 +242,19 @@ export function useChat(list: {
       if (!pending) return;
       // What the old key was refused for is asked again, not a second time beside it.
       if (refused(kept.current.at(-1))) keep(kept.current.slice(0, -1));
-      send(pending.asked, pending.extra);
+      dispatch(pending.asked, pending.extra);
     },
     /** Asks a question again that had no answer. Only the visitor does this. */
     again(turn: Turn) {
       if (running.current) return;
       keep(kept.current.filter(({ id }) => id !== turn.id));
-      send(turn.asked, turn.extra);
+      dispatch(turn.asked, turn.extra);
     },
     newConversation() {
       drop();
       keep([]);
       mark.current = null;
+      setAbout(null);
       setPending(null);
       setDraft("");
       setUnseen(false);
