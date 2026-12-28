@@ -113,6 +113,8 @@ floating button, which takes no row.
   not to let the browser save it, stand behind "More"; the box
   of age and billing is always shown. So is one line above "Save the key": with a free key people at
   Google may read or hear what is asked, with the same regional exception as behind "More".
+  With the advice out of sight, a visitor may let the browser keep the key, and on a shared address
+  another site there could then be offered it. This is accepted, for a shorter form.
 - **Decided.** From 1024 px of window width the panel lies over the right side of the list, which can
   still be used. From 1700 px there is room, and the page leaves the panel its own space, so nothing
   is covered. Below 1024 px it fills the screen. The list keeps its form at every width.

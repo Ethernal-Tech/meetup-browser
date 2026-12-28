@@ -357,6 +357,8 @@ test("the form of the key is short and ends with its button", async ({ page }) =
   // What is not needed to decide stands behind "More".
   await expect(form).not.toContainText("To ask, you need");
   await expect(form.getByText(declineSaving)).toBeHidden();
+  // Closed, it still describes the field to a screen reader.
+  await expect(keyField(page)).toHaveAccessibleDescription(declineSaving);
   // The button stands at the right edge of the form.
   const [outer, save] = [await boxOf(form), await boxOf(inPanel(page, "Save the key"))];
   expect(outer.x + outer.width - (save.x + save.width)).toBeLessThanOrEqual(14);
