@@ -65,16 +65,16 @@ Rules of the calendar (`calendarOf`), a fixed format after RFC 5545:
 
 ## Steps
 
-- [ ] **Step 1: Write the failing tests** of the table. Add the new modules with their signatures,
+- [x] **Step 1: Write the failing tests** of the table. Add the new modules with their signatures,
   so that `npm run build` passes.
-- [ ] **Step 2: See them fail.** `npm test; npx playwright test e2e/list.spec.ts`. Expected: the build
+- [x] **Step 2: See them fail.** `npm test; npx playwright test e2e/list.spec.ts`. Expected: the build
   passes and each new test fails on its own assertion.
-- [ ] **Step 3: Implement** `saved.ts`, `calendar.ts` and the `saved` view in `query.ts`, `list.ts`.
-- [ ] **Step 4: Implement** the star, "My list", the calendar buttons, and pass saved ids to
+- [x] **Step 3: Implement** `saved.ts`, `calendar.ts` and the `saved` view in `query.ts`, `list.ts`.
+- [x] **Step 4: Implement** the star, "My list", the calendar buttons, and pass saved ids to
   `askChat`. Name the saved list in `/privacy/`.
-- [ ] **Step 5: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
+- [x] **Step 5: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
   Expected: all pass, also `the table starts high`.
-- [ ] **Step 6: Commit.**
+- [x] **Step 6: Commit.**
 
   ```bash
   git add src e2e/list.spec.ts

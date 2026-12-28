@@ -36,8 +36,8 @@ export function useQuery(): [Query, (next: Partial<Query>, replace?: boolean) =>
       const changed = changedQuery(before, viewsLeft(next));
       latest.current = changed;
       setQuery(changed);
-      // Back returns to the picks, also from a field that replaces.
-      const left = before.pick.length > 0 && changed.pick.length === 0;
+      // Back returns to a view, also from a field that replaces.
+      const left = (before.pick.length > 0 && changed.pick.length === 0) || (before.saved && !changed.saved);
       const how = replace && !left ? "replaceState" : "pushState";
       // A step that opens a panel is marked, so that closing the panel can take it back.
       const state = next.open ? { panel: true } : null;

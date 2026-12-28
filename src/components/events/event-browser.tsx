@@ -3,11 +3,14 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { AskButton } from "@/components/chat/ask-button";
-import { PageButton } from "@/components/icons";
+import { CloseIcon, PageButton } from "@/components/icons";
 import { ChatPanel } from "@/components/chat/chat-panel";
 import { useChat } from "@/components/chat/use-chat";
 import { dayOf, idsOf, listOf, pageOf, removals, written, type Clock } from "@/lib/events/list";
 import { clearedQuery, dateProblem, listChange, notStated, pageSizes, type Query } from "@/lib/events/query";
+import type { MergedEvent } from "@/lib/events/types";
+import { savedIds, toggleSaved, useSaved } from "@/lib/saved";
+import { CalendarButton } from "./calendar-button";
 import { OpenedEvent } from "./details-panel";
 import { EventTable } from "./event-table";
 import { eventsCount } from "./filter-groups";
@@ -23,16 +26,28 @@ import { useQuery } from "./use-query";
 export function EventBrowser({ children }: { children: ReactNode }) {
   const [query, change, close] = useQuery();
   const [upcoming, retryUpcoming] = useEvents("events", true);
-  const viewing = query.pick.length > 0;
+  const picking = query.pick.length > 0;
+  const viewing = picking || query.saved;
+  const entries = useSaved();
+  const saved = useMemo(() => new Set(savedIds(entries)), [entries]);
+  /** What could not be done with a star. */
+  const [note, setNote] = useState("");
+  // A saved event that is not to come may be over, or gone.
+  const savedMissing = useMemo(() => {
+    if (upcoming.state !== "ready") return false;
+    const here = new Set(upcoming.events.flatMap(idsOf));
+    return entries.some((ids) => !ids.some((id) => here.has(id)));
+  }, [upcoming, entries]);
   // A picked event that is not to come may be over.
   const missing = useMemo(() => {
     if (upcoming.state !== "ready" || query.pick.length === 0) return false;
     const here = new Set(upcoming.events.flatMap(idsOf));
     return query.pick.some((id) => !here.has(id));
   }, [upcoming, query.pick]);
-  // Picks take the past only when it is needed, whatever the past switch says.
-  const wantsPast = viewing ? missing : query.past;
-  const [past, retryPast] = useEvents("past", wantsPast);
+  // A view takes the past only when it is needed, whatever the past switch says.
+  const listsPast = query.saved ? savedMissing : picking ? missing : query.past;
+  // The count of "My list" needs it too.
+  const [past, retryPast] = useEvents("past", listsPast || savedMissing);
   // Only in the browser is the visitor's zone known, and the page was built on another day.
   const [clock] = useState<Clock | null>(() => {
     if (typeof window === "undefined") return null;
@@ -45,7 +60,17 @@ export function EventBrowser({ children }: { children: ReactNode }) {
     if (upcoming.state !== "ready") return null;
     return (query.past || viewing) && past.state === "ready" ? [...past.events, ...upcoming.events] : upcoming.events;
   }, [upcoming, past, query.past, viewing]);
-  const found = useMemo(() => (events && clock ? listOf(events, query, clock) : null), [events, query, clock]);
+  const found = useMemo(
+    () => (events && clock ? listOf(events, query, clock, saved) : null),
+    [events, query, clock, saved],
+  );
+  // Every saved event that is in the data, once it can be known.
+  const kept = useMemo(() => {
+    if (entries.length === 0) return null;
+    if (upcoming.state !== "ready" || (savedMissing && past.state !== "ready")) return undefined;
+    const all = savedMissing && past.state === "ready" ? [...past.events, ...upcoming.events] : upcoming.events;
+    return all.filter((event) => idsOf(event).some((id) => saved.has(id))).length;
+  }, [entries, saved, upcoming, past, savedMissing]);
   const priced = useMemo(() => events?.some((event) => event.price !== "unknown") ?? false, [events]);
   // Said once, for as long as no source says any of the three.
   const bare = useMemo(
@@ -54,8 +79,8 @@ export function EventBrowser({ children }: { children: ReactNode }) {
   );
   // Counted only for a list with nothing in it.
   const ways = useMemo(
-    () => (events && clock && found?.length === 0 ? removals(events, query, clock) : []),
-    [events, clock, found, query],
+    () => (events && clock && found?.length === 0 ? removals(events, query, clock, saved) : []),
+    [events, clock, found, query, saved],
   );
   const count = useRef<HTMLParagraphElement>(null);
 
@@ -92,7 +117,7 @@ export function EventBrowser({ children }: { children: ReactNode }) {
 
   // The filters stay where they are while the past events come, and when they do not. Picks that are
   // found are listed at once; the others can still come.
-  const lacking = wantsPast && past.state !== "ready";
+  const lacking = listsPast && past.state !== "ready";
   const waiting = lacking && (!viewing || found.length === 0);
   const page = pageOf(found, query);
   const turn = (number: number) => {
@@ -105,11 +130,34 @@ export function EventBrowser({ children }: { children: ReactNode }) {
   // The days do not apply to picks.
   const problem = viewing ? null : dateProblem(query, clock.today);
   // Which list is shown is said with the count, for the others are not in sight.
-  const which = viewing ? "picked" : query.past ? "past" : "upcoming";
+  const which = query.saved ? "saved" : picking ? "picked" : query.past ? "past" : "upcoming";
+  const star = (event: MergedEvent) => {
+    // Entries that are in neither file make room, which only both files can tell.
+    const known =
+      !savedMissing || past.state === "ready"
+        ? new Set([...upcoming.events, ...(past.state === "ready" ? past.events : [])].flatMap(idsOf))
+        : undefined;
+    const done = toggleSaved(event, known);
+    // In "My list" the row goes with its star, so the focus moves on to the count.
+    if (query.saved && done !== "full") focusCount();
+    setNote(
+      done === "full"
+        ? "My list is full: it holds 200 events. Remove one to save another."
+        : done === "unkept"
+          ? "Your browser will not keep this change, so it holds only until you leave the page."
+          : "",
+    );
+  };
 
   return frame(
     <div className="flex flex-col gap-4">
-      <Filters filtering={filtering} priced={priced} found={waiting ? null : found.length} focusCount={focusCount} />
+      <Filters
+        filtering={filtering}
+        priced={priced}
+        found={waiting ? null : found.length}
+        focusCount={focusCount}
+        kept={kept}
+      />
 
       <div id="events" className="flex flex-wrap items-center justify-between gap-2 scroll-mt-4">
         {/* As high without the button as with it, so that nothing below moves when it comes back. */}
@@ -135,8 +183,31 @@ export function EventBrowser({ children }: { children: ReactNode }) {
               {query.past ? "Show upcoming events" : "Show past events"}
             </button>
           )}
+          {query.saved && !waiting && (
+            <>
+              <button
+                type="button"
+                className="chip chip-on"
+                aria-label={`Remove My list (${found.length})`}
+                title={`Remove My list (${found.length})`}
+                onClick={() => {
+                  focusCount();
+                  change({ saved: false });
+                }}
+              >
+                My list ({found.length})<span aria-hidden>✕</span>
+              </button>
+              {found.length > 0 && <CalendarButton events={found} label="Add all to calendar" />}
+            </>
+          )}
         </div>
-        {!waiting && (
+        {query.saved && (
+          <p className="text-sm text-muted">
+            Kept in this browser. Other sites of the same owner can read it.
+            {hours && ` Times are in your zone (${clock.zone}).`}
+          </p>
+        )}
+        {!waiting && !query.saved && (
           <p className="text-sm text-muted">
             {bare && page.total > 0 && <span>Venue, start time and price are on each event&apos;s page. </span>}
             {hours && `Times are in your zone (${clock.zone}). `}Updated{" "}
@@ -196,12 +267,33 @@ export function EventBrowser({ children }: { children: ReactNode }) {
       )}
 
       {/* The headers stay with nothing under them, so that their filters can be taken off. */}
-      <EventTable events={waiting ? [] : page.items} filtering={filtering} priced={priced} />
+      <EventTable
+        events={waiting ? [] : page.items}
+        filtering={filtering}
+        priced={priced}
+        saved={saved}
+        star={star}
+      />
+
+      {note && (
+        <div
+          role="alert"
+          // Above the table, wherever the pressed star is.
+          className="fixed bottom-4 left-4 z-15 flex max-w-[min(30rem,calc(100%-2rem))] items-center gap-2 rounded-(--round) border border-edge bg-surface p-3"
+        >
+          <p>{note}</p>
+          <button type="button" className="chip chip-icon" aria-label="Close" title="Close" onClick={() => setNote("")}>
+            <CloseIcon />
+          </button>
+        </div>
+      )}
 
       {!waiting && page.total === 0 && (
         <div data-testid="no-result" className="flex flex-col items-start gap-3 border border-line p-6">
           <p className="[overflow-wrap:anywhere]">
-            {query.text && !viewing
+            {query.saved
+              ? "Nothing is saved here. Press the star of an event to keep it."
+              : query.text && !viewing
               ? `Nothing matches “${query.text}” with these filters.`
               : "Nothing matches these filters."}
           </p>

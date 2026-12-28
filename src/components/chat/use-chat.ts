@@ -8,6 +8,7 @@ import type { NoAnswer } from "@/lib/ai/gemini";
 import { currentKey, forgetKey, useKey } from "@/lib/ai/key";
 import { everydayModel, type ChatModel } from "@/lib/ai/models";
 import { currentProfile } from "@/lib/profile";
+import { currentSaved, savedIds } from "@/lib/saved";
 import { idsOf, type Clock } from "@/lib/events/list";
 import { clearedQuery, toSearch, type Query } from "@/lib/events/query";
 import type { MergedEvent } from "@/lib/events/types";
@@ -132,14 +133,19 @@ export function useChat(list: {
     keep([...kept.current, { id, model, asked, extra, since: Date.now() }]);
     setPending(null);
 
+    // By the id that an event has now, not by an older one that its star keeps.
+    const stars = new Set(savedIds(currentSaved()));
+    const saved = events.filter((event) => idsOf(event).some((id) => stars.has(id))).map((event) => event.id);
+
     const answer = await askChat({
       key,
       model,
       question: asked,
       events,
       clock,
-      // Filters do not apply to picks, so none of them is on.
-      query: query.pick.length > 0 ? clearedQuery(query) : query,
+      // Filters do not apply to a view, so none of them is on.
+      query: query.pick.length > 0 || query.saved ? clearedQuery(query) : query,
+      saved,
       history,
       // The saved one, as it is now: not what is typed and not saved.
       profile: currentProfile(),
