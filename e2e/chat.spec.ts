@@ -370,7 +370,7 @@ test("the button covers nothing", async ({ page }) => {
       page.getByRole("button", { name: "Last", exact: true }),
       page.getByRole("button", { name: "Next", exact: true }),
       page.getByRole("button", { name: "Details: Talk 10" }),
-      page.getByRole("region", { name: "Sources" }).getByRole("listitem").last(),
+      page.getByRole("region", { name: "Sources" }).getByRole("heading"),
     ]) {
       expect(apart(floating, await boxOf(part))).toBe(true);
     }

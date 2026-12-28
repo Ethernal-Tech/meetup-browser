@@ -2,6 +2,7 @@
 
 // Everything the site knows about one event. The words come from others: they are only ever text.
 import { useEffect, useId, useRef } from "react";
+import { worthReading } from "@/lib/events/description";
 import { detailOf, priceText } from "@/lib/events/details";
 import { formatNames, kindNames, labelOf } from "@/lib/events/labels";
 import { linkOf } from "@/lib/events/link";
@@ -72,7 +73,8 @@ function Panel({
   }, []);
 
   const detail = event.details && details.state === "ready" ? detailOf(details.events, event.id) : {};
-  const description = event.description ?? detail.description;
+  const own = worthReading(event.description, event.title);
+  const description = own ?? worthReading(detail.description, event.title);
   const price = priceText(event, detail);
   const url = linkOf(event.url);
   const rows: [string, React.ReactNode][] = [
@@ -127,7 +129,7 @@ function Panel({
         {description && (
           <p className="whitespace-pre-line">
             {description}
-            {!event.description && fromPage}
+            {!own && fromPage}
           </p>
         )}
         {event.details && details.state === "loading" && (

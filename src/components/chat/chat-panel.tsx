@@ -18,6 +18,7 @@ import { MOST_QUESTION } from "@/lib/ai/chat";
 import { everydayModel } from "@/lib/ai/models";
 import type { MergedEvent } from "@/lib/events/types";
 import { useProfile } from "@/lib/profile";
+import { CloseIcon } from "../icons";
 import { AboutYou } from "./about-you";
 import { Busy } from "./busy";
 import { KeyForm } from "./key-form";
@@ -340,8 +341,14 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
         >
           {profiled ? "About you · saved" : "About you"}
         </button>
-        <button type="button" className="chip max-[22.5rem]:px-2" onClick={() => leave(chat.close)}>
-          Close
+        <button
+          type="button"
+          className="chip chip-icon"
+          aria-label="Close"
+          title="Close"
+          onClick={() => leave(chat.close)}
+        >
+          <CloseIcon />
         </button>
       </div>
       {chat.aboutOpen && (
@@ -383,7 +390,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
 
       <div className="border-t border-line px-4 pt-2 pb-2">
         <form onSubmit={submit}>
-          <div className="flex items-end gap-2">
+          <div className="flex gap-2">
             {/* It grows with its text where the browser can size a field so; elsewhere it stays two lines. */}
             <textarea
               ref={questionField}
@@ -399,7 +406,7 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
             {/* Only faded: a button that turns `disabled` under the focus drops it, and Esc with it. */}
             <button
               type="submit"
-              className="btn btn-primary shrink-0 aria-disabled:opacity-40 max-sm:px-3"
+              className="btn btn-primary shrink-0 justify-center aria-disabled:opacity-40 max-sm:px-3"
               aria-disabled={chat.busy || !ready}
             >
               Send
