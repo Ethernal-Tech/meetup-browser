@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { basePath, siteName } from "@/lib/site";
+import { Tabs, type Tab } from "./tabs";
 import { ThemeSwitch } from "./theme-switch";
 
 const width = "mx-auto w-full max-w-[120rem] px-4 sm:px-6 lg:px-10";
@@ -9,8 +10,11 @@ const width = "mx-auto w-full max-w-[120rem] px-4 sm:px-6 lg:px-10";
 export function Shell({
   children,
   floating = false,
+  tab,
 }: {
   children: ReactNode;
+  /** The part of the site that this page is, if it is one of the tabs. */
+  tab?: Tab;
   /** Whether a button floats at the bottom right of this page. */
   floating?: boolean;
 }) {
@@ -36,6 +40,8 @@ export function Shell({
               {siteName}
             </span>
           </Link>
+          {/* Beside the name from `sm` up; a phone has a line of their own for them. */}
+          {tab && <Tabs current={tab} className="max-sm:order-last max-sm:w-full sm:mr-auto sm:ml-4" />}
           <ThemeSwitch />
         </div>
       </header>
@@ -47,7 +53,8 @@ export function Shell({
       <footer className="mt-16 border-t border-line text-sm text-muted">
         {/* Room for the button at the end of the page, so that it covers nothing there. */}
         <p className={`${width} pt-6 ${floating ? "pb-[calc(5.5rem+var(--ask-lift))]" : "pb-6"}`}>
-          Made by Ethernal. Events belong to their organisers: check the details on their own page.{" "}
+          Made by Ethernal. Events belong to their organisers and books to their authors: check the details at the
+          source.{" "}
           <Link href="/privacy/" className="text-link underline">
             Privacy
           </Link>

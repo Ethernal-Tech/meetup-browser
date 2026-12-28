@@ -103,7 +103,7 @@ export function valuesOf(event: MergedEvent, facet: Facet): string[] {
 }
 
 /** Without accents and in small letters, one space before every word. */
-const wordsOf = (text: string) =>
+export const wordsOf = (text: string) =>
   ` ${text
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
@@ -399,7 +399,7 @@ export function removals(events: readonly MergedEvent[], query: Query, clock: Cl
   }));
 }
 
-export function pageOf<T>(found: readonly T[], query: Query) {
+export function pageOf<T>(found: readonly T[], query: Pick<Query, "page" | "size">) {
   const pages = Math.max(1, Math.ceil(found.length / query.size));
   const page = Math.min(query.page, pages);
   const start = (page - 1) * query.size;

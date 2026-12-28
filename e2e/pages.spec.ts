@@ -28,7 +28,7 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
-for (const address of ["./", "./privacy/", "./nothing-here/"]) {
+for (const address of ["./", "./library/", "./privacy/", "./nothing-here/"]) {
   test(`the page at ${address} allows only what it needs`, async ({ page }) => {
     await page.goto(address);
     const policy = await page
@@ -71,7 +71,7 @@ test("a script that the build did not write does not run", async ({ page }) => {
 test("an unknown address leads back to the events", async ({ page }) => {
   const response = await page.goto("./nothing-here/");
   expect(response?.status()).toBe(404);
-  await expect(page).toHaveTitle("Page not found | Meetup Browser");
+  await expect(page).toHaveTitle("Page not found | Ascent");
   await page.getByRole("link", { name: "All events" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Meetups and conferences");
 });
