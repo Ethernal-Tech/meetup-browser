@@ -87,6 +87,9 @@ function watchWidth(listener: () => void) {
 }
 const isWide = () => window.matchMedia(wide).matches;
 
+/** What can be asked about an event with one press. */
+const readyQuestions = ["Who is it for?", "What is similar?", "What else is on near those days?"];
+
 /** What Tab can reach in the panel. */
 const reachable = "a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)";
 
@@ -143,6 +146,11 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
     opened.current = true;
     focusStart();
   }, [hasKey]);
+
+  // The button of an event was pressed, also while the panel was open already.
+  useEffect(() => {
+    if (chat.about) focusStart();
+  }, [chat.about]);
 
   // Filling the screen, it sets the page behind it aside.
   useLayoutEffect(() => {
@@ -389,6 +397,38 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
       </div>
 
       <div className="border-t border-line px-4 pt-2 pb-2">
+        {chat.about && (
+          <div data-about-event className="mb-2 flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <p className="mr-auto line-clamp-2 font-semibold [overflow-wrap:anywhere]">About: {chat.about.title}</p>
+              <button
+                type="button"
+                className="chip chip-icon"
+                aria-label="Stop asking about this event"
+                title="Stop asking about this event"
+                onClick={then(chat.dropAbout)}
+              >
+                <CloseIcon />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {readyQuestions.map((text) => (
+                <button
+                  key={text}
+                  type="button"
+                  className="chip text-sm aria-disabled:opacity-40"
+                  aria-disabled={chat.busy || !ready}
+                  onClick={() => {
+                    // Without a key, on to what the question waits for.
+                    if (chat.send(text) && !hasKey) focusStart();
+                  }}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <form onSubmit={submit}>
           <div className="flex gap-2">
             {/* It grows with its text where the browser can size a field so; elsewhere it stays two lines. */}

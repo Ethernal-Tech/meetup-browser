@@ -61,4 +61,6 @@ export interface Filtering {
   clock: Clock;
   /** `replace` keeps one entry in the history for a whole word or day. */
   change: (next: Partial<Query>, replace?: boolean) => void;
+  /** Opens the chat about an event. */
+  askAbout?: (event: MergedEvent) => void;
 }
