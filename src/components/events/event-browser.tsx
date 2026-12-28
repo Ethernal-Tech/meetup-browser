@@ -125,7 +125,7 @@ export function EventBrowser({ children }: { children: ReactNode }) {
     document.getElementById("events")?.scrollIntoView();
   };
   const hours = found.some((event) => event.startsAt.length > 10);
-  const filtering = { events, query, clock, change };
+  const filtering = { events, query, clock, change, askAbout: chat.askAbout };
   const focusCount = () => count.current?.focus();
   // The days do not apply to picks.
   const problem = viewing ? null : dateProblem(query, clock.today);

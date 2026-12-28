@@ -35,13 +35,13 @@ Rules:
 
 ## Steps
 
-- [ ] **Step 1: Write the failing tests** of the table.
-- [ ] **Step 2: See them fail.** `npx playwright test e2e/about.spec.ts`. Expected: the new tests
+- [x] **Step 1: Write the failing tests** of the table.
+- [x] **Step 2: See them fail.** `npx playwright test e2e/about.spec.ts`. Expected: the new tests
   fail.
-- [ ] **Step 3: Implement** the button, the header of the panel and passing `about`.
-- [ ] **Step 4: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
+- [x] **Step 3: Implement** the button, the header of the panel and passing `about`.
+- [x] **Step 4: See everything pass.** `npm test && npm run typecheck && npm run lint && npm run e2e`.
   Expected: all pass.
-- [ ] **Step 5: Commit.**
+- [x] **Step 5: Commit.**
 
   ```bash
   git add src e2e/about.spec.ts
