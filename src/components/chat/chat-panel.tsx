@@ -93,7 +93,7 @@ const isWide = () => window.matchMedia(wide).matches;
 const readyQuestions = ["Who is it for?", "What is similar?", "What else is on near those days?"];
 
 /** The selected tab can stand outside its strip, which scrolls. */
-const inSight = (tab: HTMLButtonElement | null) => tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+const inSight = (tab: HTMLDivElement | null) => tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
 
 /** What Tab can reach in the panel. */
 const reachable = "a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)";
@@ -300,19 +300,25 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
   };
   const focusTab = () => panel.current!.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
 
+  /** Closes one conversation. A recording belongs to the shown one, and is dropped only with that. */
+  const closeTab = (id: number) => {
+    const last = chat.tabs.length === 2;
+    if (id === chat.active) move(() => chat.closeTab(id));
+    else flushSync(() => chat.closeTab(id));
+    // One conversation has no tabs.
+    if (last) focusStart();
+    else focusTab();
+  };
+
   /** The arrows go round the tabs, Home and End to their ends, and Delete closes one. */
   const tabKeys = (event: KeyboardEvent) => {
     const count = chat.tabs.length;
     const at = chat.tabs.findIndex(({ id }) => id === chat.active);
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: count - 1 }[event.key];
-    if (to === undefined && event.key !== "Delete") return;
+    // Delete is of a tab: on the button that closes another one it would close the shown one.
+    if (to === undefined && (event.key !== "Delete" || !(event.target as Element).matches('[role="tab"]'))) return;
     event.preventDefault();
-    if (to === undefined) {
-      move(() => chat.closeTab(chat.active));
-      if (count > 2) focusTab();
-      else focusStart();
-      return;
-    }
+    if (to === undefined) return closeTab(chat.active);
     move(() => chat.select(chat.tabs[(to + count) % count]!.id));
     focusTab();
   };
@@ -444,49 +450,58 @@ function Panel({ chat, events, zone, ready, button, showList }: Props) {
       )}
 
       {tabbed && (
-        <div className="flex items-center gap-2 border-b border-line px-4 py-1.5">
-          <div role="tablist" aria-label="Conversations" className="flex min-w-0 flex-1 gap-1 overflow-x-auto p-0.5" onKeyDown={tabKeys}>
+        <div className="border-b border-line px-4 py-1.5">
+          <div role="tablist" aria-label="Conversations" className="flex gap-1 overflow-x-auto p-0.5" onKeyDown={tabKeys}>
             {chat.tabs.map(({ id, title, busy, unseen, failed }) => (
-              <button
+              // One chip with two buttons: a button cannot stand inside another.
+              <div
                 key={id}
+                data-tab
+                role="presentation"
                 ref={id === chat.active ? inSight : undefined}
-                id={tabId(id)}
-                type="button"
-                role="tab"
-                aria-selected={id === chat.active}
-                aria-controls={id === chat.active ? `${tabsId}-shown` : undefined}
-                aria-keyshortcuts="Delete"
-                tabIndex={id === chat.active ? 0 : -1}
-                title={title}
-                className={`chip max-w-40 min-w-24 flex-1 text-sm${id === chat.active ? " chip-on" : ""}`}
-                onClick={() => move(() => chat.select(id))}
+                className={`chip max-w-52 min-w-36 flex-1 gap-0 p-0 text-sm${id === chat.active ? " chip-on" : ""}`}
               >
-                <span className="truncate">{title}</span>
-                {busy && (
-                  <>
-                    <Busy />
-                    <span className="sr-only">, thinking</span>
-                  </>
-                )}
-                {unseen && (
-                  <>
-                    <span aria-hidden className="text-link">{failed ? "!" : "●"}</span>
-                    <span className="sr-only">{failed ? ", no answer" : ", answer ready"}</span>
-                  </>
-                )}
-              </button>
+                <button
+                  id={tabId(id)}
+                  type="button"
+                  role="tab"
+                  aria-selected={id === chat.active}
+                  aria-controls={id === chat.active ? `${tabsId}-shown` : undefined}
+                  aria-keyshortcuts="Delete"
+                  tabIndex={id === chat.active ? 0 : -1}
+                  title={title}
+                  // The ring of the focus is drawn inside: the strip scrolls and would cut it off.
+                  className="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 self-stretch rounded-(--round) pl-3 focus-visible:-outline-offset-2"
+                  onClick={() => move(() => chat.select(id))}
+                >
+                  <span className="truncate">{title}</span>
+                  {busy && (
+                    <>
+                      <Busy />
+                      <span className="sr-only">, thinking</span>
+                    </>
+                  )}
+                  {unseen && (
+                    <>
+                      <span aria-hidden className="text-link">{failed ? "!" : "●"}</span>
+                      <span className="sr-only">{failed ? ", no answer" : ", answer ready"}</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="flex w-9 shrink-0 cursor-pointer items-center justify-center self-stretch rounded-(--round) focus-visible:-outline-offset-2"
+                  aria-label={`Close conversation: ${title}`}
+                  title="Close conversation"
+                  // As with the tabs: only that of the shown one is a stop of the Tab key.
+                  tabIndex={id === chat.active ? 0 : -1}
+                  onClick={() => closeTab(id)}
+                >
+                  <CloseIcon />
+                </button>
+              </div>
             ))}
           </div>
-          <button
-            type="button"
-            className="chip shrink-0 text-sm"
-            onClick={() => {
-              move(() => chat.closeTab(chat.active));
-              focusStart();
-            }}
-          >
-            Close tab
-          </button>
         </div>
       )}
       {/* An answer in another conversation is in no log that a screen reader hears. */}

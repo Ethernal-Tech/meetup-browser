@@ -25,6 +25,7 @@ export function KeyForm({
   const [problem, setProblem] = useState<keyof typeof problems | null>(null);
   const shared = isShared(basePath, siteUrl);
   const hint = useId();
+  const keyId = useId();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -39,33 +40,28 @@ export function KeyForm({
 
   return (
     <form className="flex flex-col gap-1.5 border border-edge px-3 py-2" onSubmit={submit}>
-      <p>
-        To ask, you need your own Gemini API key. You get one in{" "}
-        <a
-          className="text-link underline"
-          href="https://aistudio.google.com/apikey"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Google AI Studio<span className="sr-only"> (opens in a new tab)</span>
-        </a>
-        .
-      </p>
       <div className="flex flex-col gap-1">
-        <label className="flex flex-col gap-1">
-          Your Gemini API key
-          <input
-            ref={ref}
-            type="password"
-            className="field w-full"
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby={hint}
-          />
-        </label>
-        <p id={hint} className="text-sm text-muted">
-          If your browser offers to save the key as a password, decline.
-        </p>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <label htmlFor={keyId}>Your Gemini API key</label>
+          <a
+            className="text-sm text-link underline"
+            href="https://aistudio.google.com/apikey"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Get one<span aria-hidden> ↗</span>
+            <span className="sr-only"> in Google AI Studio (opens in a new tab)</span>
+          </a>
+        </div>
+        <input
+          ref={ref}
+          id={keyId}
+          type="password"
+          className="field w-full"
+          autoComplete="off"
+          spellCheck={false}
+          aria-describedby={hint}
+        />
       </div>
       <label className="flex cursor-pointer items-start gap-2 text-sm">
         <input
@@ -75,9 +71,8 @@ export function KeyForm({
           onChange={(event) => setAdult(event.target.checked)}
         />
         <span>
-          I am 18 or older. If I am in the EU, the EEA, Switzerland or the United Kingdom, my key belongs to a Google
-          project with billing turned on, because Google&apos;s terms ask for that there. Google may then charge me for
-          what I use.
+          I am 18 or older. In the EU, EEA, Switzerland or UK, my key&apos;s Google project has billing on, as
+          Google&apos;s terms require; Google may charge me.
         </span>
       </label>
       {!shared && (
@@ -103,14 +98,17 @@ export function KeyForm({
           .
         </p>
         {shared && <p className="mt-1">The key is kept only while this page is open: after a reload you enter it again.</p>}
+        <p id={hint} className="mt-1">
+          If your browser offers to save the key as a password, decline.
+        </p>
       </details>
       {children}
       <p className="text-sm">
-        With a free key, people at Google may read or hear what you ask, except in the EEA, Switzerland and the United
-        Kingdom, where other rules apply.
+        With a free key, people at Google may read or hear your questions; the EEA, Switzerland and the UK have other
+        rules.
       </p>
       {problem && <p role="alert">{problems[problem]}</p>}
-      <button type="submit" className="btn btn-primary self-start">
+      <button type="submit" className="btn btn-primary self-end">
         Save the key
       </button>
     </form>

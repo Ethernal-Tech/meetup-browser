@@ -100,16 +100,21 @@ floating button, which takes no row.
 - **Decided** (28 December 2026). Conversations stand in tabs, and "New conversation" adds one and
   deletes none (an empty one is not doubled). Tabs live only in memory, while the page is open, as the
   key does: the site's address is shared, so nothing is stored. The strip shows from the second
-  conversation on, each tab named by its first question, with "Close tab" for the one shown, which
-  drops what it waits for. It follows the ARIA tabs pattern: the arrows, Home and End move between the
+  conversation on, each tab named by its first question and holding its own close button (an X,
+  **decided** on 28 December 2026), which drops what that conversation waits for. Those buttons stand
+  in the list of tabs, where ARIA allows only tabs; this is accepted and was not tried with a screen
+  reader. It follows the ARIA tabs pattern: the arrows, Home and End move between the
   tabs, Delete closes one. Each tab has its own history, typed question and event asked about. An
   answer lands in its own tab, which says "thinking", "answer ready" or "no answer", and a screen
   reader is told which conversation it is; it changes the list as it
   arrives, whichever tab is shown. The key, the model and "About you" are one for all.
-- **Decided** (28 December 2026). The form of the key is short and ends with "Save the key". What
-  Google does with a free key, and that the key is forgotten on reload, stand behind "More"; the box
+- **Decided** (28 December 2026). The form of the key is short and ends with "Save the key", at its
+  right edge. What Google does with a free key, that the key is forgotten on reload, and the advice
+  not to let the browser save it, stand behind "More"; the box
   of age and billing is always shown. So is one line above "Save the key": with a free key people at
   Google may read or hear what is asked, with the same regional exception as behind "More".
+  With the advice out of sight, a visitor may let the browser keep the key, and on a shared address
+  another site there could then be offered it. This is accepted, for a shorter form.
 - **Decided.** From 1024 px of window width the panel lies over the right side of the list, which can
   still be used. From 1700 px there is room, and the page leaves the panel its own space, so nothing
   is covered. Below 1024 px it fills the screen. The list keeps its form at every width.
@@ -180,10 +185,9 @@ As in Grants Assistant:
 
 - Without a key the opened panel shows the form at once, so that the visitor knows before typing that
   a key is needed. A question that is sent without one is kept.
-- A password field, a link to Google AI Studio, and a box that must be ticked: "I am 18 or older. If
-  I am in the EU, the EEA, Switzerland or the United Kingdom, my key belongs to a Google project with
-  billing turned on, because Google's terms ask for that there. Google may then charge me for what I
-  use." The site cannot check this.
+- A password field, a link to Google AI Studio, and a box that must be ticked: "I am 18 or older. In
+  the EU, EEA, Switzerland or UK, my key's Google project has billing on, as Google's terms require;
+  Google may charge me." The site cannot check this.
 - While the site shares its address (`github.io`, or under a path), the key is only in the memory of
   the open page and is gone after a reload. On an address of its own it is kept for the tab, or on
   the device if the visitor asks.
