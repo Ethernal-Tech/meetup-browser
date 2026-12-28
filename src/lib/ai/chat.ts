@@ -21,6 +21,10 @@ const MOST_HEARD = 1_000;
 const TIMEOUT_MS = 60_000;
 /** For a model that the visitor chose instead of the default, which can be slower. */
 const OTHER_TIMEOUT_MS = 120_000;
+/** How long a question waits before it goes out once more, when Google was busy. */
+const BUSY_WAIT_MS = 3_000;
+/** With less than this left of its time, a second attempt would only use up the key. */
+const LEAST_RETRY_MS = 15_000;
 
 export interface Exchange {
   asked: string;
@@ -354,19 +358,44 @@ function read(data: unknown, sent: readonly MergedEvent[], { clock, audio }: Ask
   };
 }
 
+/** Ends after the time, or at once when the question is stopped. */
+function pause(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((done) => {
+    const end = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", end);
+      done();
+    };
+    const timer = setTimeout(end, ms);
+    signal?.addEventListener("abort", end);
+  });
+}
+
 export async function askChat(asking: Asking, ask: typeof askGemini = askGemini): Promise<ChatAnswer> {
   const { sent, lines, note } = list(asking.events, asking.clock);
-  const answer = await ask({
+  // For both attempts together: the panel says how long an answer can take.
+  const time = (asking.model ?? everydayModel) === everydayModel ? TIMEOUT_MS : OTHER_TIMEOUT_MS;
+  const question: Parameters<typeof askGemini>[0] = {
     key: asking.key,
     model: asking.model,
     system: [rules, untrusted(asking.mark), note].filter(Boolean).join("\n\n"),
     input: conversation(asking, sent, lines),
     schema,
     signal: asking.signal,
-    timeoutMs: (asking.model ?? everydayModel) === everydayModel ? TIMEOUT_MS : OTHER_TIMEOUT_MS,
+    timeoutMs: time,
     // Without it a small model picks by the first events it finds, and takes far towns for near ones.
     thinking: "high",
-  });
+  };
+  const start = Date.now();
+  const left = () => time - (Date.now() - start);
+  let answer = await ask(question);
+  // Google says so when it is overloaded, and that is often over in a moment. Once, and for no other refusal.
+  if (!answer.ok && answer.reason === "busy" && left() - BUSY_WAIT_MS >= LEAST_RETRY_MS) {
+    await pause(BUSY_WAIT_MS, asking.signal);
+    // Read again: a page that the device put to sleep wakes long after its pause was to end.
+    const rest = left();
+    if (!asking.signal?.aborted && rest >= LEAST_RETRY_MS) answer = await ask({ ...question, timeoutMs: rest });
+  }
   if (!answer.ok) return answer;
   const reply = read(answer.data, sent, asking);
   return reply ? { ok: true, reply } : { ok: false, reason: "failed", detail: "the answer cannot be read" };

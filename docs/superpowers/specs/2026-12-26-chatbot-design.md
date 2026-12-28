@@ -241,9 +241,10 @@ the event's own page. This risk is accepted.
 - The default model is the one that sorts topics, `everydayModel`. The sorting stays on it, whatever
   the visitor chooses for the chat.
 - A question has at most 1,000 characters. The last eight exchanges are sent. One question runs at a
-  time, with "Stop". Nothing is asked again by itself, which would spend the visitor's quota. After
+  time, with "Stop". Nothing is asked again by itself, which would spend the visitor's quota, with one
+  exception: when Google is busy (503), the question goes out once more after 3 seconds. After
   60 seconds without an answer the question is given up, or after 120 with another model than the
-  default.
+  default; both attempts share that time, and the second is not made with less than 15 seconds left.
 - The list stands first and stays the same through a conversation, so that Google's cache can apply.
   Nothing relies on it.
 - Should the list grow beyond 600,000 characters, the descriptions are left out first, then the

@@ -34,7 +34,7 @@ export default function Privacy() {
         </p>
         <p>
           Questions are sent with <code>store: false</code>, which asks Google not to keep them and their answers for
-          later requests.
+          later requests. When Google is busy, the same question is sent once more after a few seconds.
         </p>
 
         <h2>What Google may do with it</h2>

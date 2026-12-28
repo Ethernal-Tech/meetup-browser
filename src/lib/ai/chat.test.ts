@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { listOf, type Clock } from "../events/list";
 import { defaultQuery, parseQuery } from "../events/query";
 import type { MergedEvent } from "../events/types";
@@ -11,7 +11,11 @@ import {
   MOST_QUESTION,
   type Asking,
 } from "./chat";
-import { askGemini, type Question, type Step } from "./gemini";
+import { askGemini, type Answer, type Question, type Step } from "./gemini";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** Made up, in the form of a real key: 39 characters of a word. */
 const key = "Fake0Key".padEnd(39, "x");
@@ -83,6 +87,103 @@ async function reply(data: unknown, rest: Partial<Asking> = {}) {
   if (!result.ok) throw new Error(result.detail);
   return result.reply;
 }
+
+const busy: Answer = { ok: false, reason: "busy", detail: "HTTP 503, unavailable" };
+
+/** Stands in for a Google that answers in turn, and keeps what it was asked. */
+function inTurn(...answers: Answer[]) {
+  const asked: Question[] = [];
+  const google = async (question: Question) => {
+    asked.push(question);
+    return answers[asked.length - 1]!;
+  };
+  return { asked, google };
+}
+
+test("a question that a busy Google did not take goes out once more, after a moment", async () => {
+  vi.useFakeTimers();
+  const { asked, google } = inTurn(busy, { ok: true, data: answer() });
+  const result = askChat(asking(), google);
+  await vi.advanceTimersByTimeAsync(2_999);
+  expect(asked).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(asked).toHaveLength(2);
+  // The same question, with what is left of its time.
+  expect(asked[1]).toEqual({ ...asked[0], timeoutMs: 57_000 });
+  await expect(result).resolves.toMatchObject({ ok: true, reply: { reply: "Here." } });
+});
+
+test("both attempts share the time that the panel tells of", async () => {
+  vi.useFakeTimers();
+  /** A Google that says after `ms` that it is busy. */
+  const slow = (ms: number) => {
+    const given: (number | undefined)[] = [];
+    const google = (question: Question) => {
+      given.push(question.timeoutMs);
+      return new Promise<Answer>((done) => setTimeout(() => done(busy), ms));
+    };
+    return { given, google };
+  };
+  /** The time that each attempt was given, and how long it all took. */
+  const after = async (ms: number, rest: Partial<Asking> = {}) => {
+    const { given, google } = slow(ms);
+    const start = Date.now();
+    const result = askChat(asking(rest), google);
+    await vi.runAllTimersAsync();
+    await expect(result).resolves.toEqual(busy);
+    return { given, took: Date.now() - start };
+  };
+  expect(await after(20_000)).toEqual({ given: [60_000, 37_000], took: 43_000 });
+  // Too little would be left for an answer: the question is not sent, and the pause is not sat out.
+  expect(await after(43_000)).toEqual({ given: [60_000], took: 43_000 });
+  expect(await after(43_000, { model: "gemini-3.8-flash" })).toEqual({ given: [120_000, 74_000], took: 89_000 });
+});
+
+test("a Google that stays busy is asked twice, and no more", async () => {
+  vi.useFakeTimers();
+  const { asked, google } = inTurn(busy, busy, busy);
+  const result = askChat(asking(), google);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(asked).toHaveLength(2);
+  await expect(result).resolves.toEqual(busy);
+});
+
+test("no other refusal is asked again", async () => {
+  vi.useFakeTimers();
+  for (const reason of ["key", "used-up", "limit", "billing", "failed"] as const) {
+    const refused: Answer = { ok: false, reason, detail: reason };
+    const { asked, google } = inTurn(refused, refused);
+    const result = askChat(asking(), google);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked, reason).toHaveLength(1);
+    await expect(result).resolves.toEqual(refused);
+  }
+});
+
+test("a page that slept through the wait does not ask with its time gone", async () => {
+  vi.useFakeTimers();
+  const { asked, google } = inTurn(busy, busy);
+  const result = askChat(asking(), google);
+  await vi.advanceTimersByTimeAsync(1_000);
+  // A phone that was away: the clock jumped, and the timer of the wait has still to run.
+  vi.setSystemTime(Date.now() + 120_000);
+  await vi.advanceTimersByTimeAsync(2_000);
+  await expect(result).resolves.toEqual(busy);
+  expect(asked).toHaveLength(1);
+});
+
+test("a question that is stopped while it waits is not asked again", async () => {
+  vi.useFakeTimers();
+  const stop = new AbortController();
+  const { asked, google } = inTurn(busy, busy);
+  const result = askChat(asking({ signal: stop.signal }), google);
+  await vi.advanceTimersByTimeAsync(1_000);
+  stop.abort();
+  // It ends at once: the rest of the wait is not sat out.
+  await expect(result).resolves.toEqual(busy);
+  expect(asked).toHaveLength(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
 
 const texts = (step: Step) => step.content.flatMap((part) => (part.type === "text" ? [part.text] : []));
 /** The text of the latest step: today, what is on, and the question. */
@@ -334,14 +435,18 @@ test("the key is nowhere but in its header", async () => {
         steps: [{ type: "model_output", content: [{ type: "text", text: JSON.stringify(answer()) }] }],
       }),
   ];
+  // The busy one waits before it is asked once more.
+  vi.useFakeTimers();
   for (const respond of responds) {
     let sent: [string, RequestInit] | undefined;
-    const result = await askChat(asking(), (question) =>
+    const waiting = askChat(asking(), (question) =>
       askGemini(question, async (url, init) => {
         sent = [url, init];
         return respond();
       }),
     );
+    await vi.runAllTimersAsync();
+    const result = await waiting;
     const [url, init] = sent!;
     expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe(key);
     expect(url + String(init.body)).not.toContain(key);
