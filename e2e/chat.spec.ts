@@ -753,18 +753,29 @@ test("every reason has its words", async ({ page }) => {
     [error(500, "internal"), "Google could not answer. Try again later."],
     [{ text: `${theirs} is not JSON` }, "The answer could not be read."],
   ];
-  const sent = await open(page, reasons.map(([answer]) => answer));
+  // A busy Google is asked twice, so it has to be busy both times.
+  const answers = reasons.flatMap(([answer, words]) => (words === "Google is busy." ? [answer, answer] : [answer]));
+  const sent = await open(page, answers);
   for (const [i, [, words]] of reasons.entries()) {
     if (i === 0) await askFirst(page, "question 0");
     else await askNext(page, `question ${i}`);
-    await expect(log(page)).toContainText(words);
+    await expect(log(page)).toContainText(words, { timeout: 10_000 });
     await expect(panel(page)).not.toContainText(theirs);
     await expect(panel(page)).not.toContainText("Turn on billing");
     await expect(keyField(page)).toHaveCount(0);
   }
   await expect(titles(page)).toHaveText(all);
   // What had no answer is no part of the conversation.
-  expect(sent.map((body) => body.input.length)).toEqual(reasons.map(() => 1));
+  expect(sent.map((body) => body.input.length)).toEqual(answers.map(() => 1));
+});
+
+test("a busy Google is asked once more, and the answer is shown", async ({ page }) => {
+  const sent = await open(page, [{ status: 503 }, said("Second time.")]);
+  await askFirst(page, "question");
+  await expect(log(page)).toContainText("Second time.", { timeout: 10_000 });
+  await expect(panel(page)).not.toContainText("Google is busy.");
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
 });
 
 test("a key that is not taken", async ({ page }) => {
@@ -876,6 +887,7 @@ test("the privacy page says what happens", async ({ page }) => {
     "are counted in your time zone, which what is sent can show.",
     "such as your IP address and your browser.",
     "the name of the model that answers.",
+    "When Google is busy, the same question is sent once more after a few seconds.",
     "With a key of a project with billing Google does not use your questions and answers to improve its products " +
       "either.",
   ]) {

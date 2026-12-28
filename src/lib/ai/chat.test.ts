@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { listOf, type Clock } from "../events/list";
 import { defaultQuery, parseQuery } from "../events/query";
 import type { MergedEvent } from "../events/types";
@@ -11,7 +11,11 @@ import {
   MOST_QUESTION,
   type Asking,
 } from "./chat";
-import { askGemini, type Question, type Step } from "./gemini";
+import { askGemini, type Answer, type Question, type Step } from "./gemini";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** Made up, in the form of a real key: 39 characters of a word. */
 const key = "Fake0Key".padEnd(39, "x");
@@ -83,6 +87,64 @@ async function reply(data: unknown, rest: Partial<Asking> = {}) {
   if (!result.ok) throw new Error(result.detail);
   return result.reply;
 }
+
+const busy: Answer = { ok: false, reason: "busy", detail: "HTTP 503, unavailable" };
+
+/** Stands in for a Google that answers in turn, and keeps what it was asked. */
+function inTurn(...answers: Answer[]) {
+  const asked: Question[] = [];
+  const google = async (question: Question) => {
+    asked.push(question);
+    return answers[asked.length - 1]!;
+  };
+  return { asked, google };
+}
+
+test("a question that a busy Google did not take goes out once more, after a moment", async () => {
+  vi.useFakeTimers();
+  const { asked, google } = inTurn(busy, { ok: true, data: answer() });
+  const result = askChat(asking(), google);
+  await vi.advanceTimersByTimeAsync(2_999);
+  expect(asked).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(asked).toHaveLength(2);
+  expect(asked[1]).toEqual(asked[0]);
+  await expect(result).resolves.toMatchObject({ ok: true, reply: { reply: "Here." } });
+});
+
+test("a Google that stays busy is asked twice, and no more", async () => {
+  vi.useFakeTimers();
+  const { asked, google } = inTurn(busy, busy, busy);
+  const result = askChat(asking(), google);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(asked).toHaveLength(2);
+  await expect(result).resolves.toEqual(busy);
+});
+
+test("no other refusal is asked again", async () => {
+  vi.useFakeTimers();
+  for (const reason of ["key", "used-up", "limit", "billing", "failed"] as const) {
+    const refused: Answer = { ok: false, reason, detail: reason };
+    const { asked, google } = inTurn(refused, refused);
+    const result = askChat(asking(), google);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked, reason).toHaveLength(1);
+    await expect(result).resolves.toEqual(refused);
+  }
+});
+
+test("a question that is stopped while it waits is not asked again", async () => {
+  vi.useFakeTimers();
+  const stop = new AbortController();
+  const { asked, google } = inTurn(busy, busy);
+  const result = askChat(asking({ signal: stop.signal }), google);
+  await vi.advanceTimersByTimeAsync(1_000);
+  stop.abort();
+  // It ends at once: the rest of the wait is not sat out.
+  await expect(result).resolves.toEqual(busy);
+  expect(asked).toHaveLength(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
 
 const texts = (step: Step) => step.content.flatMap((part) => (part.type === "text" ? [part.text] : []));
 /** The text of the latest step: today, what is on, and the question. */
@@ -334,14 +396,18 @@ test("the key is nowhere but in its header", async () => {
         steps: [{ type: "model_output", content: [{ type: "text", text: JSON.stringify(answer()) }] }],
       }),
   ];
+  // The busy one waits before it is asked once more.
+  vi.useFakeTimers();
   for (const respond of responds) {
     let sent: [string, RequestInit] | undefined;
-    const result = await askChat(asking(), (question) =>
+    const waiting = askChat(asking(), (question) =>
       askGemini(question, async (url, init) => {
         sent = [url, init];
         return respond();
       }),
     );
+    await vi.runAllTimersAsync();
+    const result = await waiting;
     const [url, init] = sent!;
     expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe(key);
     expect(url + String(init.body)).not.toContain(key);

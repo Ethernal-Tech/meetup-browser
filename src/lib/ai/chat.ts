@@ -21,6 +21,8 @@ const MOST_HEARD = 1_000;
 const TIMEOUT_MS = 60_000;
 /** For a model that the visitor chose instead of the default, which can be slower. */
 const OTHER_TIMEOUT_MS = 120_000;
+/** How long a question waits before it goes out once more, when Google was busy. */
+const BUSY_WAIT_MS = 3_000;
 
 export interface Exchange {
   asked: string;
@@ -354,9 +356,22 @@ function read(data: unknown, sent: readonly MergedEvent[], { clock, audio }: Ask
   };
 }
 
+/** Ends after the time, or at once when the question is stopped. */
+function pause(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((done) => {
+    const end = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", end);
+      done();
+    };
+    const timer = setTimeout(end, ms);
+    signal?.addEventListener("abort", end);
+  });
+}
+
 export async function askChat(asking: Asking, ask: typeof askGemini = askGemini): Promise<ChatAnswer> {
   const { sent, lines, note } = list(asking.events, asking.clock);
-  const answer = await ask({
+  const question: Parameters<typeof askGemini>[0] = {
     key: asking.key,
     model: asking.model,
     system: [rules, untrusted(asking.mark), note].filter(Boolean).join("\n\n"),
@@ -366,7 +381,13 @@ export async function askChat(asking: Asking, ask: typeof askGemini = askGemini)
     timeoutMs: (asking.model ?? everydayModel) === everydayModel ? TIMEOUT_MS : OTHER_TIMEOUT_MS,
     // Without it a small model picks by the first events it finds, and takes far towns for near ones.
     thinking: "high",
-  });
+  };
+  let answer = await ask(question);
+  // Google says so when it is overloaded, and that is often over in a moment. Once, and for no other refusal.
+  if (!answer.ok && answer.reason === "busy") {
+    await pause(BUSY_WAIT_MS, asking.signal);
+    if (!asking.signal?.aborted) answer = await ask(question);
+  }
   if (!answer.ok) return answer;
   const reply = read(answer.data, sent, asking);
   return reply ? { ok: true, reply } : { ok: false, reason: "failed", detail: "the answer cannot be read" };
